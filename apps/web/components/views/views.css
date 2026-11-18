@@ -769,3 +769,56 @@ html:root
   scroll-margin-top: 4.5rem;
   scroll-margin-bottom: 2.75rem;
 }
+
+/* --- Hoja «cuaderno» (spec `look: 'cuaderno'`): líneas de celda como una hoja de verdad, papel cálido,
+ * columnas congeladas con sombra, totales fijos al pie sobre papel. Sólo aplica con data-sheet-look. --- */
+[data-sheet-look="cuaderno"] .sheet-grid {
+  background-color: rgb(var(--surface));
+}
+[data-sheet-look="cuaderno"] .sheet-grid td[data-cell] {
+  border-right: 1px solid rgb(var(--border) / 0.7);
+  border-bottom-color: rgb(var(--border) / 0.9);
+}
+[data-sheet-look="cuaderno"] .sheet-grid .sheet-band {
+  background-color: rgb(var(--surface));
+}
+[data-sheet-look="cuaderno"] .sheet-grid tbody td:first-child {
+  font-family: var(--font-display), Georgia, serif;
+  font-style: italic;
+  background-color: rgb(var(--surface-2));
+}
+[data-sheet-look="cuaderno"] .sheet-grid thead th {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background-color: rgb(var(--surface-2));
+  border-right: 1px solid rgb(var(--border) / 0.7);
+}
+/* La última columna congelada proyecta sombra sobre lo que se desliza por debajo. */
+[data-sheet-look="cuaderno"] .sheet-grid td.sticky[data-cell],
+[data-sheet-look="cuaderno"] .sheet-grid th.sticky {
+  --cuaderno-shadow: 6px 0 8px -6px rgb(0 0 0 / 0.18);
+}
+[data-sheet-look="cuaderno"] .sheet-grid td.sticky.border-r[data-cell],
+[data-sheet-look="cuaderno"] .sheet-grid th.sticky.border-r {
+  box-shadow: var(--cuaderno-shadow);
+}
+/* La celda activa: borde índigo grueso; el rango, un velo índigo. */
+[data-sheet-look="cuaderno"] .sheet-grid [data-cell][aria-selected="true"]:not(.outline) {
+  box-shadow: inset 0 0 0 1px rgb(var(--primary) / 0.35);
+}
+/* La tarjeta-banda del grupo (manifiesto). */
+[data-sheet-look="cuaderno"] .sheet-band-card {
+  border-top: 1px solid rgb(var(--border));
+  box-shadow: 0 1px 0 rgb(var(--border));
+}
+/* Fila fantasma: una invitación, no una fila de datos. */
+[data-sheet-look="cuaderno"] .sheet-grid .sheet-ghost td {
+  font-style: italic;
+}
+/* Totales fijos al pie, sobre papel. */
+[data-sheet-look="cuaderno"] .sheet-grid tfoot td {
+  background-color: color-mix(in srgb, rgb(var(--canvas)) 85%, rgb(var(--surface-2)));
+  border-top: 2px solid rgb(var(--ink) / 0.8);
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 0.8125rem;
+}

@@ -11,14 +11,26 @@ export type SheetOp = 'sum' | 'count' | 'avg';
 /** Cómo se pinta una cifra de una columna: dinero (con su moneda), número o razón. */
 export type SheetFormat =
   | { kind: 'money'; currency: string }
-  | { kind: 'number' }
+  | { kind: 'number'; /** Decimales fijos (kilos: 1 → 1.250,0). */ decimals?: number }
   | { kind: 'ratio' }
   | { kind: 'text' };
+
+const fixedFormats = new Map<number, Intl.NumberFormat>();
+/** Número es-CO con exactamente `decimals` decimales. */
+export function formatFixedDecimals(n: number, decimals: number): string {
+  let f = fixedFormats.get(decimals);
+  if (!f) {
+    f = new Intl.NumberFormat('es-CO', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    fixedFormats.set(decimals, f);
+  }
+  return f.format(n);
+}
 
 export function formatSheetNumber(n: number | null, fmt: SheetFormat): string {
   if (n === null || !Number.isFinite(n)) return '—';
   if (fmt.kind === 'money') return formatMoney(n, fmt.currency);
   if (fmt.kind === 'ratio') return `${formatNumber(Math.round(n * 1e8) / 1e6)} %`;
+  if (fmt.kind === 'number' && fmt.decimals !== undefined) return formatFixedDecimals(n, fmt.decimals);
   return formatNumber(n);
 }
 

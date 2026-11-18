@@ -13,6 +13,17 @@ import {
   rangeStats,
   statusTone as finalTone,
 } from '@cortex/agent-tools/src/views/sheet-edit';
+import {
+  type SheetUi,
+  type UiRow,
+  bulkActions,
+  bulkSummary,
+  chipValue,
+  mobileCard,
+  progressBy,
+  progressText,
+  sumColumns,
+} from '@cortex/agent-tools/src/views/sheet-cuaderno';
 import { sheetTotalDisplay } from '@cortex/agent-tools/src/views/sheet-math';
 import {
   PASTE_MAX_ROWS,
@@ -50,7 +61,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { confirmDialog } from '@/lib/ui/dialog-queue';
+import { confirmDialog, promptDialog } from '@/lib/ui/dialog-queue';
 import type { SubmitTarget } from '../ViewCanvas';
 import { useFlashClass } from '../flash-context';
 import { EditableValue, RowActions, checkCell, useViewWriter } from '../view-writes';
@@ -73,6 +84,7 @@ import {
   SummaryStrip,
   UndoRedoButtons,
 } from './SheetParts';
+import { FilterChip, FloatingBulkBar, InfoChip, type MobileGroup, MobileSheetCards } from './SheetCuaderno';
 import { WindowFooter, WindowReach, WindowSummary } from './SheetWindowBar';
 import { useSheetFill } from './sheet-fill';
 import { loadMoreLabel } from '@cortex/agent-tools/src/views/sheet-window';
@@ -122,6 +134,19 @@ function widthOf(c: Col, i: number, narrow: boolean): number {
 }
 
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter']);
+
+/** ≤ 640 px: la hoja con `mobile` pasa a tarjetas. */
+function useNarrow(): boolean {
+  const [v, setV] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia('(max-width: 640px)');
+    setV(q.matches);
+    const on = () => setV(q.matches);
+    q.addEventListener('change', on);
+    return () => q.removeEventListener('change', on);
+  }, []);
+  return v;
+}
 
 /** ¿Pantalla táctil o angosta? Ahí se edita en una hoja desde abajo, no en la celda. */
 function useCompact(): boolean {
@@ -188,7 +213,13 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
   const flash = useFlashClass();
   const open = useRecordOpener(block.id, block.record);
   const compact = useCompact();
+  const narrow = useNarrow();
   const variant = useVariant();
+  // Opciones «cuaderno» (opt-in del spec): sin ellas `ui` es null y la hoja es la de siempre.
+  const ui: SheetUi | null = block.ui ?? null;
+  const cuaderno = ui?.look === 'cuaderno';
+  const mobileMode = Boolean(ui?.mobile) && narrow;
+  const [mobileBusy, setMobileBusy] = useState<Set<string>>(new Set());
   const rootRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
@@ -1296,16 +1327,22 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
 
   // La tarjeta del grupo (manifiesto): se pinta en su línea y, pegada arriba, la del grupo
   // que se está recorriendo, hasta que el siguiente la empuja.
+  // Avance de un grupo: con `group.progress` por los valores del spec; si no, por el nombre de los estados.
+  function progressOfRows(all: Row[]) {
+    const pc = ui?.progress;
+    if (pc) return progressBy(all.map((r) => rawText(pending[`${r.id}:${pc.col}`]) || (r.cells[pc.col] ?? '')), pc.done);
+    return statusCol >= 0
+      ? groupProgress(all.map((r) => rawText(pending[`${r.id}:${statusCol}`]) || (r.cells[statusCol] ?? '')))
+      : null;
+  }
+
   function groupCard(gi: number, count: number, floating = false) {
     const g = block.groups?.[gi];
     if (!g) return null;
     const isClosed = collapsed.has(g.key);
     const members = visible.filter((r) => r.group === gi);
     const all = block.rows.filter((r) => r.group === gi);
-    const progress =
-      statusCol >= 0
-        ? groupProgress(all.map((r) => rawText(pending[`${r.id}:${statusCol}`]) || (r.cells[statusCol] ?? '')))
-        : null;
+    const progress = progressOfRows(all);
     const estado = g.fields.find((f) => /^(estado|status)$/i.test(f.label));
     const tone: ToneName | null =
       (estado ? toneOfStatus(estado.value) : null) ??
@@ -1324,9 +1361,9 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
           // línea; en el celular se desliza de lado en vez de partirse en varias.
           'flex min-h-9 flex-nowrap items-center gap-x-4 overflow-x-auto whitespace-nowrap border-l-4 px-2 py-1 [scrollbar-width:none]',
           floating && 'border-b border-border shadow-card',
-          GROUP_BG[tone ?? 'primary'],
+          cuaderno ? 'sheet-band-card min-h-12 border-l-primary bg-surface' : GROUP_BG[tone ?? 'primary'],
         )}
-        style={tone ? undefined : { borderLeftColor: 'rgb(var(--primary) / 0.5)' }}
+        style={tone || cuaderno ? undefined : { borderLeftColor: 'rgb(var(--primary) / 0.5)' }}
       >
         {writer && batchActions.length > 0 && members.length > 0 && (() => {
           const ids = members.map((r) => r.id);
@@ -1362,7 +1399,7 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
               return n;
             })
           }
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink"
+          className={clsx('inline-flex items-center gap-1.5 text-ink', cuaderno ? 'font-display text-lg font-medium' : 'text-sm font-semibold')}
         >
           {isClosed ? (
             <ChevronRight className="h-4 w-4" aria-hidden />
@@ -1378,8 +1415,16 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
           // Campo del padre editable en la tarjeta: click para escribir (Enter guarda, Esc cancela);
           // el servidor lo decide con `group.editableParent` y el rol sobre la tabla padre.
           const pe = writer ? g.parentEdit?.fields.find((x) => x.index === fi) : undefined;
+          // En el cuaderno la tarjeta no carga chips vacíos (sólo los que se pueden escribir ahí mismo).
+          if (cuaderno && !pe && (!f.value || f.value === '—')) return null;
           return (
-          <span key={f.label} className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+          <span
+            key={f.label}
+            className={clsx(
+              'inline-flex items-center gap-1.5 text-xs text-ink-muted',
+              cuaderno && f !== estado && 'rounded-sm border border-border bg-surface-2 px-1.5 py-0.5',
+            )}
+          >
             <span className="text-micro text-ink-faint">{f.label}</span>
             {pe && g.parentEdit ? (
               <EditableValue
@@ -1418,7 +1463,7 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
               />
             </span>
             <span className="tabular font-mono">
-              {progress.done}/{progress.total}
+              {cuaderno || ui?.progress ? progressText(progress, ui?.progress?.label) : `${progress.done}/${progress.total}`}
             </span>
           </span>
         )}
@@ -1431,7 +1476,7 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
               <span key={c.key} className="inline-flex items-baseline gap-1.5 text-xs text-ink-muted">
                 <span className="text-micro text-ink-faint">{c.label}</span>
                 <BumpText
-                  className="tabular font-mono text-sm font-semibold text-ink"
+                  className={clsx('tabular text-sm font-semibold text-ink', cuaderno ? 'font-display' : 'font-mono')}
                   text={sheetTotalDisplay(
                     members.map((r) => r.sort[ci]),
                     op,
@@ -1602,6 +1647,66 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
   const cellBase = clsx('px-2 text-xs', rowH);
   const h = history.current;
   const batchActions = block.actions.filter((a) => a.kind !== 'assign' && !a.askReason);
+  const chipInfo = ui?.chip ? chipValue(block.rows as UiRow[], ui.chip) : null;
+  const colInfo = block.columns.map((c) => ({ label: c.label, fmt: c.fmt }));
+
+  // --- Móvil: tarjetas agrupadas, aprobar / rechazar con un toque ---
+  const mobileApprove = ui?.mobile?.approve ? batchActions.find((a) => a.id === ui.mobile?.approve) : undefined;
+  const mobileReject = ui?.mobile?.reject ? batchActions.find((a) => a.id === ui.mobile?.reject) : undefined;
+  const mobileGroups: MobileGroup[] = !mobileMode || !ui?.mobile || !block.groups
+    ? []
+    : block.groups.flatMap((g, gi) => {
+        const rows = visible.filter((r) => r.group === gi);
+        if (!rows.length) return [];
+        const m = ui.mobile as NonNullable<SheetUi['mobile']>;
+        const pr = progressOfRows(block.rows.filter((r) => r.group === gi));
+        return [
+          {
+            key: g.key,
+            label: g.label,
+            fields: g.fields.filter((f) => f.value && f.value !== '—'),
+            progress: pr,
+            progressLabel: ui.progress?.label ?? '',
+            total: sumColumns(rows as UiRow[], [m.amount], colInfo)[0]?.text ?? '',
+            closed: collapsed.has(g.key),
+            cards: rows.map((r) => ({
+              ...mobileCard(r as UiRow, m, m.status !== null ? rawText(pending[`${r.id}:${m.status}`]) || undefined : undefined),
+              picked: selRows.has(r.id),
+              busy: mobileBusy.has(r.id),
+            })),
+          },
+        ];
+      });
+
+  async function mobileAct(a: (typeof batchActions)[number] | undefined, id: string, reject: boolean) {
+    if (!a || !writer || !ui?.mobile) return;
+    const row = block.rows.find((r) => r.id === id);
+    const label = row?.cells[ui.mobile.title] ?? '';
+    let reason: string | null = '';
+    if (reject && ui.mobile.rejectReason) {
+      reason = await promptDialog({
+        title: `Motivo del rechazo de «${label}»`,
+        label: 'Motivo',
+        confirmLabel: a.label,
+        maxLength: 300,
+      });
+      if (reason === null) return;
+    } else if (a.confirm && !(await confirmDialog({ title: `¿${a.label} en «${label}»?`, confirmLabel: a.label }))) return;
+    setMobileBusy((cur) => new Set(cur).add(id));
+    const out = await track(async () => {
+      if (reject && ui.mobile?.rejectReason && reason) {
+        const w = await writer.edit(block.id, id, { [ui.mobile.rejectReason]: reason });
+        if (!w.ok) return w;
+      }
+      return writer.act(block.id, { ...a, confirm: false }, id, label);
+    });
+    setMobileBusy((cur) => {
+      const n = new Set(cur);
+      n.delete(id);
+      return n;
+    });
+    say(out.ok, out.ok ? `${a.label}: ${label}.` : (out.error ?? 'No se pudo.'));
+  }
   const batchFields = pasteFields.filter((f) => f.type !== 'file');
   const canMove = Boolean(groupField && pasteFields.some((f) => f.key === groupField));
   const fillBox = !compact && rect && writer && !editing ? rect : null;
@@ -1646,6 +1751,7 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
       role={full ? 'dialog' : undefined}
       aria-modal={full ? true : undefined}
       aria-label={full ? `${block.title}, pantalla completa` : undefined}
+      data-sheet-look={cuaderno ? 'cuaderno' : undefined}
       onKeyDown={onWrapKeyDown}
       className={full ? 'fixed inset-0 z-[60] bg-canvas' : 'h-full'}
     >
@@ -1664,11 +1770,11 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
           : `${block.total} ${block.total === 1 ? 'fila' : 'filas'} · ${block.source}${block.truncated ? ' · hay más de las que se muestran' : ''}`
       }
     >
-      <div ref={barRef} className={clsx('view-no-print flex items-center gap-1.5', fill ? 'mb-2' : 'mb-3')}>
+      <div ref={barRef} className={clsx('view-no-print flex items-center gap-1.5', cuaderno && 'flex-wrap', fill ? 'mb-2' : 'mb-3')}>
         {win && winCtl && (
           <WindowReach win={win} loading={winLoading} slim onReach={(id) => winCtl.choose(block.id, id)} />
         )}
-        <label className="flex h-8 min-w-[2rem] flex-1 items-center gap-2 rounded-pill border border-border bg-surface-2/70 px-2.5 focus-within:border-border-strong focus-within:bg-surface sm:max-w-xs">
+        <label className={clsx('flex h-8 flex-1 items-center gap-2 rounded-pill border border-border bg-surface-2/70 px-2.5 focus-within:border-border-strong focus-within:bg-surface sm:max-w-xs', cuaderno ? 'min-w-[9rem]' : 'min-w-[2rem]')}>
           <Search className="h-4 w-4 text-ink-faint" aria-hidden />
           <input
             value={query}
@@ -1697,7 +1803,55 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
             {visible.length} de {block.rows.length}
           </span>
         )}
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        {ui?.filters.map((ci) => {
+          const c = block.columns[ci];
+          return c ? (
+            <FilterChip
+              key={c.key}
+              label={c.label}
+              selected={filters[ci]}
+              getValues={() => block.rows.map((r) => r.cells[ci] ?? '')}
+              onChange={(set) => setFilters((f) => ({ ...f, [ci]: set }))}
+            />
+          ) : null;
+        })}
+        {cuaderno && win && winCtl && win.more && !win.search && win.next && (
+          <button
+            type="button"
+            disabled={winLoading}
+            onClick={() => win.next && winCtl.more(block.id, win.next)}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-60"
+          >
+            {winLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <span aria-hidden>←</span>}
+            {loadMoreLabel(win)}
+          </button>
+        )}
+        {cuaderno && block.write?.paste && writer?.paste && (
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await startPaste(await navigator.clipboard.readText());
+              } catch {
+                setPasteState({ rows: [], header: false, targets: [], busy: false, server: null, error: null, manual: true });
+              }
+            }}
+            className="hidden h-8 shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-2 md:inline-flex"
+          >
+            <ClipboardPaste className="h-3.5 w-3.5 text-ink-faint" aria-hidden /> Pegar desde Excel
+          </button>
+        )}
+        {cuaderno && (
+          <button
+            type="button"
+            onClick={() => downloadCsv()}
+            className="hidden h-8 shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-2 md:inline-flex"
+          >
+            <Download className="h-3.5 w-3.5 text-ink-faint" aria-hidden /> Exportar
+          </button>
+        )}
+        <div className={'ml-auto flex shrink-0 items-center gap-1'}>
+          {chipInfo && <InfoChip chip={chipInfo} />}
           {writer && (
             <span className="hidden md:inline-flex">
               <UndoRedoButtons
@@ -1823,6 +1977,35 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
         </div>
       </div>
 
+      {mobileMode && ui?.mobile && (
+        <MobileSheetCards
+          groups={mobileGroups}
+          canAct={Boolean(writer)}
+          canApprove={Boolean(mobileApprove)}
+          canReject={Boolean(mobileReject)}
+          canAdd={Boolean(block.write?.add && writer?.paste)}
+          addLabel={`+ ${ui.addLabel ?? 'Nueva fila'}`}
+          onToggleGroup={(key) =>
+            setCollapsed((c) => {
+              const n = new Set(c);
+              if (n.has(key)) n.delete(key);
+              else n.add(key);
+              return n;
+            })
+          }
+          onPick={(id) => setSelRows((cur) => {
+            const n = new Set(cur);
+            if (n.has(id)) n.delete(id);
+            else n.add(id);
+            return n;
+          })}
+          onApprove={(id) => void mobileAct(mobileApprove, id, false)}
+          onReject={(id) => void mobileAct(mobileReject, id, true)}
+          onAdd={(key) => setNewRow(key ? { group: key } : {})}
+          onOpen={open ? (id) => open(id) : undefined}
+        />
+      )}
+
       <div
         ref={rootRef}
         role="grid"
@@ -1849,6 +2032,7 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
         }}
         className={clsx(
           'sheet-grid view-table-scroll scroll-slim overflow-auto border-y border-border outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+          mobileMode && 'hidden',
           full ? 'min-h-0 flex-1 -mx-3 sm:-mx-4' : fill ? '-mx-2 md:mx-0 md:border-x md:rounded-sm' : '-mx-4 max-h-[70vh] sm:-mx-6',
         )}
       >
@@ -2198,7 +2382,9 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
                         ) : r.ghost && !cellText ? (
                           <span className="block truncate text-ink-faint/70">
                             {ci === Math.max(0, firstEditable) && draftCount === 0
-                              ? 'Escribe para agregar una fila…'
+                              ? cuaderno
+                                ? `+ ${ui?.addLabel ?? 'Nueva fila'}`
+                                : 'Escribe para agregar una fila…'
                               : ''}
                           </span>
                         ) : isWebLink(cellText) ? (
@@ -2342,7 +2528,19 @@ export function SheetBlock({ block: base, target }: { block: Sheet; target?: Sub
         </div>
       )}
 
-      {selectedIds.length > 0 && writer && (
+      {selectedIds.length > 0 && writer && ui?.bulk?.floating && (
+        <FloatingBulkBar
+          summary={bulkSummary(block.rows as UiRow[], selectedIds, ui.bulk, colInfo)}
+          actions={bulkActions(batchActions, ui.bulk.actionIds)}
+          busy={batchBusy}
+          onAction={(a) => {
+            const act = batchActions.find((x) => x.id === a.id);
+            if (act) void runBatchAction(act);
+          }}
+          onClear={() => setSelRows(new Set())}
+        />
+      )}
+      {selectedIds.length > 0 && writer && !ui?.bulk?.floating && (
         <BatchBar
           count={selectedIds.length}
           busy={batchBusy}

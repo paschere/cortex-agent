@@ -11,6 +11,7 @@ import {
 import { type MatchTable, matchSourcesOf, toMatchTable } from '../trackers/match-shape';
 import { referenceList } from '../reference-lists';
 import { ambientTrm, trmListRows } from '../trackers/trm';
+import { type SheetUi, buildSheetUi, formatFixed } from './sheet-cuaderno';
 import type { SheetFormat, SheetOp } from './sheet-math';
 import {
   type SheetWindowInfo,
@@ -261,6 +262,8 @@ export type ComputedBlock =
       density: 'compact' | 'comfortable';
       /** Cuántas columnas (desde la izquierda) quedan fijas. */
       frozen: number;
+      /** Opciones «cuaderno» (look, barra masiva, móvil…) con índices de columna; null = la hoja de siempre. */
+      ui: SheetUi | null;
       columns: Array<{
         key: string;
         label: string;
@@ -1233,6 +1236,11 @@ function formatOfColumn(tracker: CatalogTracker, key: string): SheetFormat {
 /** «FLEX 10» después de «FLEX 2»: orden natural, con números. */
 const natural = (a: string, b: string) => a.localeCompare(b, 'es', { numeric: true });
 
+/** Decimales fijos de una columna de número (kilos: 1 → «1.250,0»). */
+function withDecimals(fmt: SheetFormat, decimals: number | undefined): SheetFormat {
+  return decimals !== undefined && fmt.kind === 'number' ? { kind: 'number', decimals } : fmt;
+}
+
 function computeSheet(
   block: Extract<ViewBlock, { type: 'sheet' }>,
   tracker: CatalogTracker,
@@ -1262,7 +1270,7 @@ function computeSheet(
       label: fieldLabel(tracker, key),
       kind: columnKind(tracker, key),
       type: String(fieldType(tracker, key) ?? 'text'),
-      fmt: formatOfColumn(tracker, key),
+      fmt: withDecimals(formatOfColumn(tracker, key), block.decimals?.[key]),
       ...(richKind(tracker, key) ? { rich: richKind(tracker, key) as RichKind } : {}),
       ...(edit ? { edit } : {}),
       readonly,
@@ -1350,10 +1358,19 @@ function computeSheet(
     source: tracker.name,
     density: block.density,
     frozen: Math.min(block.frozen, columns.length),
+    ui: buildSheetUi(block, keys),
     columns,
     rows: ordered.map((r) => ({
       id: r.id,
-      cells: keys.map((key) => displayValue(tracker, r, key)),
+      cells: keys.map((key, i) => {
+        const d = columns[i]?.fmt;
+        if (d?.kind === 'number' && d.decimals !== undefined) {
+          const raw = rawValue(r, key);
+          const n = typeof raw === 'number' ? raw : raw === undefined || raw === '' ? Number.NaN : Number(raw);
+          if (Number.isFinite(n)) return formatFixed(n, d.decimals);
+        }
+        return displayValue(tracker, r, key);
+      }),
       sort: keys.map((key) => {
         const v = rawValue(r, key);
         return v === undefined ? null : v;

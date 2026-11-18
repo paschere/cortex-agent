@@ -10,6 +10,7 @@ import {
 import { TRACKER_SLUG_RE, type TrackerField } from '../trackers/schema';
 import { designSchemaFor } from './design-shape';
 import { embedSrc, httpsUrl, safeHref } from './embeds';
+import { sheetCuadernoProblems } from './sheet-cuaderno';
 
 /**
  * EL CONTRATO DE UNA VISTA (migración 0156).
@@ -446,6 +447,18 @@ export const sheetGroupSchema = z.object({
   addParent: z.array(fieldRef).min(1).max(4).optional(),
   /** Columnas numéricas de esta tabla que se suman en el encabezado del grupo. */
   subtotals: z.array(fieldRef).max(6).default([]),
+  /**
+   * Barra de avance del grupo con su propia cuenta: `field` es un campo de opciones de esta tabla
+   * (el estado), `done` los valores que cuentan como avanzados («OK», «Enviado a Siigo») y `label`
+   * lo que se lee tras la cuenta («3 de 6 OK»). Sin esto, la hoja adivina por el nombre de los estados.
+   */
+  progress: z
+    .object({
+      field: fieldRef,
+      done: z.array(z.string().trim().min(1).max(60)).min(1).max(6),
+      label: z.string().trim().max(24).optional(),
+    })
+    .optional(),
   /** Los grupos nacen plegados. */
   collapsed: z.boolean().default(false),
   /** Orden de los grupos: por el nombre (por omisión) o por el campo del padre indicado. */
@@ -473,6 +486,58 @@ export const sheetWindowSchema = z
     message: 'La ventana usa `size` (días o meses) o `groups`, no las dos.',
   });
 export type SheetWindow = z.infer<typeof sheetWindowSchema>;
+
+/** El aspecto de la hoja: `cuaderno` = hoja de cálculo con papel cálido (líneas de celda, banda por grupo). */
+export const SHEET_LOOKS = ['classic', 'cuaderno'] as const;
+export type SheetLook = (typeof SHEET_LOOKS)[number];
+
+/**
+ * ACCIONES MASIVAS (opcional). Al elegir filas aparece una barra flotante con el conteo, la suma de
+ * `sum` (columnas de número o dinero) y los botones de `actions` (ids de los botones del bloque; sin
+ * lista, todos los que cambian un campo). Los botones los ejecuta el servidor con el rol y la
+ * confirmación de cada acción: la barra no escribe nada por su cuenta.
+ */
+export const sheetBulkSchema = z.object({
+  floating: z.boolean().default(true),
+  /** Cómo se llaman las filas elegidas: «guías». */
+  noun: z.string().trim().max(24).optional(),
+  sum: z.array(fieldRef).max(4).default([]),
+  actions: z.array(z.string().regex(BLOCK_ID_RE)).max(6).optional(),
+});
+
+/**
+ * MÓVIL (opcional, ≤ 640 px): la hoja pasa a una lista agrupada por `group` con una tarjeta por fila.
+ * Todos son campos que tienen que estar entre `columns`. `approve` / `reject` son ids de `actions`; el
+ * motivo del rechazo se pide con `rejectReason` (campo editable).
+ */
+export const sheetMobileSchema = z.object({
+  title: fieldRef,
+  /** Una etiqueta junto al título (el parcial), que no se ve si vale alguno de `badgeHide`. */
+  badge: fieldRef.optional(),
+  badgeHide: z.array(z.string().max(40)).max(6).default(['No']),
+  subtitle: z.array(fieldRef).max(3).default([]),
+  /** «1.250,0 kg × 0,08»: estos campos unidos con «×». */
+  detail: z.array(fieldRef).max(3).default([]),
+  amount: fieldRef,
+  amountSub: fieldRef.optional(),
+  status: fieldRef.optional(),
+  approve: z.string().regex(BLOCK_ID_RE).optional(),
+  reject: z.string().regex(BLOCK_ID_RE).optional(),
+  rejectReason: fieldRef.optional(),
+});
+
+/** BARRA DE HERRAMIENTAS (opcional): un dato informativo y chips de filtro. */
+export const sheetToolbarSchema = z.object({
+  /**
+   * Un dato del día junto a la búsqueda («TRM 05 nov · 4.012,35»): el valor de `field` de la fila con la
+   * fecha `by` más reciente (sin `by`, la primera fila con valor).
+   */
+  chip: z
+    .object({ label: z.string().trim().min(1).max(16), field: fieldRef, by: fieldRef.optional() })
+    .optional(),
+  /** Chips de filtro rápido (los mismos filtros por columna, a la vista). Campos de `columns`. */
+  filters: z.array(fieldRef).max(5).default([]),
+});
 
 export const sheetBlockSchema = z.object({
   ...base,
@@ -503,7 +568,16 @@ export const sheetBlockSchema = z.object({
   paste: z.boolean().default(true),
   pasteKey: fieldRef.optional(),
   density: z.enum(['compact', 'comfortable']).default('compact'),
-  actions: z.array(rowActionSchema).max(3).default([]),
+  actions: z.array(rowActionSchema).max(6).default([]),
+  /** Aspecto: sin esto la hoja se ve como siempre. */
+  look: z.enum(SHEET_LOOKS).optional(),
+  /** Texto de la fila fantasma («Nueva guía» → «+ Nueva guía»). */
+  addLabel: z.string().trim().max(32).optional(),
+  /** Decimales fijos por columna de número («kilos»: 1 → 1.250,0). */
+  decimals: z.record(fieldRef, z.number().int().min(0).max(4)).optional(),
+  bulk: sheetBulkSchema.optional(),
+  mobile: sheetMobileSchema.optional(),
+  toolbar: sheetToolbarSchema.optional(),
 });
 
 export const CHART_KINDS = ['bar', 'line', 'donut', 'funnel', 'heatmap'] as const;
@@ -1934,6 +2008,7 @@ export function checkSpecAgainst(spec: ViewSpec, catalog: CatalogTracker[]): str
             needType(t.field, 'total', (x) => NUMERIC.has(x), 'un campo de número o dinero');
         }
         if (block.pasteKey) need(block.pasteKey, 'clave para pegar');
+        for (const p of sheetCuadernoProblems(block, tracker, need, needType)) problems.push(`${where}: ${p}`);
         if (block.window) {
           const wf = block.window.field;
           if (wf && wf !== 'created_at' && wf !== 'updated_at')
