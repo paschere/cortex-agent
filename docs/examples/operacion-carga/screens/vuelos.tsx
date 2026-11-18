@@ -67,7 +67,7 @@ export default function Vuelos() {
   };
 
   return (
-    <Pantalla
+    <Pantalla activa="vuelos"
       titulo="Vuelos"
       sub="Lo esperado de cada vuelo, su posición y su estado."
       acciones={

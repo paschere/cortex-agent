@@ -45,7 +45,7 @@ export default function Costos() {
   const { data, loading, error, refresh } = useCarga(cargar, [], 60_000);
   const [tab, setTab] = useState<Pestana>('pagar');
   return (
-    <Pantalla titulo="Costos" sub="Lo que se debe a proveedores, el tarifario y lo que cuesta cada vuelo.">
+    <Pantalla activa="costos" titulo="Costos" sub="Lo que se debe a proveedores, el tarifario y lo que cuesta cada vuelo.">
       <div style={{ marginBottom: 18 }}>
         <Segmentos
           valor={tab}
@@ -105,7 +105,7 @@ function PorPagar({ d }: { d: Datos }) {
       <div className="oc-kpis oc-kpis-q">
         <Metrica etiqueta="¿Cuánto debemos pagar?" valor={cop(probable + aprobado)} pista={<><span>Probable + aprobado</span><br /><Delta actual={mesActual} previo={mesPrevio || null} mejorSiBaja /></>} />
         <Metrica etiqueta="¿Cuánto falta por aprobar?" valor={cop(probable)} tono={probable ? 'warn' : 'good'} pista="Equipos en estado probable" />
-        <Metrica etiqueta="¿Cuánto ya está aprobado?" valor={cop(aprobado)} tono="good" />
+        <Metrica etiqueta="¿Cuánto ya está aprobado?" valor={cop(aprobado)} tono="good" anillo={probable + aprobado ? (aprobado / (probable + aprobado)) * 100 : 0} tonoAnillo="ok" pista="De lo que se debe" />
         <Metrica etiqueta="¿Cuánto salió en gastos de eventos?" valor={cop(totalGastos)} pista="Combustible, arreglos…" />
       </div>
 

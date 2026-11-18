@@ -130,3 +130,71 @@ export function VistaVuelo({ v, atenciones, eventos }: { v: Vuelo; atenciones: A
     </div>
   );
 }
+
+/** Posición de plataforma en el radar. */
+export interface PosicionRadar {
+  pos: string;
+  tono: 'ok' | 'warn' | 'crit' | 'info' | 'libre';
+  linea1: string;
+  linea2?: string;
+}
+
+/** Posiciones por defecto de la plataforma de carga (El Dorado), en orden de recorrido. */
+const POSICIONES_BASE = ['P-09', 'P-10', 'P-11', 'P-12', 'P-14', 'P-16'];
+
+/** Posición «P-14» dentro de un texto libre, o null. */
+export const posicionDe = (texto: string): string | null => {
+  const m = /\bP-?(\d{1,2})\b/i.exec(texto);
+  return m ? `P-${String(m[1]).padStart(2, '0')}` : null;
+};
+
+/** Radar de plataforma: cada posición pulsa según su estado (rojo pasó el objetivo, ámbar por vencer, verde en tiempo). */
+export function RadarPlataforma({ activas, ahora, extra = [] }: { activas: Activa[]; ahora: number; extra?: PosicionRadar[] }) {
+  const mapa = new Map<string, PosicionRadar>();
+  for (const a of activas) {
+    const p = posicionDe(a.sub);
+    if (!p) continue;
+    const min = Math.max(0, (ahora - a.desde) / 60000);
+    const t = tonoCrono(min, a.objetivoMin);
+    const previo = mapa.get(p);
+    const tono: PosicionRadar['tono'] = t === 'bad' ? 'crit' : t === 'warn' ? 'warn' : 'ok';
+    const peso = { libre: 0, info: 1, ok: 2, warn: 3, crit: 4 } as const;
+    if (!previo || peso[tono] > peso[previo.tono]) mapa.set(p, { pos: p, tono, linea1: a.titulo, linea2: a.quien });
+  }
+  for (const e of extra) if (!mapa.has(e.pos)) mapa.set(e.pos, e);
+  const pos = [...new Set([...POSICIONES_BASE, ...mapa.keys()])].sort();
+  const n = pos.length;
+  const ancho = 480;
+  const margen = 48;
+  const paso = (ancho - margen * 2) / n;
+  return (
+    <div>
+      <svg className="oc-radar" viewBox={`0 0 ${ancho} 178`} role="img" aria-label={`Plataforma: ${[...mapa.values()].map((x) => `${x.pos} ${x.linea1}`).join(', ') || 'sin posiciones ocupadas'}`}>
+        <path className="rd-via" d={`M8 168 H${ancho - 10}`} />
+        {pos.map((p, i) => {
+          const d = mapa.get(p);
+          const cx = margen + paso * i + paso / 2;
+          const cy = i % 2 ? 56 : 92;
+          return (
+            <g key={p} className={`rd-pos ${d?.tono ?? 'libre'}`}>
+              <circle className="rd-p" cx={cx} cy={cy} r="26" />
+              <circle className="rd-o" cx={cx} cy={cy} r="26" />
+              <text className="rd-t" x={cx} y={cy + 4} textAnchor="middle">
+                {p}
+              </text>
+              <text className="rd-s" x={cx} y={cy + 44} textAnchor="middle">
+                {d ? d.linea1.slice(0, 10) : 'libre'}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="oc-radar-leyenda" aria-hidden="true">
+        <span className="oc-chip bad">Pasó el objetivo</span>
+        <span className="oc-chip warn">Por vencer</span>
+        <span className="oc-chip good">En tiempo</span>
+        <span className="oc-chip quiet">Libre</span>
+      </div>
+    </div>
+  );
+}

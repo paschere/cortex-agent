@@ -3,7 +3,7 @@ import type { ClipboardEvent } from 'react';
 import { cortex } from '@cortex/app-sdk';
 import { AlertTriangle, Check, CheckCircle2, ClipboardPaste, FileText, Pencil, Plane, Plus, Search, Send, Trash2, UploadCloud, X } from 'lucide-react';
 import { aerolineaDe } from '../lib/aerolineas';
-import { Boton, Campo, Chip, Cargando, ErrorCaja, Hoja, Vacio, avisar, mensajeDe } from '../lib/portal-ui';
+import { BarraPortal, Boton, Campo, Chip, Cargando, ErrorCaja, Hoja, Vacio, avisar, mensajeDe } from '../lib/portal-ui';
 import {
   CANAL_PORTAL,
   FORM_VACIO,
@@ -94,6 +94,7 @@ export default function Portal() {
 
   return (
     <div className="oc pc">
+      <BarraPortal />
       <div className="oc-wrap pc-wrap">
         <header className="pc-head">
           <div className="pc-marca" aria-hidden="true">

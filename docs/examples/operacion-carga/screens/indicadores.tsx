@@ -193,7 +193,7 @@ export default function Indicadores() {
           <Metrica etiqueta="¿Cuánta carga recibimos?" valor={kg(calc.kilos)} pista={<><span>{calc.vs.length} vuelos · {num(calc.piezas)} piezas</span><br /><Delta actual={calc.kilos} previo={previo?.kilos} /></>} spark={calc.dias.map((d) => d.valor)} />
           <Metrica etiqueta="¿Qué tan rápido tomamos los vuelos?" valor={minTxt(calc.toma)} tono="info" pista={<Delta actual={calc.toma ?? 0} previo={previo?.toma} mejorSiBaja />} />
           <Metrica etiqueta="¿Cuánto dura la atención?" valor={minTxt(calc.atencion)} tono="info" pista={<><span>Aviso → recibido: {minTxt(calc.total)}</span><br /><Delta actual={calc.atencion ?? 0} previo={previo?.atencion} mejorSiBaja /></>} />
-          <Metrica etiqueta="¿Cuántas salen fuera de margen?" valor={calc.fuera === null ? '—' : pct(calc.fuera)} tono={calc.fuera && calc.fuera > 10 ? 'bad' : 'good'} pista={calc.fuera === null ? undefined : <><span>Meta: menos de 10 %</span><br /><Delta actual={calc.fuera} previo={previo?.fuera} mejorSiBaja unidad="pp" /></>} />
+          <Metrica etiqueta="¿Cuántas salen fuera de margen?" valor={calc.fuera === null ? '—' : pct(calc.fuera)} tono={calc.fuera && calc.fuera > 10 ? 'bad' : 'good'} anillo={calc.fuera ?? undefined} tonoAnillo={calc.fuera && calc.fuera > 10 ? 'bad' : 'ok'} pista={calc.fuera === null ? undefined : <><span>Meta: menos de 10 %</span><br /><Delta actual={calc.fuera} previo={previo?.fuera} mejorSiBaja unidad="pp" /></>} />
           <Metrica etiqueta="¿Cuánto cuestan los equipos?" valor={cop(calc.costo)} pista={<Delta actual={calc.costo} previo={previo?.costo} mejorSiBaja />} />
         </div>
 
@@ -270,11 +270,11 @@ export default function Indicadores() {
 }
 
 const COLOR: Record<string, string> = {
-  neutral: '#a39b86',
-  info: '#17428a',
-  warn: '#d9a21b',
-  bad: '#a3281f',
-  good: '#2f6b3e',
-  accent: '#5b3f8c',
-  quiet: '#c9c1ac',
+  neutral: '#8a9bb0',
+  info: '#3B6CF0',
+  warn: '#E8A317',
+  bad: '#E5484D',
+  good: '#16A37A',
+  accent: '#6a4cb0',
+  quiet: '#c5d3e0',
 };

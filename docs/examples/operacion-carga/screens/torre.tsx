@@ -5,7 +5,9 @@ import { useLocations, cortex } from '@cortex/app-sdk';
 import { useQueryVivo } from '../lib/enVivo';
 import { Plane, Users, AlertTriangle, Clock, MapPin, RefreshCw } from 'lucide-react';
 import { hoyBogota, minutosHasta, minutosDesde, textoMinutos, texto } from '../lib/tiempo';
-import { Actualizado } from '../lib/ui';
+import { Actualizado, BarraSuperior } from '../lib/ui';
+import { RadarPlataforma, posicionDe } from '../lib/PiezasCentro';
+import type { PosicionRadar } from '../lib/PiezasCentro';
 import { marcarCarga } from '../lib/vivo';
 import '../lib/tema.css';
 import '../lib/torre.css';
@@ -69,6 +71,12 @@ export default function Torre() {
       .sort((a, b) => (a.min ?? 1e9) - (b.min ?? 1e9));
   }, [vuelos.rows]);
 
+  const radar: PosicionRadar[] = proximos.flatMap((v): PosicionRadar[] => {
+    const p = posicionDe(`P ${v.posicion}`) ?? posicionDe(v.posicion);
+    if (!p || ['Cerrado', 'Cancelado', 'Recibido'].includes(v.estado)) return [];
+    const tono: PosicionRadar['tono'] = v.estado === 'Demorado' ? 'crit' : v.estado === 'Aterrizó' ? 'warn' : v.estado === 'En atención' ? 'ok' : 'info';
+    return [{ pos: p, tono, linea1: v.numero, linea2: v.estado }];
+  });
   const criticos = eventos.rows.filter((r) => {
     const c = texto(r.values.critico);
     return c !== '' && c !== 'No' && c !== 'false';
@@ -89,6 +97,8 @@ export default function Torre() {
 
   return (
     <div className="oc torre">
+      <BarraSuperior activa="torre" nav={false} />
+      <div className="oc-wrap">
       <header className="torre-head">
         <div>
           <h1>Torre de control</h1>
@@ -133,11 +143,11 @@ export default function Torre() {
             <Encuadrar puntos={[...(zonas ?? []).map((z): [number, number] => [z.lat, z.lng]), ...gente.locations.map((p): [number, number] => [p.lat, p.lng])]} />
             {(zonas ?? []).map((z) =>
               z.polygon?.length ? (
-                <Polygon key={z.id} positions={z.polygon} pathOptions={{ color: '#17428a', weight: 2, fillOpacity: 0.08 }}>
+                <Polygon key={z.id} positions={z.polygon} pathOptions={{ color: '#0B7A8F', weight: 2, fillOpacity: 0.08 }}>
                   <Tooltip>{z.name}</Tooltip>
                 </Polygon>
               ) : (
-                <Circle key={z.id} center={[z.lat, z.lng]} radius={z.radiusM} pathOptions={{ color: '#17428a', weight: 2, fillOpacity: 0.08 }}>
+                <Circle key={z.id} center={[z.lat, z.lng]} radius={z.radiusM} pathOptions={{ color: '#0B7A8F', weight: 2, fillOpacity: 0.08 }}>
                   <Tooltip>{z.name}</Tooltip>
                 </Circle>
               ),
@@ -150,7 +160,7 @@ export default function Torre() {
                 pathOptions={{
                   color: '#fff',
                   weight: 2,
-                  fillColor: (p as { stale?: boolean }).stale ? '#a39b86' : '#2f6b3e',
+                  fillColor: (p as { stale?: boolean }).stale ? '#8a9bb0' : '#16A37A',
                   fillOpacity: 1,
                 }}
               >
@@ -174,6 +184,7 @@ export default function Torre() {
           {cargando && <p className="muted">Cargando…</p>}
           {vuelos.error && <p className="error">{vuelos.error}</p>}
           {!cargando && !proximos.length && <p className="muted">No hay vuelos registrados para hoy.</p>}
+          <RadarPlataforma activas={[]} ahora={0} extra={radar} />
           <ul className="list">
             {proximos.map((v) => (
               <li
@@ -261,6 +272,7 @@ export default function Torre() {
             ))}
           </ul>
         </section>
+      </div>
       </div>
     </div>
   );

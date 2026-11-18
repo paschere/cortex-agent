@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, ChangeEvent } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { AlertCircle, AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, Camera, CheckCircle2, CircleDot, Clock3, FileText, Minus, Paperclip, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, AlertOctagon, Plane, AlertTriangle, ArrowDownRight, ArrowUpRight, Camera, CheckCircle2, CircleDot, Clock3, FileText, Minus, Paperclip, RefreshCw, Search, X } from 'lucide-react';
 import type { Tono } from './estados';
 import type { Archivo } from './datos';
 import { esImagen } from './datos';
@@ -11,6 +11,10 @@ import { BarraComandos } from './Comandos';
 import { textoHace, useVivo } from './vivo';
 import { subirSS } from './enVivo';
 import './tema.css';
+import './vidrio.css';
+import { MARCA, Reloj } from './vidrio';
+export { Anillo, MARCA, Reloj, Vidrio } from './vidrio';
+import { Anillo } from './vidrio';
 
 /** Componentes de interfaz compartidos por todas las pantallas. */
 
@@ -27,13 +31,57 @@ export function Actualizado() {
   );
 }
 
+
+/* ───── v8 · Torre de vidrio: piezas reutilizables (estilos en vidrio.css) ───── */
+
+/** Secciones de la navegación en píldoras (las de la operación diaria). */
+const SECCIONES: { id: string; titulo: string }[] = [
+  { id: 'tablero', titulo: 'Tablero' },
+  { id: 'centro', titulo: 'Centro' },
+  { id: 'vuelos', titulo: 'Vuelos' },
+  { id: 'asignar', titulo: 'Asignar' },
+  { id: 'costos', titulo: 'Costos' },
+];
+
+/** Barra superior de vidrio: logo, navegación en píldoras (escritorio), «actualizado», reloj. */
+export function BarraSuperior({ activa, nav = true, insignias }: { activa?: string; nav?: boolean; insignias?: Record<string, number> }) {
+  return (
+    <div className="oc-top" role="banner">
+      <div className="oc-top-in">
+        <span className="oc-logo">
+          <Plane size={18} aria-hidden="true" /> {MARCA}
+        </span>
+        {nav ? (
+          <nav aria-label="Secciones principales">
+            {SECCIONES.map((s) => (
+              <button key={s.id} type="button" aria-current={activa === s.id ? 'page' : undefined} onClick={() => activa !== s.id && void cortex.nav.go({ screen: s.id }).catch(() => undefined)}>
+                {s.titulo}
+                {insignias?.[s.id] ? <em aria-label={`${insignias[s.id]} pendientes`}>{insignias[s.id]}</em> : null}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+        <div className="oc-top-r">
+          <Actualizado />
+          <Reloj />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Pantalla({
   clase = '',
   titulo,
   sub,
   acciones,
   children,
+  activa,
+  barra = true,
 }: {
+  activa?: string;
+  /** false: sin barra superior (pantallas dentro de otra). */
+  barra?: boolean;
   clase?: string;
   titulo: string;
   sub?: ReactNode;
@@ -42,6 +90,7 @@ export function Pantalla({
 }) {
   return (
     <div className={`oc ${clase}`}>
+      {barra ? <BarraSuperior activa={activa} nav={!clase.includes('campo')} /> : null}
       <div className="oc-wrap">
         <header className="oc-head">
           <div className="oc-head-t">
@@ -162,7 +211,12 @@ export function Metrica({
   onClick,
   activo,
   icono,
+  anillo,
+  tonoAnillo,
 }: {
+  /** Muestra la cifra como anillo de avance (0–100) junto al valor. */
+  anillo?: number;
+  tonoAnillo?: 'ok' | 'warn' | 'bad';
   etiqueta: string;
   valor: ReactNode;
   tono?: 'warn' | 'bad' | 'good' | 'info';
@@ -173,7 +227,7 @@ export function Metrica({
   icono?: ReactNode;
 }) {
   const len = typeof valor === 'string' || typeof valor === 'number' ? String(valor).length : 0;
-  const cuerpo = (
+  const texto = (
     <>
       <span className="et">
         {icono}
@@ -188,13 +242,22 @@ export function Metrica({
       ) : null}
     </>
   );
+  const cuerpo =
+    anillo === undefined ? (
+      texto
+    ) : (
+      <>
+        <Anillo valor={anillo} tam={84} grosor={9} tono={tonoAnillo} etiqueta={`${etiqueta}: ${Math.round(anillo)} %`} />
+        <span className="cuerpo">{texto}</span>
+      </>
+    );
   if (onClick)
     return (
-      <button type="button" className={`oc-kpi clic ${tono ?? ''} ${activo ? 'activo' : ''}`} onClick={onClick} aria-pressed={activo}>
+      <button type="button" className={`oc-kpi clic ${anillo === undefined ? '' : 'con-anillo'} ${tono ?? ''} ${activo ? 'activo' : ''}`} onClick={onClick} aria-pressed={activo}>
         {cuerpo}
       </button>
     );
-  return <div className={`oc-kpi ${tono ?? ''}`}>{cuerpo}</div>;
+  return <div className={`oc-kpi ${anillo === undefined ? '' : 'con-anillo'} ${tono ?? ''}`}>{cuerpo}</div>;
 }
 
 /** Frase narrativa de la pantalla: una oración que dice cómo va todo, con cifras en negrita. */

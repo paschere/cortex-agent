@@ -119,7 +119,7 @@ export default function Tablero() {
   void costoHoy;
 
   return (
-    <Pantalla
+    <Pantalla activa="tablero"
       titulo="Tablero"
       sub={fechaLarga(hoy)}
       acciones={
@@ -150,6 +150,7 @@ export default function Tablero() {
 
       <div className="oc-kpis" style={{ marginTop: error && data ? 14 : 0 }}>
         <Metrica etiqueta="Vuelos de hoy" valor={vuelosHoy.length} spark={ultimosDias.vuelos} pista="Últimos 7 días" onClick={() => setFiltro('todos')} activo={filtro === 'todos'} />
+        <Metrica etiqueta="Avance del día" valor={`${vuelosHoy.filter((v) => ['Recibido', 'Cerrado'].includes(v.estado)).length} de ${vuelosHoy.length}`} anillo={vuelosHoy.length ? (vuelosHoy.filter((v) => ['Recibido', 'Cerrado'].includes(v.estado)).length / vuelosHoy.length) * 100 : 0} pista="Vuelos recibidos o cerrados" />
         <Metrica etiqueta="Atrasados" valor={atrasados} tono={atrasados ? 'bad' : undefined} onClick={() => alternar('atrasados')} activo={filtro === 'atrasados'} pista={atrasados ? 'Ver cuáles' : 'Todo en hora'} />
         <Metrica etiqueta="Sin tomar" valor={sinTomar.length} tono={sinTomar.length ? 'bad' : undefined} onClick={() => alternar('sin-tomar')} activo={filtro === 'sin-tomar'} pista="Aterrizaron" />
         <Metrica etiqueta="En atención" valor={data?.enAtencion.length ?? 0} tono="info" onClick={() => alternar('en-atencion')} activo={filtro === 'en-atencion'} />

@@ -6,9 +6,11 @@
 import { useEffect } from 'react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { AlertCircle, AlertOctagon, AlertTriangle, CheckCircle2, CircleDot, Clock3, Minus, RefreshCw, X } from 'lucide-react';
+import { AlertCircle, AlertOctagon, AlertTriangle, CheckCircle2, CircleDot, Clock3, Minus, Plane, RefreshCw, X } from 'lucide-react';
 import type { Tono } from './portal-datos';
 import './tema.css';
+import './vidrio.css';
+import { MARCA, Reloj } from './vidrio';
 
 const ICONO: Record<Tono, ReactNode> = {
   good: <CheckCircle2 size={14} aria-hidden="true" />,
@@ -18,6 +20,22 @@ const ICONO: Record<Tono, ReactNode> = {
   neutral: <Clock3 size={14} aria-hidden="true" />,
   quiet: <Minus size={14} aria-hidden="true" />,
 };
+
+/** Barra superior de vidrio del portal: logo y reloj; sin navegación ni datos internos. */
+export function BarraPortal() {
+  return (
+    <div className="oc-top" role="banner">
+      <div className="oc-top-in">
+        <span className="oc-logo">
+          <Plane size={18} aria-hidden="true" /> {MARCA}
+        </span>
+        <div className="oc-top-r">
+          <Reloj />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Chip({ tono = 'neutral', children }: { tono?: Tono; children: ReactNode }) {
   return (

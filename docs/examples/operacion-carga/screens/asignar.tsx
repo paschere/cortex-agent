@@ -63,7 +63,7 @@ export default function Asignar() {
   }, [data]);
 
   return (
-    <Pantalla titulo="Asignar" sub="Crea una tarea en segundos, elige quién la hace y mira cómo van.">
+    <Pantalla activa="asignar" titulo="Asignar" sub="Crea una tarea en segundos, elige quién la hace y mira cómo van.">
       <CargaCtx.Provider value={cargaPor}>
       {sinTabla ? (
         <div className="oc-aviso" style={{ marginBottom: 16 }}>Todavía falta aplicar los datos de tareas ({falta.join('; ') || 'tabla tareas_operacion'}). Pídele al administrador que los aplique; mientras tanto solo puedes asignar vuelos.</div>

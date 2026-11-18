@@ -305,7 +305,7 @@ export default function Prealertas() {
       <div className="oc-kpis">
         <Metrica etiqueta="Prealertas" valor={num(lista.length)} />
         <Metrica etiqueta="Sin vuelo" valor={conteo('Sin vuelo')} tono={conteo('Sin vuelo') ? 'warn' : undefined} />
-        <Metrica etiqueta="Coinciden" valor={conteo('Coincide')} tono="good" />
+        <Metrica etiqueta="Coinciden" valor={conteo('Coincide')} tono="good" anillo={lista.length ? (conteo('Coincide') / lista.length) * 100 : 0} tonoAnillo="ok" />
         <Metrica etiqueta="Con problema" valor={conteo('Faltante') + conteo('Sobrante') + conteo('Diferencia')} tono={conteo('Faltante') + conteo('Sobrante') + conteo('Diferencia') ? 'bad' : undefined} />
         <Metrica etiqueta="Última fila de MERFLEX" valor={merflex ? hace(merflex.creada).replace('hace ', '') : '—'} pista={merflex ? `${merflex.guia} · ${merflex.creada.slice(0, 10)}` : 'La hoja todavía no ha traído filas'} />
       </div>

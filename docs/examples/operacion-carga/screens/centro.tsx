@@ -8,7 +8,7 @@ import { FILTROS, OBJETIVOS, armarActivas, armarNovedades, armarOperarios, esVis
 import type { Filtro, Novedad } from '../lib/centro';
 import { hayVivo, useEstadoVivo } from '../lib/enVivo';
 import { prepararSonido, pitar, vibrar } from '../lib/Sonido';
-import { Cifra, IndicadorConexion, TarjetaActiva, VistaVuelo } from '../lib/PiezasCentro';
+import { Cifra, IndicadorConexion, RadarPlataforma, TarjetaActiva, VistaVuelo } from '../lib/PiezasCentro';
 import { fechaLarga, hhmm } from '../lib/formato';
 import { hoyBogota } from '../lib/tiempo';
 import { useGuardado } from '../lib/guardado';
@@ -288,11 +288,14 @@ export default function Centro() {
       {!activas.length ? (
         <p className="oc-sub">Ninguna atención en curso ahora.</p>
       ) : (
+        <>
+        <RadarPlataforma activas={activas} ahora={ahora} />
         <ul className="cn-activas">
           {activas.map((a) => (
             <TarjetaActiva key={a.clave} a={a} ahora={ahora} onAbrir={a.vueloId && !tv ? () => void cortex.nav.go({ screen: 'vuelo', prefill: { vuelo: a.vueloId } }).catch(() => undefined) : undefined} />
           ))}
         </ul>
+        </>
       )}
     </Tarjeta>
   );
@@ -333,7 +336,7 @@ export default function Centro() {
 
   return (
     <div ref={raiz} className={`cn-raiz ${tv ? 'tv' : ''} ${oscuro === 'si' ? 'oscuro' : ''}`}>
-      <Pantalla
+      <Pantalla activa="centro"
         clase={`centro ${tv ? 'tv' : ''} ${oscuro === 'si' ? 'oscuro' : ''}`}
         titulo="Centro de atención"
         sub={tv ? `${fechaLarga(hoy)} · ${hhmm(new Date(ahora).toISOString())}` : `${fechaLarga(hoy)} · atención y novedades en vivo`}
