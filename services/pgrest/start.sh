@@ -15,6 +15,11 @@ export PGRST_DB_ANON_ROLE="${PGRST_DB_ANON_ROLE:-anon}"
 # El pooler somos nosotros: PostgREST mantiene sus propias conexiones vivas,
 # que es exactamente lo que el pooler de Supabase hacía por la app.
 export PGRST_DB_POOL="${PGRST_DB_POOL:-10}"
+# El techo de filas por respuesta. Supabase lo ponía en 1000; al mudarnos quedó
+# sin techo, y una consulta sin .limit() puede devolver una tabla entera. Va por
+# encima del límite explícito más alto del código (50.000), así que no recorta
+# nada que hoy se pida a propósito: sólo frena lo que nadie acotó.
+export PGRST_DB_MAX_ROWS="${PGRST_DB_MAX_ROWS:-50000}"
 
 postgrest &
 PGRST_PID=$!

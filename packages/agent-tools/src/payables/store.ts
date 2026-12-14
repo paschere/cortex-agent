@@ -1023,22 +1023,59 @@ export async function markPaid(
     throw new PayableTransitionError(
       `La factura ${row.doc_number} está rechazada; reábrela antes.`,
     );
+  const evidence = { kind: 'manual', ...opts.evidence };
+  // UNA operación (0250): la factura cambia sólo si sigue como la vimos, y en la misma
+  // transacción su fila del libro queda saldada. Antes eran dos escrituras sueltas: si alguien
+  // la movía en medio se respondía «pagada» igual, y si la segunda fallaba el libro la seguía
+  // esperando.
+  const { data, error } = await db.rpc('payable_mark_paid', {
+    p_id: id,
+    p_from: from,
+    p_paid_at: opts.date,
+    p_paid_by: opts.userId,
+    p_evidence: evidence,
+  });
+  if (error) throw error;
+  const outcome = (data ?? {}) as { ok?: boolean; ledger?: boolean; status?: string | null };
+  if (!outcome.ok) {
+    const nowStatus = outcome.status ?? null;
+    return {
+      done: [],
+      skipped: [
+        {
+          id,
+          docNumber: row.doc_number,
+          reason:
+            nowStatus === 'pagada'
+              ? 'Ya estaba pagada.'
+              : nowStatus
+                ? `Cambió mientras la pagabas: ahora está «${nowStatus.replace('_', ' ')}». Vuelve a abrirla y revisa.`
+                : 'Ya no existe.',
+        },
+      ],
+    };
+  }
   const patch = {
     status: 'pagada' as const,
     paid_at: opts.date,
     paid_by: opts.userId,
-    paid_evidence: { kind: 'manual', ...opts.evidence },
+    paid_evidence: evidence,
     approved_at: row.approved_at ?? now,
     approved_by: row.approved_by ?? opts.userId,
     updated_at: now,
   };
-  const { error } = await db.from('payable_invoices').update(patch).eq('id', id).eq('status', from);
-  if (error) throw error;
-  await syncLedgerRow(
-    db,
-    { ...row, ...(patch as Partial<PayableInvoiceRow>) },
-    { userId: opts.userId },
-  );
+  // El refresco completo del libro (categoría, enlace con la salida del banco). Si la fila ya
+  // quedó saldada en la transacción, un fallo aquí no descuadra nada: se reintenta en el
+  // próximo barrido. Si no había fila enlazada, ésta es la que la crea y el fallo sí se dice.
+  try {
+    await syncLedgerRow(
+      db,
+      { ...row, ...(patch as Partial<PayableInvoiceRow>) },
+      { userId: opts.userId },
+    );
+  } catch (err) {
+    if (!outcome.ledger && row.source !== 'documento') throw err;
+  }
   return {
     done: [{ id, docNumber: row.doc_number, supplierName: row.supplier_name, status: 'pagada' }],
     skipped: [],

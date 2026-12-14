@@ -933,6 +933,9 @@ export const RPC_TENANCY: Readonly<Record<string, RpcTenancy>> = {
   board_report_clear_unlocks: 'organization',
   // Migración 0182: el siguiente consecutivo de cotización, pedido o factura.
   sales_next_number: 'organization',
+  // Migración 0250: pagar una factura de proveedor y saldar su fila del libro en una
+  // sola transacción. Las dos escrituras filtran por p_organization_id.
+  payable_mark_paid: 'organization',
   activation_automation_claim: 'organization',
   feed_source_signal: 'organization',
   activation_automation_finish: 'organization',
