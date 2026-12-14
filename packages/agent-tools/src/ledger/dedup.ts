@@ -178,15 +178,21 @@ export function counterpartyMatches(
 }
 
 /**
- * El gemelo inequívoco de una fila recién llegada, o null. Ver la cabecera:
- * ningún candidato o más de uno es «no sé», y «no sé» no enlaza.
+ * Todas las filas de otra fuente que podrían ser el mismo movimiento que
+ * `candidate`: ya pasó, mismo sentido, misma moneda, mismo valor exacto, a tres
+ * días o menos, con la contraparte coincidiendo. `blocked` deja fuera los pares
+ * que una persona ya dijo que son dos movimientos distintos (0249).
  */
-export function findLikelyTwin<T extends DedupRow>(candidate: DedupRow, pool: T[]): T | null {
-  if (candidate.status !== 'settled') return null;
-  if (candidate.kind !== 'income' && candidate.kind !== 'expense') return null;
+export function findTwinCandidates<T extends DedupRow>(
+  candidate: DedupRow,
+  pool: T[],
+  blocked: (a: DedupRow, b: DedupRow) => boolean = () => false,
+): T[] {
+  if (candidate.status !== 'settled') return [];
+  if (candidate.kind !== 'income' && candidate.kind !== 'expense') return [];
   const from = addDays(candidate.date, -TWIN_WINDOW_DAYS);
   const to = addDays(candidate.date, TWIN_WINDOW_DAYS);
-  const matches = pool.filter(
+  return pool.filter(
     (row) =>
       row.id !== candidate.id &&
       row.status === 'settled' &&
@@ -200,7 +206,20 @@ export function findLikelyTwin<T extends DedupRow>(candidate: DedupRow, pool: T[
       !row.duplicateOf &&
       !(row.linkKey && candidate.linkKey && row.linkKey !== candidate.linkKey) &&
       !(row.linkKey && candidate.linkKey && row.linkKey === candidate.linkKey) &&
-      counterpartyMatches(row, candidate),
+      counterpartyMatches(row, candidate) &&
+      !blocked(candidate, row),
   );
+}
+
+/**
+ * El gemelo inequívoco de una fila recién llegada, o null. Ver la cabecera:
+ * ningún candidato o más de uno es «no sé», y «no sé» no enlaza.
+ */
+export function findLikelyTwin<T extends DedupRow>(
+  candidate: DedupRow,
+  pool: T[],
+  blocked?: (a: DedupRow, b: DedupRow) => boolean,
+): T | null {
+  const matches = findTwinCandidates(candidate, pool, blocked);
   return matches.length === 1 ? (matches[0] as T) : null;
 }

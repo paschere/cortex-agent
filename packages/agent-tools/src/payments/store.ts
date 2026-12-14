@@ -1,9 +1,11 @@
 import { NotFoundError, ValidationError } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { sheetReceivables } from './sheet-receivables';
 import { nitDv, normalizeNit } from '../clients/shape';
 import { findClientByNit } from '../clients/store';
 import { bogotaToday } from '../commitments/shape';
+import { isRepeat } from '../facts/candidates';
+import { type Decisions, NO_DECISIONS } from '../facts/identity';
+import { loadDecisions } from '../facts/reviews';
 import {
   COUNTED_STATES,
   type ClientMatchState,
@@ -23,6 +25,7 @@ import {
   sourceLabel,
   weightedAgeDays,
 } from './shape';
+import { sheetReceivables } from './sheet-receivables';
 
 /**
  * Toda lectura y toda escritura de pagos, en un módulo.
@@ -932,13 +935,19 @@ export interface ConfirmedRef {
   key: string;
   clientId: string | null;
   nit: string | null;
+  /** Con el id, lo que una persona decidió en la cola de duplicados (0249) aplica a este documento. */
+  id?: string | null;
+  /** El número tal como viene: distingue «FV-1-68» de «FV-16-8», que `key` confunde. */
+  docNumber?: string | null;
+  total?: number | null;
+  currency?: string | null;
 }
 
 /** Las facturas por cobrar confirmadas como documento (número, cliente y NIT). */
 async function confirmedReceivableRefs(db: SupabaseClient): Promise<ConfirmedRef[]> {
   const { data, error } = await db
     .from('document_extractions')
-    .select('doc_number, client_id, counterparty_nit')
+    .select('id, doc_number, client_id, counterparty_nit, total_amount, currency')
     .eq('review_state', 'confirmed')
     .eq('doc_type', 'invoice')
     .eq('financial_role', 'receivable')
@@ -946,73 +955,91 @@ async function confirmedReceivableRefs(db: SupabaseClient): Promise<ConfirmedRef
   if (error) throw error;
   return (
     (data ?? []) as Array<{
+      id: string;
       doc_number: string | null;
       client_id: string | null;
       counterparty_nit: string | null;
+      total_amount: number | string | null;
+      currency: string | null;
     }>
   )
     .map((r) => ({
       key: docNumberKey(r.doc_number),
       clientId: r.client_id,
       nit: r.counterparty_nit ? normalizeNit(r.counterparty_nit) : null,
+      id: r.id,
+      docNumber: r.doc_number,
+      total: num(r.total_amount),
+      currency: r.currency,
     }))
     .filter((r) => r.key);
 }
 
 /**
- * ¿Hablan de la misma parte? Con los dos clientes (o los dos NIT) conocidos
- * tienen que coincidir: «FV-1001» de Coltrans y «FV-1001» de otro cliente son
- * dos facturas, no un duplicado. Si falta el dato de un lado, el mismo número
- * basta.
- */
-function sameParty(
-  a: { clientId: string | null; nit: string | null },
-  b: { clientId: string | null; nit: string | null },
-): boolean {
-  if (a.clientId && b.clientId) return a.clientId === b.clientId;
-  const na = a.nit ? normalizeNit(a.nit) : '';
-  const nb = b.nit ? normalizeNit(b.nit) : '';
-  if (na && nb) return na === nb || na.startsWith(nb) || nb.startsWith(na);
-  return true;
-}
-
-/**
  * Las facturas de un programa contable que de verdad se suman: sin las que ya
  * existen como documento confirmado (cuenta la del documento) y sin repetidas
- * entre programas (Siigo + otro, o la misma traída dos veces): mismo número,
- * misma moneda y misma parte cuentan UNA vez.
+ * entre programas (Siigo + otro, o la misma traída dos veces).
+ *
+ * Quién repite a quién lo decide la regla única de identidad (facts/identity):
+ * CUFE, número y tercero, con lo que una persona resolvió en la cola de
+ * duplicados (`decisions`) por encima. Lo que la regla deja en duda NO se
+ * descarta: cuenta, y el barrido lo pone en la cola.
  */
 export function dedupeAccountingInvoices<
   T extends {
+    id?: string | null;
     source_system: string;
     doc_number: string;
     client_id: string | null;
     client_nit?: string | null;
     currency: string;
+    total?: number | string | null;
   },
->(accounting: T[], confirmed: ConfirmedRef[]): T[] {
-  const kept: T[] = [];
+>(accounting: T[], confirmed: ConfirmedRef[], decisions: Decisions = NO_DECISIONS): T[] {
+  const kept: Array<{ row: T; fact: ReturnType<typeof accountingFact> }> = [];
+  const documents = confirmed.map((c) => ({
+    ref: c.id ? { table: 'document_extractions', id: c.id } : null,
+    system: 'documento',
+    docNumber: c.docNumber ?? c.key,
+    party: { id: c.clientId, taxId: c.nit },
+    // Sin moneda conocida en el documento no se puede decir que sea otra factura por la moneda.
+    currency: c.currency ?? null,
+    total: c.total ?? null,
+  }));
   const ordered = [...accounting].sort(
     (a, b) =>
       a.source_system.localeCompare(b.source_system) || a.doc_number.localeCompare(b.doc_number),
   );
   for (const inv of ordered) {
-    const key = docNumberKey(inv.doc_number);
-    const party = { clientId: inv.client_id, nit: inv.client_nit ?? null };
-    if (key && confirmed.some((c) => c.key === key && sameParty(c, party))) continue;
-    if (
-      key &&
-      kept.some(
-        (k) =>
-          docNumberKey(k.doc_number) === key &&
-          k.currency === inv.currency &&
-          sameParty({ clientId: k.client_id, nit: k.client_nit ?? null }, party),
-      )
-    )
+    const fact = accountingFact(inv);
+    if (!docNumberKey(inv.doc_number)) {
+      kept.push({ row: inv, fact });
       continue;
-    kept.push(inv);
+    }
+    if (documents.some((d) => isRepeat(d, fact, decisions))) continue;
+    if (kept.some((k) => isRepeat(k.fact, fact, decisions))) continue;
+    kept.push({ row: inv, fact });
   }
-  return kept;
+  return kept.map((k) => k.row);
+}
+
+function accountingFact(inv: {
+  id?: string | null;
+  source_system: string;
+  doc_number: string;
+  client_id: string | null;
+  client_nit?: string | null;
+  currency: string;
+  total?: number | string | null;
+}) {
+  return {
+    ref: inv.id ? { table: 'accounting_invoices', id: inv.id } : null,
+    system: inv.source_system,
+    docNumber: inv.doc_number,
+    party: { id: inv.client_id, taxId: inv.client_nit ?? null },
+    currency: inv.currency,
+    total: num(inv.total ?? null),
+  };
 }
 
 /**
@@ -1150,7 +1177,8 @@ export async function overdueReceivableInvoices(
   const accounting = await openAccountingInvoices(db, { dueBefore: today });
   if (accounting.length) {
     const confirmed = await confirmedReceivableRefs(db);
-    for (const inv of dedupeAccountingInvoices(accounting, confirmed)) {
+    const decisions = await loadDecisions(db, 'invoice');
+    for (const inv of dedupeAccountingInvoices(accounting, confirmed, decisions)) {
       const balance = num(inv.balance);
       const days = inv.due_on ? daysBetween(inv.due_on, today) : null;
       if (balance == null || balance <= 0.005 || days == null || days <= 0 || !inv.due_on) continue;
@@ -1282,9 +1310,17 @@ export async function receivables(
       key: docNumberKey(i.doc_number),
       clientId: i.client_id,
       nit: i.counterparty_nit ? normalizeNit(i.counterparty_nit) : null,
+      id: i.id,
+      docNumber: i.doc_number,
+      total: num(i.total_amount),
+      currency: i.currency,
     }))
     .filter((r) => r.key);
-  const keptAccounting = dedupeAccountingInvoices(accounting, confirmedRefs);
+  const keptAccounting = dedupeAccountingInvoices(
+    accounting,
+    confirmedRefs,
+    await loadDecisions(db, 'invoice'),
+  );
 
   // Hojas o tablas declaradas como fuente de ventas (0239): lo que no está ya en
   // otro lado se suma; lo que está no se repite. Si una fuente manda sobre el

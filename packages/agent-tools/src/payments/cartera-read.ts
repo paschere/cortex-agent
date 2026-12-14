@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { combineKind, baseRecord, BASE_SOURCE_ID, originName } from '../accounting/sources/read';
+import { BASE_SOURCE_ID, baseRecord, combineKind, originName } from '../accounting/sources/read';
 import type { AccRecord } from '../accounting/sources/shape';
 import { normalizeNit } from '../clients/shape';
 import { bogotaToday } from '../commitments/shape';
+import { loadDecisions } from '../facts/reviews';
 import {
   type CarteraCreditNoteIn,
   type CarteraInvoiceIn,
@@ -188,9 +189,13 @@ export async function readCartera(
       key: docKey(str(d.doc_number)),
       clientId: (d.client_id as string | null) ?? null,
       nit: d.counterparty_nit ? normalizeNit(str(d.counterparty_nit)) : null,
+      id: str(d.id),
+      docNumber: str(d.doc_number),
+      total: d.total_amount == null ? null : numOf(d.total_amount),
+      currency: (d.currency as string | null) ?? null,
     }))
     .filter((r) => r.key);
-  const kept = dedupeAccountingInvoices(accounting, confirmed);
+  const kept = dedupeAccountingInvoices(accounting, confirmed, await loadDecisions(db, 'invoice'));
 
   // Pagos (todos los que cuentan) y el número de cada recibo.
   const paymentRows = await hydratePayments(

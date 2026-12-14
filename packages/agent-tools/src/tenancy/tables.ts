@@ -518,6 +518,9 @@ export const TABLE_TENANCY: Readonly<Record<string, TableTenancy>> = {
   // 0239: tablas declaradas como fuente contable (ventas, compras, pagos…) con su mapeo.
   // Tenant: un filtro que faltara mezclaría las hojas de una empresa en las cifras de otra.
   accounting_sources: tenant(),
+  // 0249: pares que pueden ser el mismo hecho y lo que una persona decidió. Tenant: un
+  // filtro que faltara dejaría que la decisión de una empresa uniera facturas de otra.
+  duplicate_reviews: tenant(),
 
   // --- Tablas inventadas (migración 0115) ----------------------------------
   // El esquema de una tabla que este espacio se inventó, y sus filas. Tenant

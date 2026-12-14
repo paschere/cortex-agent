@@ -1,4 +1,5 @@
-import { carteraNameKey, docKey } from '../../payments/cartera';
+import { compareInvoices, compareParties, docDigits } from '../../facts/identity';
+import { docKey } from '../../payments/cartera';
 import { type AccRecord, type RowIssue, type SourceKind, isInvoiceKind, partyKey } from './shape';
 
 /**
@@ -64,18 +65,29 @@ export interface CombineResult {
 
 const TOLERANCE = 0.5;
 
+/**
+ * ¿La misma factura? Lo decide la regla única (facts/identity): número y
+ * tercero, con el NIT por delante del nombre. Lo que la regla deja en duda
+ * (nombres que no coinciden, números que se confunden con valor distinto) NO
+ * se une: entran las dos y el barrido de duplicados lo pone en la cola.
+ */
+function sameInvoice(a: AccRecord, b: AccRecord): boolean {
+  const fact = (r: AccRecord) => ({
+    docNumber: r.number,
+    party: { taxId: r.nit || null, name: r.party || null },
+    currency: r.currency,
+    total: r.total,
+  });
+  return compareInvoices(fact(a), fact(b)).match === 'same';
+}
+
+/** ¿El pago y la factura son del mismo tercero? Sin el dato en un lado, el número decide. */
 function sameParty(a: AccRecord, b: AccRecord): boolean {
-  if (a.nit && b.nit) {
-    // Un lado puede traer el DV pegado (10 dígitos) y el otro no.
-    if (a.nit === b.nit) return true;
-    const [long, short] = a.nit.length > b.nit.length ? [a.nit, b.nit] : [b.nit, a.nit];
-    return long.length === short.length + 1 && long.startsWith(short);
-  }
-  const ka = carteraNameKey(a.party);
-  const kb = carteraNameKey(b.party);
-  // Sin tercero en alguno de los dos lados, el número solo decide.
-  if (!ka || !kb) return true;
-  return ka === kb;
+  const m = compareParties(
+    { taxId: a.nit || null, name: a.party || null },
+    { taxId: b.nit || null, name: b.party || null },
+  );
+  return m === 'same' || m === 'unknown';
 }
 
 /** Llave exacta de los tipos sin número de factura único. */
@@ -107,12 +119,12 @@ export function combineRecords(
   const issues: RowIssue[] = [];
   let overlaps = 0;
 
-  const byNumber = new Map<string, number[]>(); // facturas: número → posiciones en kept
+  const byNumber = new Map<string, number[]>(); // facturas: dígitos del número → posiciones en kept
   const byComposite = new Map<string, number>();
 
   const index = (r: AccRecord, at: number) => {
     if (isInvoiceKind(kind)) {
-      const k = docKey(r.number);
+      const k = docDigits(r.number);
       if (!k) return;
       const l = byNumber.get(k) ?? [];
       l.push(at);
@@ -121,7 +133,7 @@ export function combineRecords(
   };
   const unindex = (r: AccRecord, at: number) => {
     if (isInvoiceKind(kind)) {
-      const k = docKey(r.number);
+      const k = docDigits(r.number);
       byNumber.set(
         k,
         (byNumber.get(k) ?? []).filter((x) => x !== at),
@@ -130,12 +142,12 @@ export function combineRecords(
   };
   const find = (r: AccRecord): number | null => {
     if (isInvoiceKind(kind)) {
-      const k = docKey(r.number);
+      const k = docDigits(r.number);
       if (!k) return null;
       for (const at of byNumber.get(k) ?? []) {
         const cand = kept[at] as AccRecord;
         // Las monedas distintas no se mezclan: la misma factura en otra moneda es otra cosa.
-        if (cand.currency === r.currency && sameParty(cand, r)) return at;
+        if (cand.currency === r.currency && sameInvoice(cand, r)) return at;
       }
       return null;
     }

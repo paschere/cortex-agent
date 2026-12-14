@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { emitSyncEvents } from '../apps/automations/emit';
 import { bogotaToday } from '../commitments/shape';
+import { scanInvoiceDuplicates } from '../facts/reviews';
 import { importSystemPayments } from '../payments/import';
 import { type TrackerField, rowLabel, trackerFieldsSchema } from '../trackers/schema';
 import {
@@ -1169,6 +1170,16 @@ export async function runAccountingSync(
       newLabels,
       completedInitial: false,
     };
+  }
+
+  // Con facturas recién traídas, lo que se parezca demasiado a algo de otra fuente queda en la
+  // cola de duplicados (0249). Es un aviso: si falla, la sincronización ya quedó bien.
+  if (entities.includes('invoices')) {
+    try {
+      await scanInvoiceDuplicates(db);
+    } catch {
+      // se reintenta en la próxima corrida y al abrir la cola
+    }
   }
 
   counts.requests = deps.session.requests;

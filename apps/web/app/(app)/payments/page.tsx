@@ -8,8 +8,10 @@ import { workspaceHref } from '@/lib/workspace-context';
 import {
   bogotaToday,
   hydratePayments,
+  isCompanyManager,
   listClients,
   listPayments,
+  listReviews,
   listWaitingReports,
   readCartera,
   readDefaultTermDays,
@@ -21,9 +23,11 @@ import {
 import { Banknote, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { BankSection } from './_components/BankSection';
+import { DuplicatesPanel } from './_components/DuplicatesPanel';
 import { Fold } from './_components/Fold';
 import { Disputes, Ledger, RecordForm } from './_components/PaymentsBoard';
 import { RecoveredSection } from './_components/RecoveredSection';
+import { duplicateView } from './_components/duplicates-view';
 import { money, shortDate } from './_components/format';
 import type { ClientOption, DisputeView, PaymentView } from './_components/types';
 import { setDefaultTermDays } from './actions';
@@ -63,14 +67,19 @@ export default async function PaymentsPage({
   const preview = Number.isInteger(rawPlazo) && rawPlazo > 0 && rawPlazo <= 365 ? rawPlazo : null;
   const plazo = preview ?? savedTerm;
 
-  const [model, cartera, recent, disputedRows, waiting, clients] = await Promise.all([
-    readCartera(db, { today, defaultTermDays: plazo }),
-    receivables(db, { today }),
-    hydratePayments(db, await listPayments(db, { limit: SCAN })),
-    hydratePayments(db, await listPayments(db, { state: 'disputed', limit: 25 })),
-    listWaitingReports(db, 100),
-    listClients(db, { limit: 500 }),
-  ]);
+  const [model, cartera, recent, disputedRows, waiting, clients, reviews, manager] =
+    await Promise.all([
+      readCartera(db, { today, defaultTermDays: plazo }),
+      receivables(db, { today }),
+      hydratePayments(db, await listPayments(db, { limit: SCAN })),
+      hydratePayments(db, await listPayments(db, { state: 'disputed', limit: 25 })),
+      listWaitingReports(db, 100),
+      listClients(db, { limit: 500 }),
+      // 0249: lo que llegó por dos fuentes y Cortex no pudo confirmar solo que es lo mismo.
+      listReviews(db, { status: 'open', limit: 100 }).catch(() => []),
+      isCompanyManager(db, user.id).catch(() => false),
+    ]);
+  const duplicates = reviews.map(duplicateView);
 
   const versionsBy = await reportsFor(
     db,
@@ -171,6 +180,16 @@ export default async function PaymentsPage({
 
       {/* Lo que ya existía, plegado: se abre con un toque y avisa cuando hay algo. */}
       <div className="space-y-3">
+        <Fold
+          id="duplicados"
+          title="Posibles duplicados entre fuentes"
+          hint="La misma factura o el mismo pago que llegó por dos fuentes y Cortex no pudo confirmar solo."
+          badge={duplicates.length > 0 ? `${duplicates.length} por revisar` : 'Ninguno'}
+          badgeTone={duplicates.length > 0 ? 'amber' : 'emerald'}
+        >
+          <DuplicatesPanel items={duplicates} canDecide={manager} />
+        </Fold>
+
         <Fold
           id="disputas"
           title="Pagos en disputa"

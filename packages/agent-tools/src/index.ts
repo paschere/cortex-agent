@@ -154,6 +154,9 @@ export * from './accounting';
 // llenado desde el programa contable, los extractos, los pagos, los documentos
 // y el chat. Va después de ./payments y ./accounting, que son sus fuentes.
 export * from './ledger';
+// Un registro por hecho (migración 0249): la regla de identidad entre fuentes y la cola de
+// posibles duplicados. Va después de sus fuentes (pagos, contabilidad, libro).
+export * from './facts';
 // Ventas (migración 0182): cotizaciones → pedidos → facturas electrónicas por
 // Siigo o Alegra. Va después de ./accounting, por cuya sesión emite.
 export * from './sales';

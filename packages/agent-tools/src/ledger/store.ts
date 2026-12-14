@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Candidate, ReviewSide } from '../facts/candidates';
+import { pairKey, sameTaxId as sameTaxIdentity } from '../facts/identity';
+import { loadDecisions, recordCandidates } from '../facts/reviews';
 import {
   type CategoryRule,
   type LedgerClassifier,
@@ -11,11 +14,12 @@ import {
   ruleMatches,
   signatureOf,
 } from './categorize';
-import { type DedupRow, findLikelyTwin, pickPrimary, planGroup } from './dedup';
+import { type DedupRow, findTwinCandidates, pickPrimary, planGroup } from './dedup';
 import {
   MOVEMENT_COLUMNS,
   type MovementDraft,
   type MovementRow,
+  SOURCE_KIND_LABEL,
   TWIN_KINDS,
   accountNameKey,
   addDays,
@@ -406,6 +410,25 @@ export async function linkTwins(db: SupabaseClient, ids: string[]): Promise<numb
   }
   if (!fresh.length) return 0;
   let linked = 0;
+  // Lo que una persona ya separó en la cola de duplicados no se vuelve a unir, y lo que
+  // quede en duda (dos gemelos posibles, o uno que sólo coincide por nombre) va a la cola.
+  const decisions = await loadDecisions(db, 'movement');
+  const ref = (r: DedupRow) => ({ table: 'ledger_movements', id: r.id });
+  const blocked = (a: DedupRow, b: DedupRow) =>
+    decisions.get(pairKey(ref(a), ref(b))) === 'different';
+  const doubts: Candidate[] = [];
+  const doubt = (a: DedupRow, b: DedupRow, reason: Candidate['reason'], autoMerged: boolean) => {
+    const key = pairKey(ref(a), ref(b));
+    if (decisions.has(key)) return;
+    doubts.push({
+      domain: 'movement',
+      pairKey: key,
+      left: movementSide(a),
+      right: movementSide(b),
+      reason,
+      autoMerged,
+    });
+  };
   const byCurrency = new Map<string, MovementRow[]>();
   for (const r of fresh) {
     const list = byCurrency.get(r.currency) ?? [];
@@ -429,8 +452,15 @@ export async function linkTwins(db: SupabaseClient, ids: string[]): Promise<numb
     for (const row of rows) {
       const candidate = pool.get(row.id) ?? toDedup(row);
       if (candidate.duplicateOf) continue;
-      const twin = findLikelyTwin(candidate, [...pool.values()]);
+      const matches = findTwinCandidates(candidate, [...pool.values()], blocked);
+      if (matches.length > 1) {
+        for (const m of matches.slice(0, 5)) doubt(candidate, m, 'varios_gemelos', false);
+        continue;
+      }
+      const twin = matches[0];
       if (!twin) continue;
+      if (!sameTaxIdentity(candidate.counterpartyTaxId, twin.counterpartyTaxId))
+        doubt(candidate, twin, 'gemelo_por_nombre', true);
       const primary = pickPrimary([candidate, twin]);
       if (!primary) continue;
       const loser = primary.id === candidate.id ? twin : candidate;
@@ -449,7 +479,26 @@ export async function linkTwins(db: SupabaseClient, ids: string[]): Promise<numb
       linked += 1;
     }
   }
+  try {
+    await recordCandidates(db, doubts);
+  } catch {
+    // La cola es un aviso: si no se puede escribir, el libro ya quedó bien enlazado.
+  }
   return linked;
+}
+
+function movementSide(r: DedupRow): ReviewSide {
+  return {
+    table: 'ledger_movements',
+    id: r.id,
+    origin: SOURCE_KIND_LABEL[r.sourceKind] ?? r.sourceKind,
+    number: null,
+    party: r.counterpartyName ?? (r.description.slice(0, 80) || null),
+    taxId: r.counterpartyTaxId,
+    total: r.amount,
+    currency: r.currency,
+    date: r.date,
+  };
 }
 
 // ---------------------------------------------------------------------------
