@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAccountingProvider } from '../accounting/providers/index';
+import { reviewAccounting } from '../accounting/review/store';
 import { listAccountingConnections } from '../accounting/store';
 import { KIND_LABEL as ACTION_KIND_LABEL, type ActionKind } from '../actions/shape';
 import { budgetSnapshot } from '../budget/autopilot';
@@ -155,6 +156,20 @@ async function openDuplicates(db: SupabaseClient) {
   if (error) throw error;
   const rows = (data ?? []) as Array<{ auto_merged: boolean }>;
   return { open: rows.length, countingTwice: rows.filter((r) => !r.auto_merged).length };
+}
+
+/** Lo que el revisor contable dejó por mirar (sin lo silenciado). La plata sólo suma lo que viene en COP. */
+async function openReview(db: SupabaseClient, today: string) {
+  const r = await reviewAccounting(db, { today });
+  return {
+    open: r.findings.length,
+    high: r.findings.filter((f) => f.severity === 'alta').length,
+    money: r.findings.reduce(
+      (sum, f) =>
+        (f.currency ?? 'COP').toUpperCase() === 'COP' ? sum + Math.abs(f.amount ?? 0) : sum,
+      0,
+    ),
+  };
 }
 
 async function uncategorized(db: SupabaseClient) {
@@ -356,6 +371,9 @@ export async function loadSnapshot(
   const duplicatesRead = modulesOn.has('finance')
     ? openDuplicates(db).catch(() => undefined)
     : Promise.resolve(undefined);
+  const reviewRead = modulesOn.has('finance')
+    ? openReview(db, today).catch(() => undefined)
+    : Promise.resolve(undefined);
   const [overdueInvoices, risk, recon, ledger, syncs, commitments, team, approvals, forecast] =
     await Promise.all([
       attempt('cartera', () => overdueWithContacts(db, today)),
@@ -422,6 +440,7 @@ export async function loadSnapshot(
     })),
     uncategorized: ledger,
     duplicates: await duplicatesRead,
+    review: await reviewRead,
     syncs,
     anomalySources,
     commitments: commitments?.map((c) => ({

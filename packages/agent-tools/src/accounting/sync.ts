@@ -594,7 +594,9 @@ async function loadNamesByNit(
   nits: string[],
   names: Map<string, string>,
 ): Promise<void> {
-  const missing = [...new Set(nits.map((n) => n.replace(/\D/g, '')).filter((n) => n && !names.has(n)))];
+  const missing = [
+    ...new Set(nits.map((n) => n.replace(/\D/g, '')).filter((n) => n && !names.has(n))),
+  ];
   if (!customersTableId || !missing.length) return;
   for (let i = 0; i < missing.length; i += 40) {
     const chunk = missing.slice(i, i + 40);
@@ -610,7 +612,8 @@ async function loadNamesByNit(
       const name = r.values?.nombre;
       if (typeof name !== 'string' || !name) continue;
       // «9001234567» puede ser 900123456 + DV 7: se asigna al NIT pedido que lo empieza.
-      for (const wanted of chunk) if (nit === wanted || nit.startsWith(wanted)) names.set(wanted, name);
+      for (const wanted of chunk)
+        if (nit === wanted || nit.startsWith(wanted)) names.set(wanted, name);
     }
   }
   // Los que no se encontraron se recuerdan vacíos: no se vuelven a buscar en esta corrida.
@@ -630,7 +633,10 @@ async function loadCatalogNames(
     .eq('tracker_id', tableId)
     .limit(2000);
   if (error) throw error;
-  for (const r of (data ?? []) as Array<{ external_key: string; values: Record<string, unknown> }>) {
+  for (const r of (data ?? []) as Array<{
+    external_key: string;
+    values: Record<string, unknown>;
+  }>) {
     const name = r.values?.nombre;
     if (typeof name === 'string' && name) map.set(r.external_key, name);
   }
@@ -641,7 +647,12 @@ async function loadCatalogNames(
 function missingPartyIds(kind: AccountingEntity, records: NormalizedRecord[]): string[] {
   const ids: string[] = [];
   for (const r of records) {
-    if (kind === 'invoices' || kind === 'payments' || kind === 'credit_notes' || kind === 'quotations') {
+    if (
+      kind === 'invoices' ||
+      kind === 'payments' ||
+      kind === 'credit_notes' ||
+      kind === 'quotations'
+    ) {
       const x = r as { customerName?: string; customerExternalId?: string };
       if (!x.customerName && x.customerExternalId) ids.push(x.customerExternalId);
     } else if (kind === 'purchases' || kind === 'supplier_payments') {
@@ -709,6 +720,91 @@ export interface ExistingInvoiceRef {
   source_ref: string;
   doc_number?: string | null;
   issued_on: string;
+  /** Saldo guardado en Cortex (sólo para comparar con el programa). */
+  balance?: number | string | null;
+}
+
+/** Lo que el programa dijo de cada factura en el repaso, por `externalId`. */
+export interface SweepInvoice {
+  number: string;
+  /** AAAA-MM-DD. */
+  issuedOn: string;
+  balance: number;
+  /** Anulada o pagada en el programa no cuenta como abierta. */
+  open: boolean;
+}
+
+export interface SweepComparison {
+  program: { open: number; balance: number };
+  cortex: { open: number; balance: number };
+  matches: boolean;
+  /** Hasta 5 números de factura abiertas de un solo lado o con saldo distinto. */
+  examples: string[];
+  sentence: string;
+}
+
+function copFull(amount: number): string {
+  return `$ ${Math.round(amount).toLocaleString('es-CO')}`;
+}
+
+/**
+ * Compara lo que el programa devolvió en un repaso COMPLETO con lo que Cortex
+ * tiene guardado para la misma ventana: cuántas facturas abiertas y cuánto
+ * saldo de cada lado, y unos ejemplos de las que no cuadran. Puro y de sólo
+ * lectura: informa, no arregla. Quien llama decide si la lectura fue completa
+ * (nunca se corre sobre una parcial o vacía).
+ */
+export function compareSweepWithStored(input: {
+  program: ReadonlyMap<string, SweepInvoice>;
+  stored: ExistingInvoiceRef[];
+  windowStart: string;
+  providerName: string;
+}): SweepComparison | null {
+  if (!input.program.size) return null;
+  // Mismo margen de borde que el retiro: el filtro de fecha del programa puede correrse un día.
+  const from = addDays(input.windowStart, RETIRE_EDGE_DAYS);
+  const stored = input.stored.filter((r) => r.issued_on >= from);
+  const storedBy = new Map(stored.map((r) => [r.source_ref, r]));
+  const storedOpen = stored.filter((r) => Number(r.balance) > 0);
+  const programOpen: Array<[string, SweepInvoice]> = [...input.program].filter(
+    ([, inv]) => inv.open && inv.balance > 0 && inv.issuedOn >= from,
+  );
+
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const program = {
+    open: programOpen.length,
+    balance: sum(programOpen.map(([, i]) => i.balance)),
+  };
+  const cortex = {
+    open: storedOpen.length,
+    balance: sum(storedOpen.map((r) => Number(r.balance))),
+  };
+
+  const examples: string[] = [];
+  const add = (label: string) => {
+    if (examples.length < 5 && !examples.includes(label)) examples.push(label);
+  };
+  const programOpenMap = new Map(programOpen);
+  for (const [ref, inv] of programOpen) {
+    const mine = storedBy.get(ref);
+    if (
+      !mine ||
+      !(Number(mine.balance) > 0) ||
+      Math.round(Number(mine.balance)) !== Math.round(inv.balance)
+    )
+      add(inv.number || ref);
+  }
+  for (const r of storedOpen)
+    if (!programOpenMap.has(r.source_ref)) add(r.doc_number || r.source_ref);
+
+  const matches =
+    program.open === cortex.open &&
+    Math.round(program.balance) === Math.round(cortex.balance) &&
+    !examples.length;
+  const sentence = matches
+    ? `Cortex y ${input.providerName} coinciden: ${program.open} facturas abiertas por ${copFull(program.balance)}.`
+    : `No coinciden: ${input.providerName} tiene ${program.open} abiertas por ${copFull(program.balance)} y Cortex ${cortex.open} por ${copFull(cortex.balance)}${examples.length ? `; por ejemplo ${examples.join(', ')}` : ''}.`;
+  return { program, cortex, matches, examples, sentence };
 }
 
 export interface InvoiceRetirement {
@@ -789,8 +885,16 @@ export async function retireDeletedInvoices(
     complete: boolean;
     incompleteReason?: string;
     now: string;
+    /** Lo que el programa dijo de cada factura en el repaso: si viene, se compara con lo guardado. */
+    program?: ReadonlyMap<string, SweepInvoice>;
+    providerName?: string;
   },
-): Promise<{ retired: number; warning?: string; examples: string[] }> {
+): Promise<{
+  retired: number;
+  warning?: string;
+  examples: string[];
+  comparison?: SweepComparison;
+}> {
   if (!input.complete)
     return {
       retired: 0,
@@ -801,7 +905,7 @@ export async function retireDeletedInvoices(
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from('accounting_invoices')
-      .select('source_ref, doc_number, issued_on')
+      .select('source_ref, doc_number, issued_on, balance')
       .eq('source_system', input.system)
       .eq('annulled', false)
       .gte('issued_on', input.windowStart)
@@ -841,7 +945,18 @@ export async function retireDeletedInvoices(
       if (updateError) throw updateError;
     }
   }
-  return { retired: plan.retire.length, warning: plan.warning, examples };
+  // Sólo lectura: con la lectura completa se cuenta si Cortex y el programa dicen lo mismo.
+  // Lo recién retirado ya no está abierto en Cortex.
+  const retiredNow = new Set(plan.retire);
+  const comparison = input.program
+    ? (compareSweepWithStored({
+        program: input.program,
+        stored: existing.map((e) => (retiredNow.has(e.source_ref) ? { ...e, balance: 0 } : e)),
+        windowStart: input.windowStart,
+        providerName: input.providerName ?? 'el programa',
+      }) ?? undefined)
+    : undefined;
+  return { retired: plan.retire.length, warning: plan.warning, examples, comparison };
 }
 
 /** Lo que Siigo devuelve además de `ProviderPage`: ejemplos de registros no leídos (providers/siigo.ts). */
@@ -890,7 +1005,8 @@ export async function runAccountingSync(
   const newLabels: Partial<Record<AccountingEntity, string[]>> = {};
   const names = new Map<string, string>();
   const nitNames = new Map<string, string>();
-  let catalogNames: { costCenters: Map<string, string>; sellers: Map<string, string> } | null = null;
+  let catalogNames: { costCenters: Map<string, string>; sellers: Map<string, string> } | null =
+    null;
   let stockTable: TableHandle | null = null;
   let pricesTable: TableHandle | null = null;
   const notes: string[] = [];
@@ -914,7 +1030,9 @@ export async function runAccountingSync(
         db,
         accountingTableSpec(provider, entity),
         undefined,
-        conn.created_by, { connectionId: conn.id, provider: conn.provider });
+        conn.created_by,
+        { connectionId: conn.id, provider: conn.provider },
+      );
       trackers[entity] = t.id;
     }
     for (const entity of entities) {
@@ -924,12 +1042,17 @@ export async function runAccountingSync(
           db,
           accountingTableSpec(provider, entity),
           trackers[entity],
-          conn.created_by, { connectionId: conn.id, provider: conn.provider });
+          conn.created_by,
+          { connectionId: conn.id, provider: conn.provider },
+        );
         trackers[entity] = t.id;
         continue;
       }
       const spec = accountingTableSpec(provider, entity);
-      const table = await ensureAccountingTable(db, spec, trackers[entity], conn.created_by, { connectionId: conn.id, provider: conn.provider });
+      const table = await ensureAccountingTable(db, spec, trackers[entity], conn.created_by, {
+        connectionId: conn.id,
+        provider: conn.provider,
+      });
       trackers[entity] = table.id;
       const entityCounts = emptyCounts();
       counts[entity] = entityCounts;
@@ -940,14 +1063,18 @@ export async function runAccountingSync(
           db,
           accountingTableSpec(provider, 'stock'),
           trackers.stock,
-          conn.created_by, { connectionId: conn.id, provider: conn.provider });
+          conn.created_by,
+          { connectionId: conn.id, provider: conn.provider },
+        );
       if (stockTable) trackers.stock = stockTable.id;
       if (entity === 'products' && entities.includes('product_prices'))
         pricesTable = await ensureAccountingTable(
           db,
           accountingTableSpec(provider, 'product_prices'),
           trackers.product_prices,
-          conn.created_by, { connectionId: conn.id, provider: conn.provider });
+          conn.created_by,
+          { connectionId: conn.id, provider: conn.provider },
+        );
       if (pricesTable) trackers.product_prices = pricesTable.id;
       const plan = planEntity(provider, entity, cursors[entity], now);
       // Catálogos y estados: una vez al día; hoy no toca.
@@ -1084,7 +1211,8 @@ export async function runAccountingSync(
         if (kind === 'supplier_payments' && plan.mode !== 'initial')
           // Un egreso baja el saldo de la compra sin «modificarla»: se vuelve a leer ya.
           for (const p of records as NormalizedSupplierPayment[])
-            for (const a of p.applications) if (a.purchaseNumber) refreshPurchaseNumbers.add(a.purchaseNumber);
+            for (const a of p.applications)
+              if (a.purchaseNumber) refreshPurchaseNumbers.add(a.purchaseNumber);
         if (kind === 'payments') {
           const rows = (records as NormalizedPayment[]).flatMap((p) =>
             paymentRowsFor(p, provider.name),
@@ -1103,7 +1231,8 @@ export async function runAccountingSync(
           // «la factura queda pagada» salga a los minutos.
           if (plan.mode !== 'initial')
             for (const p of records as NormalizedPayment[])
-              for (const a of p.applications) if (a.invoiceNumber) refreshNumbers.add(a.invoiceNumber);
+              for (const a of p.applications)
+                if (a.invoiceNumber) refreshNumbers.add(a.invoiceNumber);
         }
       };
 
@@ -1111,6 +1240,8 @@ export async function runAccountingSync(
       let pages = 0;
       // Las facturas que Siigo devolvió en esta corrida, para el barrido de borradas.
       const seenInvoices = new Set<string>();
+      // Y lo que dijo de cada una (saldo, estado), para compararlo con lo guardado.
+      const seenDetail = new Map<string, SweepInvoice>();
       const skippedExamples: string[] = [];
       // La ventana sólo vale si ESTA corrida leyó la consulta del repaso desde la primera página.
       const sweepQuery = plan.queries[0] ?? {};
@@ -1156,7 +1287,10 @@ export async function runAccountingSync(
                   hasMore: false,
                 };
               } catch (err) {
-                if (!isUnavailableError(err) && !(err instanceof Error && /reconoc|descarg|entreg|devolvi/.test(err.message)))
+                if (
+                  !isUnavailableError(err) &&
+                  !(err instanceof Error && /reconoc|descarg|entreg|devolvi/.test(err.message))
+                )
                   throw err;
                 warnings.push(
                   `No pude leer saldos por tercero de ${query.month}: ${err instanceof Error ? err.message : 'falló la lectura'}`,
@@ -1164,31 +1298,31 @@ export async function runAccountingSync(
                 result = { records: [], hasMore: false };
               }
             } else
-            try {
-              const reading = await (deps.readMonth ?? readStatementMonth)(db, {
-                provider: provider.id,
-                reports,
-                month: query.month ?? today.slice(0, 7),
-                today,
-                userId: conn.created_by ?? null,
-                want: {
-                  pnl: true,
-                  balance: entity === 'statements',
-                  personnel: entity === 'payroll_costs',
-                },
-              });
-              result = {
-                records: recordsForMonth(entity, query.month ?? today.slice(0, 7), reading),
-                hasMore: false,
-              };
-            } catch (err) {
-              // Un mes que el programa no entrega no frena el resto: se avisa; el
-              // mes en curso y el anterior se reintentan en la próxima revisión diaria.
-              warnings.push(
-                `No pude leer ${ENTITY_LABEL[entity]} de ${query.month}: ${err instanceof Error ? err.message : 'falló la lectura'}`,
-              );
-              result = { records: [], hasMore: false };
-            }
+              try {
+                const reading = await (deps.readMonth ?? readStatementMonth)(db, {
+                  provider: provider.id,
+                  reports,
+                  month: query.month ?? today.slice(0, 7),
+                  today,
+                  userId: conn.created_by ?? null,
+                  want: {
+                    pnl: true,
+                    balance: entity === 'statements',
+                    personnel: entity === 'payroll_costs',
+                  },
+                });
+                result = {
+                  records: recordsForMonth(entity, query.month ?? today.slice(0, 7), reading),
+                  hasMore: false,
+                };
+              } catch (err) {
+                // Un mes que el programa no entrega no frena el resto: se avisa; el
+                // mes en curso y el anterior se reintentan en la próxima revisión diaria.
+                warnings.push(
+                  `No pude leer ${ENTITY_LABEL[entity]} de ${query.month}: ${err instanceof Error ? err.message : 'falló la lectura'}`,
+                );
+                result = { records: [], hasMore: false };
+              }
           } else {
             try {
               result = await deps.session.listPage(entity, query, page);
@@ -1207,7 +1341,16 @@ export async function runAccountingSync(
           for (const ex of (result as PageWithExamples).skippedExamples ?? [])
             if (skippedExamples.length < EXAMPLES_IN_NOTE) skippedExamples.push(ex);
           if (entity === 'invoices')
-            for (const r of result.records) seenInvoices.add((r as NormalizedInvoice).externalId);
+            for (const r of result.records) {
+              const inv = r as NormalizedInvoice;
+              seenInvoices.add(inv.externalId);
+              seenDetail.set(inv.externalId, {
+                number: inv.number,
+                issuedOn: inv.date,
+                balance: Number(inv.balance) || 0,
+                open: inv.status === 'open',
+              });
+            }
           await processRecords(entity, result.records);
           if (!result.hasMore) break;
         }
@@ -1232,7 +1375,13 @@ export async function runAccountingSync(
               complete: entityCounts.skipped === 0,
               incompleteReason: `${entityCounts.skipped} factura(s) del repaso no se pudieron leer y podrían ser de las que faltan`,
               now: now.toISOString(),
+              program: seenDetail,
+              providerName: provider.name,
             });
+            if (outcome.comparison)
+              (outcome.comparison.matches ? notes : warnings).push(
+                `facturas: ${outcome.comparison.sentence}`,
+              );
             if (outcome.retired)
               notes.push(
                 `facturas: ${outcome.retired} factura(s) ya no existen en ${provider.name} y quedaron anuladas con saldo cero (ej.: ${outcome.examples.join(', ')}).`,
@@ -1245,7 +1394,9 @@ export async function runAccountingSync(
           }
         } else if (entity === 'invoices' && plan.mode === 'sweep' && plan.index !== 0)
           // Una corrida reanudada no vio la primera parte de la lista: no se puede saber qué falta.
-          notes.push('facturas: el repaso se reanudó a la mitad; no se revisaron facturas borradas en el programa.');
+          notes.push(
+            'facturas: el repaso se reanudó a la mitad; no se revisaron facturas borradas en el programa.',
+          );
         if (entity === 'accounts_payable' && !notes.some((n) => n.startsWith(ENTITY_LABEL[entity])))
           counts.payables_retired =
             (counts.payables_retired ?? 0) + (await retireUnseenPayables(db, table.id, today));
@@ -1294,11 +1445,15 @@ export async function runAccountingSync(
             db,
             accountingTableSpec(provider, 'invoices'),
             trackers.invoices,
-            conn.created_by, { connectionId: conn.id, provider: conn.provider });
+            conn.created_by,
+            { connectionId: conn.id, provider: conn.provider },
+          );
           await loadCustomerNames(
             db,
             trackers.customers,
-            fresh.filter((r) => !r.customerName && r.customerExternalId).map((r) => r.customerExternalId as string),
+            fresh
+              .filter((r) => !r.customerName && r.customerExternalId)
+              .map((r) => r.customerExternalId as string),
             names,
           );
           const ctx = {
@@ -1324,7 +1479,11 @@ export async function runAccountingSync(
             (await writeReceivables(
               db,
               fresh.map((inv) =>
-                receivableFor(provider.id, inv, { ...ctx, clientIdByNit: map, now: now.toISOString() }),
+                receivableFor(provider.id, inv, {
+                  ...ctx,
+                  clientIdByNit: map,
+                  now: now.toISOString(),
+                }),
               ),
             ));
         }
@@ -1347,8 +1506,15 @@ export async function runAccountingSync(
             db,
             accountingTableSpec(provider, 'purchases'),
             trackers.purchases,
-            conn.created_by, { connectionId: conn.id, provider: conn.provider });
-          await loadCustomerNames(db, trackers.customers, missingPartyIds('purchases', fresh), names);
+            conn.created_by,
+            { connectionId: conn.id, provider: conn.provider },
+          );
+          await loadCustomerNames(
+            db,
+            trackers.customers,
+            missingPartyIds('purchases', fresh),
+            names,
+          );
           const ctx = { today, customerNames: names };
           const c = counts.purchases ?? emptyCounts();
           counts.purchases = c;
@@ -1459,7 +1625,13 @@ export function noticeFor(
     };
   const parts: string[] = [];
   const sample: string[] = [];
-  for (const entity of ['invoices', 'payments', 'purchases', 'supplier_payments', 'quotations'] as const) {
+  for (const entity of [
+    'invoices',
+    'payments',
+    'purchases',
+    'supplier_payments',
+    'quotations',
+  ] as const) {
     const n = outcome.result.counts[entity]?.inserted ?? 0;
     if (!n) continue;
     const [one, many] = NOUN[entity];
