@@ -12,7 +12,7 @@ import { useState } from 'react';
 
 /**
  * LA CIFRA GRANDE Y SU GRÁFICO, con la tira de indicadores debajo. Por defecto
- * es la caja: un número en serif y una línea con su proyección. Tocar otro
+ * es la caja: un número grande y una línea con su proyección. Tocar otro
  * indicador cambia la cifra y el gráfico a esa métrica; todo lo demás
  * (rango, comparar, acercar, preguntar, descargar) vive en el propio gráfico.
  */
@@ -88,8 +88,8 @@ export function HoyHero({
                     ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
                 }}
                 className={clsx(
-                  'flex w-full flex-col gap-1.5 rounded-card border bg-surface p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40',
-                  on ? 'border-primary/50 shadow-card' : 'border-border hover:border-border-strong',
+                  'flex w-full flex-col gap-1.5 rounded-[16px] p-3 text-left transition-[background-color,box-shadow,transform] duration-200 active:scale-[0.98] motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40',
+                  on ? 'bg-surface shadow-card ring-2 ring-ink' : 'bg-canvas hover:bg-surface-2',
                 )}
               >
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">

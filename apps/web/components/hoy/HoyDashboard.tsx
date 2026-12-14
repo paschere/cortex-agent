@@ -14,7 +14,7 @@ import { type DecideFn, type SnoozeFn, TodoList } from './TodoList';
 import { WeekStrip } from './WeekStrip';
 
 /**
- * «HOY»: UN CUADERNO CON LOS NÚMEROS ADENTRO.
+ * «HOY»: FICHAS BLANCAS SOBRE EL SUELO GRIS, CON LOS NÚMEROS ADENTRO.
  *
  * Arriba, el saludo y una frase escrita con reglas (no un modelo): cómo está la
  * caja, qué te deben y cuántas cosas te necesitan. Luego, en este orden: lo que
@@ -35,7 +35,7 @@ export function HoyDashboard({
 }: { view: HoyView; decide: DecideFn; snooze?: SnoozeFn }) {
   const ins = view.insights;
   return (
-    <div className="mx-auto flex w-full max-w-[56rem] flex-col gap-10 pb-16 pt-2 sm:pt-6">
+    <div className="stagger-rise mx-auto flex w-full max-w-[56rem] flex-col gap-6 pb-16 pt-2 sm:pt-6">
       <header className="flex flex-col gap-3">
         <p className="text-xs font-semibold text-ink-faint first-letter:uppercase">
           {view.dateLabel}
@@ -44,7 +44,7 @@ export function HoyDashboard({
           {view.greeting}
           {view.firstName ? `, ${view.firstName}` : ''}.
         </h1>
-        <p className="font-display max-w-[46rem] text-balance text-xl leading-relaxed text-ink-muted sm:text-[1.3rem]">
+        <p className="max-w-[46rem] text-balance text-lg leading-relaxed tracking-tight text-ink-muted sm:text-xl sm:leading-relaxed">
           {view.narrative.map((p, i) =>
             p.mark ? (
               <mark
@@ -76,26 +76,51 @@ export function HoyDashboard({
       {ins && ins.week.length > 0 && <WeekStrip cards={ins.week} />}
 
       {view.money && view.money.metrics.length > 0 && (
-        <HoyHero metrics={view.money.metrics} kpis={view.money.kpis} today={view.today} />
-      )}
-
-      {ins?.flow && <HoyFlow flow={ins.flow} />}
-
-      {(ins?.result || ins?.receivable) && (
-        <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-8">
-          {ins.result && <HoyResult result={ins.result} />}
-          {ins.receivable && <HoyReceivable data={ins.receivable} />}
+        <div className="rounded-[28px] bg-surface p-5 shadow-card sm:p-6">
+          <HoyHero metrics={view.money.metrics} kpis={view.money.kpis} today={view.today} />
         </div>
       )}
 
-      {ins?.dian && <DianPanel dian={ins.dian} />}
+      {ins?.flow && (
+        <div className="rounded-[28px] bg-surface p-5 shadow-card sm:p-6">
+          <HoyFlow flow={ins.flow} />
+        </div>
+      )}
 
-      {ins?.operation && <HoyOperation op={ins.operation} />}
+      {(ins?.result || ins?.receivable) && (
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          {ins.result && (
+            <div className="rounded-[28px] bg-surface p-5 shadow-card sm:p-6">
+              <HoyResult result={ins.result} />
+            </div>
+          )}
+          {ins.receivable && (
+            <div className="rounded-[28px] bg-surface p-5 shadow-card sm:p-6">
+              <HoyReceivable data={ins.receivable} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {ins?.dian && (
+        <div className="rounded-[28px] bg-surface p-5 shadow-card sm:p-6">
+          <DianPanel dian={ins.dian} />
+        </div>
+      )}
+
+      {ins?.operation && (
+        <div className="rounded-[28px] bg-surface p-5 shadow-card sm:p-6">
+          <HoyOperation op={ins.operation} />
+        </div>
+      )}
 
       {view.ops && view.ops.length > 0 && <OpsRow kpis={view.ops} />}
 
       {view.due && view.due.parties.length > 0 && !ins?.receivable && (
-        <section aria-label="Quién te debe" className="flex flex-col gap-2">
+        <section
+          aria-label="Quién te debe"
+          className="flex flex-col gap-2 rounded-[28px] bg-surface p-5 shadow-card sm:p-6"
+        >
           <SectionHead title="Quién te debe" href={view.due.href} hrefLabel="Abrir la cartera" />
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">
@@ -146,7 +171,11 @@ export function HoyDashboard({
         </section>
       )}
 
-      {view.activity && view.activity.length > 0 && <ActivityTable rows={view.activity} />}
+      {view.activity && view.activity.length > 0 && (
+        <div className="rounded-[28px] bg-surface p-5 shadow-card sm:p-6">
+          <ActivityTable rows={view.activity} />
+        </div>
+      )}
 
       <p className="text-xs text-ink-faint">
         Lo que le pediste a Cortex en segundo plano está en{' '}
@@ -158,7 +187,7 @@ export function HoyDashboard({
 
       {view.closing && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-5 text-sm text-ink-muted">
-          <span className="font-display text-base">{view.closing.text}</span>
+          <span className="text-base font-medium">{view.closing.text}</span>
           <Link
             href={view.closing.href}
             className="inline-flex items-center gap-1 font-semibold text-primary-ink hover:underline"

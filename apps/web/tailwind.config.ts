@@ -65,7 +65,7 @@ const config: Config = {
       fontFamily: {
         sans: ['var(--font-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         // Títulos y cifras grandes («cuaderno»). Newsreader, con eje óptico.
-        display: ['var(--font-display)', 'Georgia', 'Times New Roman', 'serif'],
+        display: ['var(--font-display)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         // Reach for this on anything the user might check, quote or copy.
         mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },

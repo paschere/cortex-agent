@@ -42,8 +42,8 @@ export function WeekStrip({ cards }: { cards: WeekCard[] }) {
                     : undefined
                 }
                 className={clsx(
-                  'group relative flex h-full flex-col gap-1.5 overflow-hidden rounded-card border bg-surface p-3 pl-4 transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40',
-                  c.alert ? 'border-rose/40' : 'border-border',
+                  'group relative flex h-full flex-col gap-1.5 overflow-hidden rounded-[20px] bg-surface p-3.5 pl-5 shadow-card transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-pop motion-reduce:transition-none motion-reduce:hover:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40',
+                  c.alert && 'ring-1 ring-rose/40',
                 )}
               >
                 <span

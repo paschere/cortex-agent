@@ -4,6 +4,7 @@ import { SNOOZE_LABEL, type SnoozeChoice } from '@/lib/hoy/snooze';
 import type { DoneView, TodoView } from '@/lib/hoy/view';
 import { chipClass } from '@/lib/status-chip';
 import { clsx } from 'clsx';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AlarmClock, Check, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -72,11 +73,22 @@ export function TodoList({
   }, [todos.length]);
 
   return (
-    <section aria-label="Para ti, hoy" className="flex flex-col gap-1">
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h2 className="font-display text-xl leading-tight text-ink">Para ti, hoy</h2>
+    <section
+      aria-label="Para ti, hoy"
+      className="flex flex-col rounded-[30px] bg-neutral-950 p-2 shadow-pop ring-1 ring-white/10"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 pb-3.5 pt-3">
+        <h2 className="font-display text-2xl leading-tight text-white">Para ti, hoy</h2>
         {todos.length > 0 && (
-          <p className="hidden items-center gap-2 text-xs text-ink-faint sm:flex" aria-hidden>
+          <span className="text-sm text-neutral-400">
+            {todos.length} {todos.length === 1 ? 'cosa' : 'cosas'}
+          </span>
+        )}
+        {todos.length > 0 && (
+          <p
+            className="ml-auto hidden items-center gap-2 text-xs text-neutral-400 lg:flex"
+            aria-hidden
+          >
             <Hint k="j / k" text="mover" />
             {canDecide && <Hint k="a" text="aprobar" />}
             <Hint k="e" text="editar" />
@@ -85,67 +97,72 @@ export function TodoList({
           </p>
         )}
       </div>
-      {todos.length === 0 && done.length === 0 && (
-        <p className="rounded-card border border-dashed border-border px-4 py-6 text-sm text-ink-muted">
-          Nada te espera por ahora. Cuando haya algo que decidir, aparece aquí con todo listo.
-          {snoozed > 0 &&
-            ` Tienes ${snoozed} ${snoozed === 1 ? 'cosa pospuesta' : 'cosas pospuestas'} que volver${snoozed === 1 ? 'á' : 'án'} solas.`}
-        </p>
-      )}
-      <ul className="flex flex-col">
-        {todos.map((t, i) => (
-          <Todo
-            key={t.id}
-            t={t}
-            first={i === 0}
-            active={active === i}
-            canDecide={canDecide}
-            decide={decide}
-            snooze={snooze}
-          />
-        ))}
-        {done.map((d) => (
-          <li
-            key={d.id}
-            className="flex items-center gap-3.5 border-t border-border px-4 py-3 text-ink-faint"
-          >
-            <span
-              aria-hidden
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-pill bg-primary text-white"
-            >
-              <Check className="h-3 w-3" strokeWidth={3} />
-            </span>
-            <span className="min-w-0 flex-1 truncate line-through">
-              {d.href ? (
-                <Link href={d.href} className="hover:text-ink-muted">
-                  {d.title}
-                </Link>
-              ) : (
-                d.title
-              )}
-            </span>
-            <span className="sr-only">Hecho por Cortex</span>
-            {d.timeLabel && <span className="shrink-0 text-xs">{d.timeLabel}</span>}
-          </li>
-        ))}
-      </ul>
-      {snoozed > 0 && todos.length + done.length > 0 && (
-        <p className="flex items-center gap-1.5 px-4 pt-2 text-xs text-ink-faint">
-          <AlarmClock className="h-3.5 w-3.5" aria-hidden />
-          {snoozed} {snoozed === 1 ? 'pospuesta' : 'pospuestas'}:{' '}
-          {snoozed === 1 ? 'vuelve' : 'vuelven'} solas a la hora que elegiste.
-        </p>
-      )}
-      {more > 0 && (
-        <p className="px-4 pt-2 text-sm text-ink-muted">
-          Y {more} más.{' '}
-          {moreHref && (
-            <Link href={moreHref} className="font-semibold text-primary-ink hover:underline">
-              Verlas todas
-            </Link>
+      <MotionConfig reducedMotion="user">
+        <div className="flex flex-col gap-1 rounded-[24px] bg-surface p-2">
+          {todos.length === 0 && done.length === 0 && (
+            <p className="px-4 py-6 text-sm text-ink-muted">
+              Nada te espera por ahora. Cuando haya algo que decidir, aparece aquí con todo listo.
+              {snoozed > 0 &&
+                ` Tienes ${snoozed} ${snoozed === 1 ? 'cosa pospuesta' : 'cosas pospuestas'} que volver${snoozed === 1 ? 'á' : 'án'} solas.`}
+            </p>
           )}
-        </p>
-      )}
+          <ul className="flex flex-col gap-1">
+            <AnimatePresence initial={false}>
+              {todos.map((t, i) => (
+                <Todo
+                  key={t.id}
+                  t={t}
+                  active={active === i}
+                  canDecide={canDecide}
+                  decide={decide}
+                  snooze={snooze}
+                />
+              ))}
+            </AnimatePresence>
+            {done.map((d) => (
+              <li
+                key={d.id}
+                className="flex items-center gap-3.5 rounded-[16px] px-4 py-3 text-ink-faint"
+              >
+                <span
+                  aria-hidden
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[7px] bg-primary text-white"
+                >
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                </span>
+                <span className="min-w-0 flex-1 truncate line-through">
+                  {d.href ? (
+                    <Link href={d.href} className="hover:text-ink-muted">
+                      {d.title}
+                    </Link>
+                  ) : (
+                    d.title
+                  )}
+                </span>
+                <span className="sr-only">Hecho por Cortex</span>
+                {d.timeLabel && <span className="shrink-0 text-xs">{d.timeLabel}</span>}
+              </li>
+            ))}
+          </ul>
+          {snoozed > 0 && todos.length + done.length > 0 && (
+            <p className="flex items-center gap-1.5 px-4 pt-2 text-xs text-ink-faint">
+              <AlarmClock className="h-3.5 w-3.5" aria-hidden />
+              {snoozed} {snoozed === 1 ? 'pospuesta' : 'pospuestas'}:{' '}
+              {snoozed === 1 ? 'vuelve' : 'vuelven'} solas a la hora que elegiste.
+            </p>
+          )}
+          {more > 0 && (
+            <p className="px-4 pt-2 text-sm text-ink-muted">
+              Y {more} más.{' '}
+              {moreHref && (
+                <Link href={moreHref} className="font-semibold text-primary-ink hover:underline">
+                  Verlas todas
+                </Link>
+              )}
+            </p>
+          )}
+        </div>
+      </MotionConfig>
     </section>
   );
 }
@@ -153,7 +170,7 @@ export function TodoList({
 function Hint({ k, text }: { k: string; text: string }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <kbd className="rounded-sm border border-border bg-surface px-1.5 py-px font-mono text-micro text-ink-muted">
+      <kbd className="rounded-[6px] bg-white/10 px-1.5 py-px font-mono text-micro text-neutral-200">
         {k}
       </kbd>
       {text}
@@ -163,14 +180,12 @@ function Hint({ k, text }: { k: string; text: string }) {
 
 function Todo({
   t,
-  first,
   active,
   canDecide,
   decide,
   snooze,
 }: {
   t: TodoView;
-  first: boolean;
   active: boolean;
   canDecide: boolean;
   decide: DecideFn;
@@ -194,6 +209,7 @@ function Todo({
     });
   };
   const open = Boolean(t.preview);
+  const spring = { type: 'spring', stiffness: 420, damping: 34 } as const;
   const [snoozeMenu, setSnoozeMenu] = useState(false);
   const postpone = (choice: SnoozeChoice) => {
     if (!snooze) return;
@@ -225,35 +241,44 @@ function Todo({
 
   if (note?.ok)
     return (
-      <li className="flex items-center gap-3.5 border-t border-border px-4 py-3 first:border-t-0">
-        <span
+      <motion.li
+        layout
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, height: 0 }}
+        transition={spring}
+        className="flex items-center gap-3.5 overflow-hidden rounded-[16px] bg-emerald-soft px-4 py-3"
+      >
+        <motion.span
           aria-hidden
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-pill bg-primary text-white"
+          initial={{ scale: 0.4 }}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 18 }}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[7px] bg-primary text-white"
         >
           <Check className="h-3 w-3" strokeWidth={3} />
-        </span>
+        </motion.span>
         <output className="text-sm font-semibold text-emerald">{note.text}</output>
-      </li>
+      </motion.li>
     );
 
   return (
-    <li
+    <motion.li
+      layout="position"
+      exit={{ opacity: 0, height: 0 }}
+      transition={spring}
       ref={(el) => {
         if (active) el?.scrollIntoView({ block: 'nearest' });
       }}
       aria-current={active ? 'true' : undefined}
       className={clsx(
-        open
-          ? 'rounded-card bg-surface-2/60 px-4 py-3.5 ring-1 ring-border'
-          : `px-4 py-3.5 ${first ? '' : 'border-t border-border'}`,
-        active && 'rounded-card bg-primary-soft/40 ring-2 ring-primary/50',
+        'overflow-hidden rounded-[18px] px-4 py-3.5 transition-colors duration-200 motion-reduce:transition-none',
+        open ? 'bg-emerald-soft' : 'hover:bg-canvas',
+        active && 'bg-canvas ring-2 ring-ink',
       )}
     >
       <div className="flex items-start gap-3.5">
-        <span
-          aria-hidden
-          className="mt-0.5 h-5 w-5 shrink-0 rounded-pill border-[1.75px] border-border-strong"
-        />
+        <span aria-hidden className="mt-0.5 h-5 w-5 shrink-0 rounded-[7px] border-2 border-ink" />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
             <div className="min-w-0 flex-1">
@@ -268,7 +293,7 @@ function Todo({
           </div>
 
           {t.preview && (
-            <blockquote className="font-display rounded-sm bg-surface px-3.5 py-3 text-base leading-relaxed text-ink-muted ring-1 ring-border">
+            <blockquote className="rounded-[14px] bg-surface px-3.5 py-3 text-[15px] leading-relaxed text-ink-muted">
               <span className="sr-only">
                 Correo a {t.preview.to}, asunto {t.preview.subject}.{' '}
               </span>
@@ -298,7 +323,7 @@ function Todo({
                   {t.href && (
                     <Link
                       href={t.href}
-                      className="inline-flex h-9 items-center rounded-pill bg-surface-2 px-3.5 text-xs font-semibold text-ink hover:bg-border"
+                      className="inline-flex h-9 items-center rounded-pill bg-surface px-3.5 text-xs font-semibold text-ink shadow-card hover:bg-surface-2"
                     >
                       {t.hrefLabel}
                     </Link>
@@ -367,6 +392,6 @@ function Todo({
           )}
         </div>
       </div>
-    </li>
+    </motion.li>
   );
 }

@@ -4,10 +4,9 @@ import * as React from 'react';
 /**
  * Pill-shaped, bold, and big enough to hit with a thumb.
  *
- * The primary button is the one place the brand gets to be loud, so it carries
- * the indigo fill; everything else recedes to a soft outline or to nothing at
- * all. Flat on purpose in the self-service design: colour, not a shadow, is
- * what says «this is the next step».
+ * The primary button is solid ink (black in light, white in dark); everything
+ * else recedes to a soft outline or to nothing at all. It gives a little under
+ * the finger when pressed, so the click is felt.
  */
 export const Button = React.forwardRef<
   HTMLButtonElement,
@@ -18,8 +17,8 @@ export const Button = React.forwardRef<
   <button
     ref={ref}
     className={clsx(
-      'inline-flex min-h-10 items-center justify-center gap-2 rounded-pill px-5 py-2 text-sm font-bold',
-      'transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none motion-reduce:transition-none',
+      'inline-flex min-h-10 items-center justify-center gap-2 rounded-pill px-5 py-2 text-sm font-semibold',
+      'transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100',
       variant === 'default' &&
         'cortex-primary-button bg-primary text-white hover:bg-primary-strong',
       variant === 'outline' &&

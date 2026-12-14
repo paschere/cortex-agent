@@ -130,7 +130,9 @@ function Count({ n, rose, className }: { n: number; rose?: boolean; className?: 
     <span
       className={clsx(
         'tabular text-[12px] font-bold leading-none',
-        rose ? 'rounded-pill bg-rose-soft px-2 py-1 text-rose' : 'text-rail-ink-faint',
+        rose
+          ? 'rounded-pill bg-rose-soft px-2 py-1 text-rose'
+          : 'text-rail-ink-faint group-aria-[current=page]/row:text-canvas/80',
         className,
       )}
     >
@@ -177,7 +179,7 @@ function Segments({ ready, total }: { ready: number; total: number }) {
 const FOCUS =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-0';
 /** La fila activa se levanta del papel: hoja blanca con filete. */
-const ACTIVE_ROW = 'bg-surface font-semibold text-rail-ink shadow-card';
+const ACTIVE_ROW = 'bg-ink font-semibold text-canvas';
 const IDLE_ROW = 'text-rail-ink-muted hover:bg-rail-2 hover:text-rail-ink';
 
 function initialsOf(label: string) {
@@ -382,12 +384,11 @@ export function SidebarBody({
       );
     }
     const Icon = item.icon;
-    const color =
-      item.href === '/chat'
+    const color = active
+      ? 'text-canvas'
+      : item.href === '/chat'
         ? 'text-primary'
-        : active
-          ? 'text-rail-ink'
-          : 'text-rail-ink-faint group-hover/row:text-rail-ink-muted';
+        : 'text-rail-ink-faint group-hover/row:text-rail-ink-muted';
     return <Icon className={clsx(size, 'shrink-0 transition-colors', color)} strokeWidth={1.75} />;
   }
 
@@ -410,13 +411,10 @@ export function SidebarBody({
           aria-current={active ? 'page' : undefined}
           onClick={onClick}
           className={clsx(
-            'group/row relative flex min-w-0 items-center rounded-[10px] text-[14px] transition-colors duration-150 motion-reduce:transition-none',
+            'group/row relative flex min-w-0 items-center rounded-pill text-[14px] transition-colors duration-150 motion-reduce:transition-none',
             FOCUS,
             small
-              ? clsx(
-                  'mx-auto h-10 w-10 justify-center rounded-[12px]',
-                  active && 'bg-surface shadow-card',
-                )
+              ? clsx('mx-auto h-10 w-10 justify-center', active && 'bg-ink')
               : clsx(
                   rowH,
                   'w-full gap-2.5 px-3',

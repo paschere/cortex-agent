@@ -9,10 +9,6 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div
-      className={clsx('rounded-card border border-border bg-surface p-6 shadow-card', className)}
-    >
-      {children}
-    </div>
+    <div className={clsx('rounded-card bg-surface p-6 shadow-card', className)}>{children}</div>
   );
 }

@@ -2,7 +2,7 @@ import './globals.css';
 import 'highlight.js/styles/github-dark-dimmed.css';
 import { REPORT_CSS_HREF } from '@/lib/report-css';
 import type { Metadata, Viewport } from 'next';
-import { JetBrains_Mono, Manrope, Newsreader } from 'next/font/google';
+import { Inter, Inter_Tight, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
 import { ServiceWorker } from './service-worker';
@@ -10,27 +10,24 @@ import { ServiceWorker } from './service-worker';
 /**
  * Two faces, two jobs.
  *
- * Manrope is a modern geometric sans with slightly open, rounded terminals —
- * it reads as a product rather than as an administrative tool, which is the
- * whole point of the direction. It replaces Archivo, whose signage-grotesque
- * squareness pulled everything toward a form.
+ * Inter is the body face: neutral and very legible at small sizes. The
+ * variables keep their old names (`manrope`, `newsreader`) so nothing else moves.
  *
  * JetBrains Mono carries the evidence: plates, waybill numbers, peso figures,
  * timestamps. Monospace here is legibility, not styling — a column that lines
  * up and a zero that cannot be misread as an O.
  */
-const manrope = Manrope({
+const manrope = Inter({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700', '800'],
   variable: '--font-sans',
   display: 'swap',
 });
 
-/** Newsreader: la serif de los títulos y las cifras grandes («cuaderno»). Eje óptico incluido. */
-const newsreader = Newsreader({
+/** Inter Tight: títulos y cifras grandes, apretada y en seminegra (diseño «minimal»). */
+const newsreader = Inter_Tight({
   subsets: ['latin'],
-  axes: ['opsz'],
-  style: ['normal', 'italic'],
+  weight: ['500', '600', '700'],
   variable: '--font-display',
   display: 'swap',
 });

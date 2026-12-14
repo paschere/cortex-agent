@@ -166,7 +166,7 @@ function Tile({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border bg-surface p-3">
+    <div className="flex min-w-0 flex-col gap-1 rounded-[16px] bg-canvas p-3">
       <dt className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
         {alert && <span aria-hidden className="h-1.5 w-1.5 rounded-pill bg-rose" />}
         {label}

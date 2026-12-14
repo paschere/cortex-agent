@@ -27,7 +27,7 @@ export function Topbar({ email }: { email?: string }) {
       .filter((i) => path === i.href || path.startsWith(`${i.href}/`))
       .sort((a, b) => b.href.length - a.href.length)[0] ?? areaFor(path)?.tab;
   return (
-    <header className="workspace-topbar sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-4 print:hidden md:px-8">
+    <header className="workspace-topbar sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 bg-canvas px-4 print:hidden md:px-8">
       {/* En el teléfono la marca ocupa el sitio de la hamburguesa: el menú
           completo se abre desde «Más», en la barra de abajo. */}
       <button

@@ -8,7 +8,7 @@ import { type InputHTMLAttributes, type ReactNode, useId } from 'react';
  * the rest of the product has to keep: a well-made instrument, not the
  * paperwork it replaces.
  *
- * Every screen in the flow shares the same card: a soft indigo band up top, a
+ * Every screen in the flow shares the same card: a black band up top, a
  * curved white body, and depth that comes from a lifted shadow rather than a
  * ruled line. Sharing these pieces is what stops the six screens drifting
  * into six different products.
@@ -17,7 +17,7 @@ import { type InputHTMLAttributes, type ReactNode, useId } from 'react';
 /** The card itself: white, curved, lifted off the canvas. */
 export function AuthDocument({ children }: { children: ReactNode }) {
   return (
-    <div className="auth-document overflow-hidden rounded-card border border-border bg-surface shadow-card">
+    <div className="auth-document overflow-hidden rounded-[28px] bg-surface shadow-card">
       {children}
     </div>
   );
@@ -36,14 +36,12 @@ export function AuthMasthead({
   note?: string;
 }) {
   return (
-    <div className="auth-masthead hero-mesh px-6 py-6 text-white sm:px-8">
+    <div className="auth-masthead bg-neutral-950 px-6 py-6 text-white sm:px-8">
       <div className="flex items-center gap-3">
         {/* App icon lives at /icon.png (Next metadata) — same mark as the tab. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon.png" alt="" className="h-7 w-7" />
-        <span className="text-xl font-semibold uppercase leading-none tracking-[0.2em]">
-          Cortex
-        </span>
+        <span className="font-display text-xl leading-none">Cortex</span>
       </div>
       <p className="mt-4 text-sm leading-snug text-white/75">{note}</p>
     </div>
@@ -58,7 +56,7 @@ export function AuthBody({ children }: { children: ReactNode }) {
 export function AuthTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
   return (
     <div className="mb-5">
-      <h1 className="text-lg font-bold tracking-tight text-ink">{children}</h1>
+      <h1 className="font-display text-2xl text-ink">{children}</h1>
       {hint && <p className="mt-1.5 text-sm leading-snug text-ink-muted">{hint}</p>}
     </div>
   );

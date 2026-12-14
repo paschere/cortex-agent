@@ -25,7 +25,7 @@ export function HoyOperation({ op }: { op: OperationView }) {
       />
       <div className="grid gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {f && (
-          <div className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-3">
+          <div className="flex min-w-0 flex-col gap-3 rounded-[16px] bg-canvas p-3">
             <ul className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-4">
               <Stat
                 label="Esperas"
@@ -89,7 +89,7 @@ export function HoyOperation({ op }: { op: OperationView }) {
         {p && (
           <Link
             href={p.href}
-            className="flex min-w-0 flex-col gap-1.5 rounded-card border border-border bg-surface p-3 transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40"
+            className="flex min-w-0 flex-col gap-1.5 rounded-[16px] bg-canvas p-3 transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40"
           >
             <span className="text-xs font-semibold text-ink-muted">Prealertas</span>
             <span className="stat-display text-xl leading-tight tabular-nums text-ink">

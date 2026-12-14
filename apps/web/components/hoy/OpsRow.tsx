@@ -25,8 +25,8 @@ export function OpsRow({ kpis }: { kpis: OpsKpi[] }) {
             <Link
               href={k.href}
               className={clsx(
-                'flex h-full flex-col gap-1.5 rounded-card border bg-surface p-3 transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40',
-                k.alert ? 'border-rose/40' : 'border-border',
+                'flex h-full flex-col gap-1.5 rounded-[20px] bg-surface p-3.5 shadow-card transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-pop motion-reduce:transition-none motion-reduce:hover:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary/40',
+                k.alert && 'ring-1 ring-rose/40',
               )}
             >
               <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">

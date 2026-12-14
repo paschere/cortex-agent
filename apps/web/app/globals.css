@@ -7,8 +7,8 @@
    UN SOLO JUEGO DE NOMBRES, DOS PALETAS. Cientos de componentes leen
    `primary`, `ink`, `surface`… y ninguno sabe de qué color son: el tema vive
    entero aquí. Claro es el diseño aprobado («Cortex autoservicio — nuevo
-   diseño»): un suelo cálido, superficies blancas, tinta casi negra y un índigo
-   que es el producto. Oscuro es la misma casa con la luz apagada — un negro
+   diseño»): un suelo gris neutro, fichas blancas, tinta negra y el color sólo
+   en los tintes de estado (diseño «minimal»). Oscuro es la misma casa con la luz apagada — un negro
    cálido, nunca puro, y los mismos significados con el contraste AA intacto.
 
    Quién elige: `data-theme` en <html> («light» | «dark»), que pone el script de
@@ -18,54 +18,53 @@
    las páginas públicas (vistas compartidas, recuperación de contraseña) se
    quedan en claro, que es lo que su público espera de un enlace. */
 
-/* «Cuaderno»: papel cálido de fondo, hoja blanca encima, tinta tibia y un
-   índigo que es el producto. Los textos pequeños (ink-faint, amber, emerald)
-   se oscurecieron respecto al boceto para llegar a 4,5:1 sobre blanco. */
+/* «Minimal»: suelo gris neutro, fichas blancas encima y tinta negra; el botón
+   principal es tinta sólida. Los textos pequeños llegan a 4,5:1 sobre blanco. */
 :root {
   color-scheme: light;
 
-  --canvas: 247 245 239;
+  --canvas: 244 244 245;
   --surface: 255 255 255;
-  --surface-2: 244 241 233;
-  --well: 251 250 246;
-  --border: 237 233 224;
-  --border-strong: 226 222 212;
+  --surface-2: 236 236 239;
+  --well: 250 250 250;
+  --border: 233 233 236;
+  --border-strong: 212 212 216;
 
-  --ink: 35 33 28;
-  --ink-muted: 74 70 62;
-  --ink-faint: 112 107 96;
+  --ink: 10 10 10;
+  --ink-muted: 63 63 70;
+  --ink-faint: 102 102 108;
 
-  --rail: 247 245 239;
-  --rail-2: 239 236 228;
-  --rail-border: 226 222 212;
-  --rail-ink: 35 33 28;
-  --rail-ink-muted: 74 70 62;
-  --rail-ink-faint: 112 107 96;
+  --rail: 244 244 245;
+  --rail-2: 228 228 231;
+  --rail-border: 228 228 231;
+  --rail-ink: 10 10 10;
+  --rail-ink-muted: 63 63 70;
+  --rail-ink-faint: 102 102 108;
 
-  --primary: 59 52 196;
-  --primary-strong: 39 33 145;
-  --primary-soft: 232 230 251;
-  --primary-ink: 39 33 145;
+  --primary: 10 10 10;
+  --primary-strong: 39 39 42;
+  --primary-soft: 233 233 236;
+  --primary-ink: 10 10 10;
 
-  --emerald: 36 130 90;
-  --emerald-soft: 227 241 234;
-  --amber: 150 100 0;
-  --amber-soft: 253 241 214;
-  --rose: 194 58 82;
-  --rose-soft: 252 233 236;
-  --sky: 3 105 161;
-  --sky-soft: 232 243 250;
+  --emerald: 21 128 61;
+  --emerald-soft: 231 246 234;
+  --amber: 146 94 0;
+  --amber-soft: 253 242 216;
+  --rose: 179 38 30;
+  --rose-soft: 253 232 232;
+  --sky: 29 78 216;
+  --sky-soft: 230 240 254;
 
   /* El marcador amarillo (subrayado de lo que importa) y la estrella de «Hoy». */
-  --highlight: 246 231 164;
+  --highlight: 253 242 216;
   --star: 242 183 5;
 
-  --radius: 18px;
+  --radius: 22px;
   --radius-sm: 12px;
 
-  --shadow-card: 0 0 0 1px rgb(35 33 28 / 0.05), 0 1px 2px rgb(35 33 28 / 0.04);
-  --shadow-pop: 0 20px 48px -16px rgb(35 33 28 / 0.25), 0 0 0 1px rgb(35 33 28 / 0.06);
-  --shadow-sheet: 0 0 0 1px rgb(35 33 28 / 0.05), 0 1px 3px rgb(35 33 28 / 0.05);
+  --shadow-card: 0 0 0 1px rgb(10 10 10 / 0.04), 0 1px 2px rgb(10 10 10 / 0.05);
+  --shadow-pop: 0 24px 56px -20px rgb(10 10 10 / 0.30), 0 0 0 1px rgb(10 10 10 / 0.06);
+  --shadow-sheet: none;
 }
 
 html,
@@ -96,44 +95,38 @@ body {
   letter-spacing: -0.03em;
 }
 
-/* --- Tipografía «cuaderno» ----------------------------------------------
-   Newsreader (serif) para lo que se lee como título o como cifra grande;
-   Manrope sigue siendo el cuerpo. `.title-display` es el título de página;
-   `.stat-display` la cifra grande, en cifras alineadas y de caja alta. */
+/* --- Tipografía ---------------------------------------------------------
+   Inter Tight en seminegra para títulos y cifras grandes; Inter para el cuerpo.
+   `.title-display` es el título de página; `.stat-display` la cifra grande. */
 .title-display {
-  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
-  font-optical-sizing: auto;
-  font-weight: 400;
-  font-size: 32px;
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 28px;
   line-height: 1.1;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.03em;
 }
 @media (min-width: 768px) {
   .title-display {
-    font-size: 40px;
+    font-size: 34px;
   }
 }
 .stat-display {
-  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
-  font-optical-sizing: auto;
-  font-weight: 400;
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
   font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
   line-height: 1.05;
+}
+/* Todo lo que use la letra de títulos va en seminegra y apretado. */
+.font-display {
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
 
 /* La hoja blanca sobre el papel: el contenido del espacio de trabajo. */
 @media screen {
   .cortex-sheet {
-    background: rgb(var(--surface));
-  }
-}
-@media screen and (min-width: 768px) {
-  .cortex-sheet {
-    margin: 8px 8px 8px 0;
-    border-radius: 18px;
-    box-shadow: var(--shadow-sheet);
-    overflow: hidden;
+    background: rgb(var(--canvas));
   }
 }
 
@@ -203,6 +196,15 @@ body {
 .animate-rise {
   animation: fade-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* Las fichas de una página entran una tras otra, no todas de golpe. */
+.stagger-rise > * {
+  animation: fade-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger-rise > :nth-child(2) { animation-delay: 60ms; }
+.stagger-rise > :nth-child(3) { animation-delay: 120ms; }
+.stagger-rise > :nth-child(4) { animation-delay: 180ms; }
+.stagger-rise > :nth-child(5) { animation-delay: 240ms; }
+.stagger-rise > :nth-child(n + 6) { animation-delay: 300ms; }
 
 /* --- The cortex map -----------------------------------------------------
    Two movements, and each answers a question rather than decorating one.
@@ -416,104 +418,103 @@ body {
 @media screen {
   :root[data-theme="dark"]:has(.cortex-workspace) {
     color-scheme: dark;
-    --canvas: 23 22 19;
-    --surface: 31 30 26;
-    --surface-2: 40 38 33;
-    --well: 36 35 31;
-    --border: 52 50 44;
-    --border-strong: 74 71 63;
-    --ink: 240 237 229;
-    --ink-muted: 190 186 176;
-    --ink-faint: 156 152 141;
-    --rail: 23 22 19;
-    --rail-2: 38 36 31;
-    --rail-border: 52 50 44;
-    --rail-ink: 240 237 229;
-    --rail-ink-muted: 190 186 176;
-    --rail-ink-faint: 156 152 141;
-    --primary: 148 143 245;
-    --primary-strong: 190 187 252;
-    --primary-soft: 38 36 78;
-    --primary-ink: 200 197 252;
-    --emerald: 82 200 150;
-    --emerald-soft: 24 46 37;
-    --amber: 232 176 70;
-    --amber-soft: 52 40 18;
-    --rose: 244 125 145;
-    --rose-soft: 62 28 36;
-    --sky: 120 198 240;
-    --sky-soft: 22 44 58;
-    --highlight: 98 84 26;
+    --canvas: 10 10 11;
+    --surface: 22 22 24;
+    --surface-2: 34 34 37;
+    --well: 28 28 30;
+    --border: 39 39 42;
+    --border-strong: 63 63 70;
+    --ink: 250 250 250;
+    --ink-muted: 205 205 210;
+    --ink-faint: 161 161 170;
+    --rail: 10 10 11;
+    --rail-2: 34 34 37;
+    --rail-border: 39 39 42;
+    --rail-ink: 250 250 250;
+    --rail-ink-muted: 205 205 210;
+    --rail-ink-faint: 161 161 170;
+    --primary: 250 250 250;
+    --primary-strong: 228 228 231;
+    --primary-soft: 39 39 42;
+    --primary-ink: 250 250 250;
+    --emerald: 74 222 128;
+    --emerald-soft: 20 44 30;
+    --amber: 251 191 36;
+    --amber-soft: 50 38 12;
+    --rose: 251 113 133;
+    --rose-soft: 60 24 30;
+    --sky: 125 180 255;
+    --sky-soft: 20 36 64;
+    --highlight: 80 62 16;
     --star: 242 183 5;
-    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.3);
-    --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06);
-    --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 3px rgb(0 0 0 / 0.3);
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.07);
+    --shadow-sheet: none;
   }
 }
 @media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):has(.cortex-workspace) {
     color-scheme: dark;
-    --canvas: 23 22 19;
-    --surface: 31 30 26;
-    --surface-2: 40 38 33;
-    --well: 36 35 31;
-    --border: 52 50 44;
-    --border-strong: 74 71 63;
-    --ink: 240 237 229;
-    --ink-muted: 190 186 176;
-    --ink-faint: 156 152 141;
-    --rail: 23 22 19;
-    --rail-2: 38 36 31;
-    --rail-border: 52 50 44;
-    --rail-ink: 240 237 229;
-    --rail-ink-muted: 190 186 176;
-    --rail-ink-faint: 156 152 141;
-    --primary: 148 143 245;
-    --primary-strong: 190 187 252;
-    --primary-soft: 38 36 78;
-    --primary-ink: 200 197 252;
-    --emerald: 82 200 150;
-    --emerald-soft: 24 46 37;
-    --amber: 232 176 70;
-    --amber-soft: 52 40 18;
-    --rose: 244 125 145;
-    --rose-soft: 62 28 36;
-    --sky: 120 198 240;
-    --sky-soft: 22 44 58;
-    --highlight: 98 84 26;
+    --canvas: 10 10 11;
+    --surface: 22 22 24;
+    --surface-2: 34 34 37;
+    --well: 28 28 30;
+    --border: 39 39 42;
+    --border-strong: 63 63 70;
+    --ink: 250 250 250;
+    --ink-muted: 205 205 210;
+    --ink-faint: 161 161 170;
+    --rail: 10 10 11;
+    --rail-2: 34 34 37;
+    --rail-border: 39 39 42;
+    --rail-ink: 250 250 250;
+    --rail-ink-muted: 205 205 210;
+    --rail-ink-faint: 161 161 170;
+    --primary: 250 250 250;
+    --primary-strong: 228 228 231;
+    --primary-soft: 39 39 42;
+    --primary-ink: 250 250 250;
+    --emerald: 74 222 128;
+    --emerald-soft: 20 44 30;
+    --amber: 251 191 36;
+    --amber-soft: 50 38 12;
+    --rose: 251 113 133;
+    --rose-soft: 60 24 30;
+    --sky: 125 180 255;
+    --sky-soft: 20 36 64;
+    --highlight: 80 62 16;
     --star: 242 183 5;
-    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.3);
-    --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06);
-    --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 3px rgb(0 0 0 / 0.3);
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.07);
+    --shadow-sheet: none;
   }
 }
 
-/* Botones llenos en oscuro: el índigo claro que se lee bien como texto no
-   aguanta texto blanco encima, así que los rellenos bajan a un índigo más
-   hondo (blanco encima: 6,3:1). Lo mismo con el rosa del peligro, y los verdes
-   y ámbar llevan tinta oscura. */
+/* Botones llenos en oscuro: el principal es blanco con tinta negra; el rosa
+   del peligro baja de tono para aguantar texto blanco, y los verdes y ámbar
+   llevan tinta oscura. */
 :root[data-theme="dark"]:has(.cortex-workspace) .bg-primary.text-white,
-:root[data-theme="dark"]:has(.cortex-workspace) .cortex-primary-button { background-color: #4f46e5; }
+:root[data-theme="dark"]:has(.cortex-workspace) .cortex-primary-button { background-color: #fafafa; color: #0a0a0a; }
 :root[data-theme="dark"]:has(.cortex-workspace) .bg-primary.text-white:hover,
-:root[data-theme="dark"]:has(.cortex-workspace) .cortex-primary-button:hover:not(:disabled) { background-color: #5b53f0; }
+:root[data-theme="dark"]:has(.cortex-workspace) .cortex-primary-button:hover:not(:disabled) { background-color: #e4e4e7; }
 :root[data-theme="dark"]:has(.cortex-workspace) .bg-rose.text-white { background-color: #b4234a; }
-:root[data-theme="dark"]:has(.cortex-workspace) :is(.bg-emerald, .bg-amber, .bg-sky).text-white { color: #15140f; }
+:root[data-theme="dark"]:has(.cortex-workspace) :is(.bg-emerald, .bg-amber, .bg-sky).text-white { color: #0a0a0a; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):has(.cortex-workspace) .bg-primary.text-white,
-  :root:not([data-theme="light"]):has(.cortex-workspace) .cortex-primary-button { background-color: #4f46e5; }
+  :root:not([data-theme="light"]):has(.cortex-workspace) .cortex-primary-button { background-color: #fafafa; color: #0a0a0a; }
   :root:not([data-theme="light"]):has(.cortex-workspace) .bg-primary.text-white:hover,
-  :root:not([data-theme="light"]):has(.cortex-workspace) .cortex-primary-button:hover:not(:disabled) { background-color: #5b53f0; }
+  :root:not([data-theme="light"]):has(.cortex-workspace) .cortex-primary-button:hover:not(:disabled) { background-color: #e4e4e7; }
   :root:not([data-theme="light"]):has(.cortex-workspace) .bg-rose.text-white { background-color: #b4234a; }
-  :root:not([data-theme="light"]):has(.cortex-workspace) :is(.bg-emerald, .bg-amber, .bg-sky).text-white { color: #15140f; }
+  :root:not([data-theme="light"]):has(.cortex-workspace) :is(.bg-emerald, .bg-amber, .bg-sky).text-white { color: #0a0a0a; }
 }
 
 @media screen {
   .cortex-workspace { background: rgb(var(--canvas)); }
   .cortex-workspace .workspace-topbar {
-    background: rgb(var(--surface) / 0.85);
+    background: rgb(var(--canvas) / 0.85);
     backdrop-filter: saturate(1.4) blur(16px);
   }
-  .cortex-workspace .page-heading { font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; }
+  .cortex-workspace .page-heading { font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
   .cortex-workspace .management-intro { position: relative; padding: 24px 0 18px; isolation: isolate; }
   .cortex-workspace .management-intro header { position: relative; z-index: 1; }
   .cortex-workspace .management-intro .page-identity { display: none; }
@@ -524,7 +525,7 @@ body {
   .cortex-workspace .management-stat { border: 0; border-radius: 0; background: transparent; padding: 8px 24px; position: relative; }
   .cortex-workspace .management-stat + .management-stat { border-left: 1px solid rgb(var(--border)); }
   .cortex-workspace .management-stat:first-child { padding-left: 0; }
-  .cortex-workspace .management-stat strong { margin-top: 10px; font-family: var(--font-display), Georgia, serif; font-size: 38px; line-height: 1.1; font-weight: 400; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
+  .cortex-workspace .management-stat strong { margin-top: 10px; font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif; font-size: 36px; line-height: 1.1; font-weight: 600; letter-spacing: -0.035em; font-variant-numeric: tabular-nums lining-nums; }
   .cortex-workspace .management-stat[aria-pressed="true"]::after { content: ''; position: absolute; bottom: -27px; left: 24px; right: 24px; height: 3px; border-radius: 3px; background: rgb(var(--primary)); }
   .cortex-workspace .management-stat[data-kind="risk"] strong { color: rgb(var(--amber)); }
   .cortex-workspace .management-stat[data-kind="verified"] strong { color: rgb(var(--emerald)); }
@@ -632,7 +633,7 @@ body {
 @media screen and (min-width: 768px) { .cortex-chat { border-radius: 18px; box-shadow: var(--shadow-sheet); } }
 .cortex-chat > header { height: 56px; background: rgb(var(--surface) / .65); backdrop-filter: blur(18px); padding-inline: 22px; }
 .chat-welcome { justify-content: center; padding-top: 40px; padding-bottom: 35px; }
-.chat-welcome h2, .chat-welcome > div:first-child > button { font-family: var(--font-display), Georgia, 'Times New Roman', serif; font-size: clamp(28px, 3.5vw, 40px); letter-spacing: -.02em; font-weight: 400; line-height: 1.12; }
+.chat-welcome h2, .chat-welcome > div:first-child > button { font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif; font-size: clamp(28px, 3.5vw, 40px); letter-spacing: -.02em; font-weight: 600; line-height: 1.12; }
 .chat-welcome > div:first-child > p { font-size: 14px; line-height: 1.8; max-width: 430px; margin-top: 16px; }
 .chat-welcome .cortex-signature { width: 115px; height: 115px; }
 .chat-composer-dock { padding-bottom: max(16px, env(safe-area-inset-bottom)); padding-top: 8px; background: linear-gradient(0deg, rgb(var(--surface)) 65%, transparent); }

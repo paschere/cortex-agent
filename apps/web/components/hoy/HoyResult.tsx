@@ -34,7 +34,7 @@ export function HoyResult({ result }: { result: ResultView }) {
         hrefLabel="Abrir Estados"
       />
 
-      <dl className="m-0 divide-y divide-border rounded-card border border-border bg-surface">
+      <dl className="m-0 divide-y divide-border rounded-[16px] bg-canvas">
         <Figure
           label="Ingresos"
           value={fmt.value(c.income)}

@@ -156,7 +156,7 @@ export function HoyFlow({ flow }: { flow: FlowView }) {
       )}
 
       {picked && (
-        <div className="rounded-card border border-border bg-surface p-3" aria-live="polite">
+        <div className="rounded-[16px] bg-canvas p-3" aria-live="polite">
           <p className="flex flex-wrap items-baseline gap-x-3 text-sm font-semibold text-ink">
             Semana del {formatDay(picked.start)}
             <span className="tabular text-xs font-normal tabular-nums text-ink-faint">
@@ -213,7 +213,7 @@ function Stat({
   extra?: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border bg-surface p-3">
+    <div className="flex min-w-0 flex-col gap-1 rounded-[16px] bg-canvas p-3">
       <dt className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
         <span
           aria-hidden
