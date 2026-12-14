@@ -167,6 +167,8 @@ export interface AutopilotSnapshot {
   uncategorized?: { count: number; amount: number; currency: string };
   /** Pares de fuentes distintas que pueden ser el mismo hecho y nadie ha resuelto (0249). */
   duplicates?: { open: number; countingTwice: number };
+  /** Lo que el revisor contable encontró y nadie ha silenciado: cuántos, cuántos graves y la plata en juego (COP). */
+  review?: { open: number; high: number; money: number };
   syncs?: SnapshotSync[];
   commitments?: SnapshotCommitment[];
   taxObligations?: SnapshotTaxObligation[];
@@ -468,6 +470,22 @@ export function collectFinanzas(s: AutopilotSnapshot): PlanItem[] {
       // Con la cuenta en la llave: vuelve a salir cuando aparecen pares nuevos, no cada día.
       dedupeKey: `duplicados:${d.open}:${d.countingTwice}`,
       href: '/payments#duplicados',
+    });
+  const r = s.review;
+  if (r && r.open > 0)
+    out.push({
+      area: 'finanzas',
+      title: `El revisor contable encontró ${plural(r.open, 'cosa', 'cosas')} por revisar`,
+      why:
+        `${r.high > 0 ? `${plural(r.high, 'es grave', 'son graves')}. ` : ''}` +
+        (r.money > 0 ? `Hay ${money(r.money)} en juego entre todas. ` : '') +
+        'Cada una trae qué hacer; si algo no es un problema, márcalo y no vuelve a salir.',
+      proposedAction: null,
+      effect: null,
+      risk: r.high > 0 ? 'medium' : 'low',
+      // Con la cuenta en la llave: vuelve a salir cuando cambia lo pendiente, no cada día.
+      dedupeKey: `revision:${r.open}:${r.high}`,
+      href: '/payments#revision',
     });
   const cash = s.cash;
   for (const a of (cash?.alerts ?? []).filter(

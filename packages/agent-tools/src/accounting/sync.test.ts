@@ -13,10 +13,12 @@ import type { AccountingConnectionRow } from './store';
 import {
   type ImportPurchases,
   auditCoverage,
+  compareSweepWithStored,
   finishedCursor,
   noticeFor,
   planEntity,
   planInvoiceRetirement,
+  retireDeletedInvoices,
   runAccountingSync,
 } from './sync';
 import type {
@@ -715,15 +717,28 @@ describe('Siigo → app: sucesos contables que salen de la sincronización (0232
     if (second.result.status === 'error') throw new Error(second.result.error);
     const runs = (w.tables.custom_app_automation_runs ?? []) as Row[];
     expect(runs).toHaveLength(1);
-    const event = runs[0]?.event as { before: { estado: string }; after: { estado: string; numero: string }; kind: string; backfill?: boolean };
-    expect(event).toMatchObject({ kind: 'row_updated', before: { estado: 'Vencida' }, after: { estado: 'Pagada', numero: 'FV-2-22' } });
+    const event = runs[0]?.event as {
+      before: { estado: string };
+      after: { estado: string; numero: string };
+      kind: string;
+      backfill?: boolean;
+    };
+    expect(event).toMatchObject({
+      kind: 'row_updated',
+      before: { estado: 'Vencida' },
+      after: { estado: 'Pagada', numero: 'FV-2-22' },
+    });
     expect(event.backfill).toBeFalsy();
 
     // Corre otra vez lo mismo: no cambió nada, no sale nada nuevo.
     await runAccountingSync(
       w.db,
       { ...next, cursors: second.result.cursors, trackers: second.result.trackers },
-      { session: fakeSession({ customers: [customers], invoices: [paid] }).session, now: NOW, importPayments: recorder().importPayments },
+      {
+        session: fakeSession({ customers: [customers], invoices: [paid] }).session,
+        now: NOW,
+        importPayments: recorder().importPayments,
+      },
     );
     expect(w.tables.custom_app_automation_runs ?? []).toHaveLength(1);
   });
@@ -738,13 +753,21 @@ describe('Siigo → app: sucesos contables que salen de la sincronización (0232
       importPayments: recorder().importPayments,
     });
     if (warm.result.status === 'error') throw new Error(warm.result.error);
-    (w.tables.custom_app_automations as Row[]).push({ ...created, trigger: { ...created.trigger, event: 'invoice_created' }, tracker_id: warm.result.trackers?.invoices });
+    (w.tables.custom_app_automations as Row[]).push({
+      ...created,
+      trigger: { ...created.trigger, event: 'invoice_created' },
+      tracker_id: warm.result.trackers?.invoices,
+    });
     forgetAutomationWatch();
     // Carga inicial (sin cursor): llegan facturas.
     const initial = await runAccountingSync(
       w.db,
       { ...conn, trackers: warm.result.trackers, cursors: {} },
-      { session: fakeSession({ invoices: [invoices] }).session, now: NOW, importPayments: recorder().importPayments },
+      {
+        session: fakeSession({ invoices: [invoices] }).session,
+        now: NOW,
+        importPayments: recorder().importPayments,
+      },
     );
     if (initial.result.status === 'error') throw new Error(initial.result.error);
     expect((w.tables.tracker_rows ?? []).length).toBe(2);
@@ -778,16 +801,26 @@ describe('Siigo → app: sucesos contables que salen de la sincronización (0232
     expect(asked).toEqual([['FV-2-22']]);
     const row = ((w.tables.tracker_rows ?? []) as Row[]).find((r) => r.external_key === 'i-1');
     expect(row?.values).toMatchObject({ saldo: 0, estado: 'Pagada' });
-    expect(((w.tables.accounting_invoices ?? []) as Row[]).find((r) => r.source_ref === 'i-1')?.balance).toBe(0);
+    expect(
+      ((w.tables.accounting_invoices ?? []) as Row[]).find((r) => r.source_ref === 'i-1')?.balance,
+    ).toBe(0);
   });
 
   it('la carga inicial de recibos no dispara relecturas', async () => {
     const w = world();
     const asked: string[][] = [];
     const base = fakeSession({ payments: [payments] });
-    const session: ProviderSession = { ...base.session, refreshInvoices: async (n) => { asked.push(n); return []; } };
+    const session: ProviderSession = {
+      ...base.session,
+      refreshInvoices: async (n) => {
+        asked.push(n);
+        return [];
+      },
+    };
     const out = await runAccountingSync(w.db, connection({ entities: ['invoices', 'payments'] }), {
-      session, now: NOW, importPayments: recorder().importPayments,
+      session,
+      now: NOW,
+      importPayments: recorder().importPayments,
     });
     if (out.result.status === 'error') throw new Error(out.result.error);
     expect(asked).toEqual([]);
@@ -859,7 +892,16 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
     const w = world();
     const imp = purchasesImporter();
     const { session } = fakeSession({
-      customers: [[{ externalId: 'c-9', name: 'Papelería Andina', relationship: 'Proveedor', taxId: '900373115' }]],
+      customers: [
+        [
+          {
+            externalId: 'c-9',
+            name: 'Papelería Andina',
+            relationship: 'Proveedor',
+            taxId: '900373115',
+          },
+        ],
+      ],
       purchases: [purchaseRecords],
     });
     const out = await runAccountingSync(w.db, all({ entities: ['customers', 'purchases'] }), {
@@ -925,12 +967,20 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
     const second = await runAccountingSync(
       w.db,
       { ...conn, cursors: first.result.cursors, trackers: first.result.trackers },
-      { session, now: NOW, importPayments: recorder().importPayments, importPurchases: imp.importPurchases },
+      {
+        session,
+        now: NOW,
+        importPayments: recorder().importPayments,
+        importPurchases: imp.importPurchases,
+      },
     );
     if (second.result.status === 'error') throw new Error(second.result.error);
     expect(asked).toEqual([['FC-2-22']]);
     const rows = (w.tables.tracker_rows ?? []) as Row[];
-    expect(rows.find((r) => r.external_key === 'pu-1')?.values).toMatchObject({ saldo: 0, estado: 'Pagada' });
+    expect(rows.find((r) => r.external_key === 'pu-1')?.values).toMatchObject({
+      saldo: 0,
+      estado: 'Pagada',
+    });
     expect(rows.find((r) => r.external_key === 'e-1')?.values).toMatchObject({
       numero: 'RP-1-15',
       compras: 'FC-2-22',
@@ -938,7 +988,10 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
       estado: 'Registrado',
     });
     // La compra pagada también viajó a cuentas por pagar (la marca como pagada).
-    expect(imp.calls[imp.calls.length - 1]?.[0]).toMatchObject({ externalId: 'pu-1', status: 'paid' });
+    expect(imp.calls[imp.calls.length - 1]?.[0]).toMatchObject({
+      externalId: 'pu-1',
+      status: 'paid',
+    });
   });
 
   it('los productos llenan además las existencias por bodega, con su alerta', async () => {
@@ -966,7 +1019,9 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
       importPayments: recorder().importPayments,
     });
     if (out.result.status === 'error') throw new Error(out.result.error);
-    const stock = ((w.tables.tracker_rows ?? []) as Row[]).filter((r) => String(r.external_key).startsWith('p-1:'));
+    const stock = ((w.tables.tracker_rows ?? []) as Row[]).filter((r) =>
+      String(r.external_key).startsWith('p-1:'),
+    );
     expect(stock.map((r) => r.values)).toMatchObject([
       { producto: 'Estiba', bodega: 'Principal', existencias: 3, minimo: 5, alerta: 'Bajo mínimo' },
       { bodega: 'Bogotá', existencias: 40, alerta: 'Con existencias' },
@@ -980,8 +1035,19 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
   it('los movimientos salen con centro de costo y tercero con nombre; los de nómina sin tercero', async () => {
     const w = world();
     const { session } = fakeSession({
-      customers: [[{ externalId: 'c-1', name: 'Coltrans S.A.S.', taxId: '900123456', taxIdDisplay: '900123456-7' }]],
-      cost_centers: [[{ externalId: '12', catalog: 'cost_centers', name: 'Operación', code: 'CC1' }]],
+      customers: [
+        [
+          {
+            externalId: 'c-1',
+            name: 'Coltrans S.A.S.',
+            taxId: '900123456',
+            taxIdDisplay: '900123456-7',
+          },
+        ],
+      ],
+      cost_centers: [
+        [{ externalId: '12', catalog: 'cost_centers', name: 'Operación', code: 'CC1' }],
+      ],
       journal_lines: [
         [
           {
@@ -1011,11 +1077,15 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
         ],
       ],
     });
-    const out = await runAccountingSync(w.db, all({ entities: ['customers', 'cost_centers', 'journal_lines'] }), {
-      session,
-      now: NOW,
-      importPayments: recorder().importPayments,
-    });
+    const out = await runAccountingSync(
+      w.db,
+      all({ entities: ['customers', 'cost_centers', 'journal_lines'] }),
+      {
+        session,
+        now: NOW,
+        importPayments: recorder().importPayments,
+      },
+    );
     if (out.result.status === 'error') throw new Error(out.result.error);
     const rows = (w.tables.tracker_rows ?? []) as Row[];
     expect(rows.find((r) => r.external_key === 'j-1:0')?.values).toMatchObject({
@@ -1039,7 +1109,10 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
   it('estados y costo de nómina salen de la lectura mensual y quedan como tablas', async () => {
     const w = world();
     const asked: string[] = [];
-    const readMonth = async (_db: unknown, input: { month: string; want: { balance: boolean } }): Promise<MonthReading> => {
+    const readMonth = async (
+      _db: unknown,
+      input: { month: string; want: { balance: boolean } },
+    ): Promise<MonthReading> => {
       asked.push(`${input.month}:${input.want.balance ? 'estados' : 'nomina'}`);
       return {
         pnl: {
@@ -1117,16 +1190,35 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
     const cursor = { since: '2026-10-21T10:00:00.000Z', coverage_version: 2 };
     const within = new Date('2026-10-21T20:00:00Z');
     const nextDay = new Date('2026-10-22T11:00:00Z');
-    for (const e of ['cost_centers', 'taxes', 'warehouses', 'sellers', 'statements', 'payroll_costs'] as const) {
+    for (const e of [
+      'cost_centers',
+      'taxes',
+      'warehouses',
+      'sellers',
+      'statements',
+      'payroll_costs',
+    ] as const) {
       expect(planEntity(provider, e, cursor, within).skip).toBe(true);
       expect(planEntity(provider, e, cursor, nextDay).skip).toBeUndefined();
     }
     // Lo demás sigue cada 15 minutos.
     expect(planEntity(provider, 'purchases', cursor, within).skip).toBeUndefined();
     // Compras y egresos se repasan una vez al día por lo que cambia sin modificar el documento.
-    const sweep = planEntity(provider, 'purchases', { ...cursor, full_at: '2026-10-20T00:00:00Z' }, within);
+    const sweep = planEntity(
+      provider,
+      'purchases',
+      { ...cursor, full_at: '2026-10-20T00:00:00Z' },
+      within,
+    );
     expect(sweep.mode).toBe('sweep');
-    expect(planEntity(provider, 'supplier_payments', { ...cursor, full_at: '2026-10-20T00:00:00Z' }, within).mode).toBe('sweep');
+    expect(
+      planEntity(
+        provider,
+        'supplier_payments',
+        { ...cursor, full_at: '2026-10-20T00:00:00Z' },
+        within,
+      ).mode,
+    ).toBe('sweep');
   });
 
   it('la primera carga de estados son 24 meses y la de movimientos 12 ventanas', () => {
@@ -1193,7 +1285,10 @@ describe('0234 · compras, egresos, existencias, movimientos, estados y catálog
 });
 
 describe('0235 · el resto de la API de Siigo', () => {
-  const sessionWith = (pages: Parameters<typeof fakeSession>[0], extra: Partial<ProviderSession> = {}) => ({
+  const sessionWith = (
+    pages: Parameters<typeof fakeSession>[0],
+    extra: Partial<ProviderSession> = {},
+  ) => ({
     ...fakeSession(pages).session,
     ...extra,
   });
@@ -1233,7 +1328,8 @@ describe('0235 · el resto de la API de Siigo', () => {
     const session: ProviderSession = {
       ...base.session,
       listPage: async (entity, query, page) => {
-        if (entity === 'cities') throw Object.assign(new Error('Siigo no encontró /v1/cities.'), { status: 404 });
+        if (entity === 'cities')
+          throw Object.assign(new Error('Siigo no encontró /v1/cities.'), { status: 404 });
         return base.session.listPage(entity, query, page);
       },
     };
@@ -1346,8 +1442,24 @@ describe('0235 · el resto de la API de Siigo', () => {
       asked.push(input.month);
       return {
         rows: [
-          { account: '13050501', partyTaxId: '900111222', partyName: 'Cliente SAS', initial: 0, debit: 100, credit: 0, final: 100 },
-          { account: '25050501', partyTaxId: '1032000111', partyName: 'Ana Pérez', initial: 0, debit: 0, credit: 50, final: -50 },
+          {
+            account: '13050501',
+            partyTaxId: '900111222',
+            partyName: 'Cliente SAS',
+            initial: 0,
+            debit: 100,
+            credit: 0,
+            final: 100,
+          },
+          {
+            account: '25050501',
+            partyTaxId: '1032000111',
+            partyName: 'Ana Pérez',
+            initial: 0,
+            debit: 0,
+            credit: 50,
+            final: -50,
+          },
         ],
         fetched: 1,
         inProgress: false,
@@ -1364,7 +1476,10 @@ describe('0235 · el resto de la API de Siigo', () => {
     expect(asked).toHaveLength(12);
     const rows = (w.tables.tracker_rows ?? []) as Row[];
     const nomina = rows.find((r) => String(r.external_key).startsWith('party|2026-10|25050501'));
-    expect(nomina?.values).toMatchObject({ tercero: 'Nómina (confidencial)', nit_tercero: 'nomina' });
+    expect(nomina?.values).toMatchObject({
+      tercero: 'Nómina (confidencial)',
+      nit_tercero: 'nomina',
+    });
     expect(JSON.stringify(rows)).not.toContain('1032000111');
     expect(JSON.stringify(rows)).not.toContain('Ana Pérez');
   });
@@ -1383,7 +1498,14 @@ describe('0235 · el resto de la API de Siigo', () => {
       cufe: undefined,
       dianMessage: 'NIT inválido',
     };
-    const withDocs = sessionWith({ invoices: [[inv]] }, { documents: { fetch: async () => ({ bytes: new Uint8Array(), contentType: 'application/pdf' }) } });
+    const withDocs = sessionWith(
+      { invoices: [[inv]] },
+      {
+        documents: {
+          fetch: async () => ({ bytes: new Uint8Array(), contentType: 'application/pdf' }),
+        },
+      },
+    );
     await runAccountingSync(w.db, connection({ entities: ['invoices'] }), {
       session: withDocs,
       now: NOW,
@@ -1525,7 +1647,10 @@ describe('facturas que desaparecen del programa', () => {
     );
     if (second.result.status === 'error') throw new Error(second.result.error);
     const cartera = (w.tables.accounting_invoices ?? []) as Row[];
-    expect(cartera.find((r) => r.source_ref === 'i-1')).toMatchObject({ annulled: true, balance: 0 });
+    expect(cartera.find((r) => r.source_ref === 'i-1')).toMatchObject({
+      annulled: true,
+      balance: 0,
+    });
     expect(cartera.find((r) => r.source_ref === 'i-2')).toMatchObject({ annulled: false });
     const row = ((w.tables.tracker_rows ?? []) as Row[]).find((r) => r.external_key === 'i-1');
     expect(row?.values).toMatchObject({ estado: 'Anulada', saldo: 0 });
@@ -1568,11 +1693,12 @@ describe('facturas que desaparecen del programa', () => {
     const base = fakeSession({ invoices: [[invoices[1] as NormalizedRecord]] });
     const session: ProviderSession = {
       ...base.session,
-      listPage: async (entity, query, page) => ({
-        ...(await base.session.listPage(entity, query, page)),
-        skipped: 1,
-        skippedExamples: ['FV-9-9 (sin fecha válida)'],
-      }) as ProviderPage,
+      listPage: async (entity, query, page) =>
+        ({
+          ...(await base.session.listPage(entity, query, page)),
+          skipped: 1,
+          skippedExamples: ['FV-9-9 (sin fecha válida)'],
+        }) as ProviderPage,
     };
     const second = await runAccountingSync(
       w.db,
@@ -1580,9 +1706,106 @@ describe('facturas que desaparecen del programa', () => {
       { session, now: new Date('2026-10-03T12:00:00Z'), importPayments: recorder().importPayments },
     );
     if (second.result.status === 'error') throw new Error(second.result.error);
-    expect(((w.tables.accounting_invoices ?? []) as Row[]).every((r) => r.annulled === false)).toBe(true);
+    expect(((w.tables.accounting_invoices ?? []) as Row[]).every((r) => r.annulled === false)).toBe(
+      true,
+    );
     const warnings = second.result.counts?.warnings?.join(' ') ?? '';
     expect(warnings).toContain('FV-9-9 (sin fecha válida)');
     expect(warnings).toContain('No retiré facturas');
+  });
+});
+
+describe('comparar el repaso con lo guardado en Cortex', () => {
+  const prog = (rows: Array<[string, string, number, boolean?]>) =>
+    new Map(
+      rows.map(([ref, number, balance, open]) => [
+        ref,
+        { number, issuedOn: '2026-08-01', balance, open: open ?? balance > 0 },
+      ]),
+    );
+  const st = (ref: string, doc_number: string, balance: number) => ({
+    source_ref: ref,
+    doc_number,
+    issued_on: '2026-08-01',
+    balance,
+  });
+  const base = { windowStart: '2026-04-01', providerName: 'Siigo' };
+
+  it('coinciden: lo dice con cuántas y cuánta plata', () => {
+    const out = compareSweepWithStored({
+      ...base,
+      program: prog([
+        ['a', 'FV-1', 1000],
+        ['b', 'FV-2', 2500],
+        ['c', 'FV-3', 0],
+      ]),
+      stored: [st('a', 'FV-1', 1000), st('b', 'FV-2', 2500), st('c', 'FV-3', 0)],
+    });
+    expect(out?.matches).toBe(true);
+    expect(out?.sentence).toBe('Cortex y Siigo coinciden: 2 facturas abiertas por $ 3.500.');
+  });
+
+  it('cuenta distinta: nombra la que sólo está de un lado', () => {
+    const out = compareSweepWithStored({
+      ...base,
+      program: prog([
+        ['a', 'FV-1', 1000],
+        ['b', 'FV-2', 2500],
+      ]),
+      stored: [st('a', 'FV-1', 1000)],
+    });
+    expect(out?.matches).toBe(false);
+    expect(out?.program.open).toBe(2);
+    expect(out?.cortex.open).toBe(1);
+    expect(out?.examples).toEqual(['FV-2']);
+    expect(out?.sentence).toContain('Siigo tiene 2 abiertas por $ 3.500 y Cortex 1 por $ 1.000');
+    expect(out?.sentence).toContain('por ejemplo FV-2');
+  });
+
+  it('mismo número de facturas pero saldo distinto', () => {
+    const out = compareSweepWithStored({
+      ...base,
+      program: prog([
+        ['a', 'FV-1', 1000],
+        ['b', 'FV-2', 2500],
+      ]),
+      stored: [st('a', 'FV-1', 1000), st('b', 'FV-2', 2000)],
+    });
+    expect(out?.matches).toBe(false);
+    expect(out?.program.open).toBe(out?.cortex.open);
+    expect(out?.examples).toEqual(['FV-2']);
+    expect(out?.sentence).toContain('$ 3.500');
+    expect(out?.sentence).toContain('$ 3.000');
+  });
+
+  it('da como mucho 5 ejemplos', () => {
+    const many = Array.from(
+      { length: 9 },
+      (_, i) => [`r${i}`, `FV-${i}`, 100] as [string, string, number],
+    );
+    const out = compareSweepWithStored({ ...base, program: prog(many), stored: [] });
+    expect(out?.examples).toHaveLength(5);
+  });
+
+  it('lectura parcial o vacía: no se compara', () => {
+    expect(
+      compareSweepWithStored({ ...base, program: new Map(), stored: [st('a', 'FV-1', 10)] }),
+    ).toBeNull();
+  });
+
+  it('en un repaso parcial no se corre: no lee la base ni compara', async () => {
+    const out = await retireDeletedInvoices({} as SupabaseClient, {
+      system: 'siigo',
+      tableId: 't',
+      seen: new Set(['a']),
+      windowStart: '2026-04-01',
+      complete: false,
+      incompleteReason: 'se cortó por tiempo',
+      now: '2026-12-14T00:00:00Z',
+      program: prog([['a', 'FV-1', 1000]]),
+      providerName: 'Siigo',
+    });
+    expect(out.comparison).toBeUndefined();
+    expect(out.retired).toBe(0);
   });
 });

@@ -310,3 +310,33 @@ describe('posibles duplicados entre fuentes (0249)', () => {
     expect(a?.dedupeKey).not.toBe(b?.dedupeKey);
   });
 });
+
+describe('el revisor contable en Hoy', () => {
+  it('avisa cuántas cosas hay, cuántas graves y la plata completa', () => {
+    const items = collectFinanzas({
+      today: '2026-12-14',
+      review: { open: 3, high: 1, money: 1245549626 },
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      area: 'finanzas',
+      risk: 'medium',
+      href: '/payments#revision',
+      proposedAction: null,
+    });
+    expect(items[0]?.title).toBe('El revisor contable encontró 3 cosas por revisar');
+    expect(items[0]?.why).toContain('$ 1.245.549.626');
+  });
+
+  it('sin hallazgos abiertos (o sin lectura) no dice nada; la llave cambia con la cuenta', () => {
+    expect(
+      collectFinanzas({ today: '2026-12-14', review: { open: 0, high: 0, money: 0 } }),
+    ).toEqual([]);
+    expect(collectFinanzas({ today: '2026-12-14' })).toEqual([]);
+    const a = collectFinanzas({ today: '2026-12-14', review: { open: 1, high: 0, money: 0 } })[0];
+    const b = collectFinanzas({ today: '2026-12-15', review: { open: 2, high: 0, money: 0 } })[0];
+    expect(a?.title).toBe('El revisor contable encontró 1 cosa por revisar');
+    expect(a?.risk).toBe('low');
+    expect(a?.dedupeKey).not.toBe(b?.dedupeKey);
+  });
+});
