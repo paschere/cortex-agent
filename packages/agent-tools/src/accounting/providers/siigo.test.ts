@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProviderToken } from '../types';
 import {
+  describeSkipped,
   normalizeSiigoCustomer,
   normalizeSiigoInvoice,
   normalizeSiigoProduct,
@@ -495,6 +496,37 @@ describe('0234 · la sesión de Siigo con las cosas nuevas', () => {
     const r = await s.listPage('supplier_payments', { created_start: '2026-10-01T00:00:00Z' }, 1);
     expect(r.records).toHaveLength(1);
     expect(calls.find((c) => c.url.includes('/v1/'))?.url).toContain('/v1/payment-receipts');
+  });
+
+  it('una factura que no se puede leer deja su número y qué le falta, para encontrarla en Siigo', async () => {
+    const { s } = session(() =>
+      page([
+        { id: 'ok', name: 'FV-1-1', date: '2026-10-02', total: 100, balance: 0 },
+        { id: 'sin-fecha', name: 'FV-1-2', date: 'ayer', total: 100 },
+        { id: 'sin-total', name: 'FV-1-3', date: '2026-10-02' },
+      ]),
+    );
+    const r = await s.listPage('invoices', { date_start: '2026-04-01' }, 1);
+    expect(r.records).toHaveLength(1);
+    expect(r.skipped).toBe(2);
+    expect((r as { skippedExamples?: string[] }).skippedExamples).toEqual([
+      'FV-1-2 (sin fecha válida)',
+      'FV-1-3 (sin total)',
+    ]);
+    expect(describeSkipped('invoices', {})).toBe('sin número ni id (sin id, sin número, sin fecha válida, sin total)');
+    expect(describeSkipped('payments', { id: 'x-1' })).toBe('x-1');
+  });
+
+  it('la hora de creación de un cliente se lee como día de Bogotá, no de UTC (20:00 en Bogotá es 01:00Z)', () => {
+    const base = { id: 'c', identification: '1', name: ['A'], type: 'Customer', person_type: 'Company' };
+    const day = (created: string) =>
+      normalizeSiigoCustomer({ ...base, metadata: { created } } as never).createdOn;
+    expect(day('2026-10-02T01:30:00Z')).toBe('2026-10-01');
+    expect(day('2026-10-02T12:00:00Z')).toBe('2026-10-02');
+    // Sin zona no se adivina: se deja el día que trae el texto.
+    expect(day('2026-10-02T01:30:00')).toBe('2026-10-02');
+    // Una fecha de calendario (como la `date` de las facturas) pasa tal cual.
+    expect(day('2026-10-02')).toBe('2026-10-02');
   });
 
   it('si payment-receipts no se puede listar (404) se leen los «CE» de los recibos de caja', async () => {

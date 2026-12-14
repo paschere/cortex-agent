@@ -687,6 +687,166 @@ export async function retireUnseenPayables(
   return retired;
 }
 
+/**
+ * Facturas que desaparecieron de Siigo (se ELIMINARON, no se anularon: Siigo
+ * no deja «lápida»). El repaso diario trae la lista completa de la ventana;
+ * lo que está en `accounting_invoices` dentro de esa ventana y no vino, ya no
+ * existe en el programa y no puede seguir contando en la cartera.
+ *
+ * Una lista corta por error (respuesta vacía, página perdida) borraría la
+ * cartera de verdad, así que se retira sólo con evidencia de que la lectura
+ * fue completa y no es sospechosamente grande la baja.
+ */
+const RETIRE_MAX_SHARE = 0.3;
+/** Por debajo de este número de facturas faltantes no se aplica el tope de proporción (un cliente chico sí borra 3 de 8). */
+const RETIRE_MIN_FOR_SHARE_CHECK = 20;
+/** Días de margen en el borde de la ventana: el filtro `date_start` del programa podría ser exclusivo o correr un día por la zona horaria. */
+const RETIRE_EDGE_DAYS = 2;
+/** Ejemplos de facturas retiradas o no leídas que se nombran en el aviso. */
+const EXAMPLES_IN_NOTE = 10;
+
+export interface ExistingInvoiceRef {
+  source_ref: string;
+  doc_number?: string | null;
+  issued_on: string;
+}
+
+export interface InvoiceRetirement {
+  /** Los `source_ref` a marcar anulados con saldo cero. */
+  retire: string[];
+  /** Por qué NO se retiró nada (o se frenó la baja), para dejarlo en los avisos. */
+  warning?: string;
+}
+
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Qué facturas retirar dado lo que el programa devolvió, lo que hay en la
+ * cartera y desde cuándo pidió el repaso. Puro.
+ *
+ * Sólo se considera «de la ventana» lo emitido DESPUÉS de `windowStart` más el
+ * margen: lo anterior no se pidió, no se sabe. Y nada se retira si la lectura
+ * no fue completa (`complete: false`: cortada por tiempo, reanudada, filtros
+ * relajados o registros que no se pudieron leer), si no vino ninguna factura
+ * habiendo facturas, o si la baja es de más del 30 % y de más de 20 facturas.
+ */
+export function planInvoiceRetirement(input: {
+  seen: ReadonlySet<string>;
+  existing: ExistingInvoiceRef[];
+  windowStart: string;
+  complete: boolean;
+  /** Por qué no es completa, para el aviso. */
+  incompleteReason?: string;
+}): InvoiceRetirement {
+  if (!input.complete)
+    return {
+      retire: [],
+      warning: input.incompleteReason
+        ? `No retiré facturas borradas en Siigo: ${input.incompleteReason}.`
+        : undefined,
+    };
+  const from = addDays(input.windowStart, RETIRE_EDGE_DAYS);
+  const inWindow = input.existing.filter((r) => r.issued_on >= from);
+  const missing = inWindow.filter((r) => !input.seen.has(r.source_ref));
+  if (!missing.length) return { retire: [] };
+  const examples = missing
+    .slice(0, EXAMPLES_IN_NOTE)
+    .map((r) => r.doc_number || r.source_ref)
+    .join(', ');
+  if (!input.seen.size)
+    return {
+      retire: [],
+      warning: `No retiré ${missing.length} factura(s): Siigo no devolvió ninguna factura de la ventana y la cartera tiene ${inWindow.length}. Parece una respuesta vacía, no borrados (${examples}).`,
+    };
+  if (
+    missing.length > RETIRE_MIN_FOR_SHARE_CHECK &&
+    missing.length / inWindow.length > RETIRE_MAX_SHARE
+  )
+    return {
+      retire: [],
+      warning: `No retiré ${missing.length} de ${inWindow.length} facturas de la ventana que no vinieron de Siigo: es una baja demasiado grande para ser borrados (ej.: ${examples}). Revísalo en Siigo.`,
+    };
+  return { retire: missing.map((r) => r.source_ref) };
+}
+
+/**
+ * Lee las facturas vigentes de un sistema desde `from`, ejecuta
+ * `planInvoiceRetirement` y marca anuladas (saldo cero) las que ya no existen,
+ * tanto en la cartera como en la fila de la tabla de facturas. Devuelve lo
+ * retirado y un aviso si se frenó.
+ */
+export async function retireDeletedInvoices(
+  db: SupabaseClient,
+  input: {
+    system: string;
+    tableId: string;
+    seen: ReadonlySet<string>;
+    windowStart: string;
+    complete: boolean;
+    incompleteReason?: string;
+    now: string;
+  },
+): Promise<{ retired: number; warning?: string; examples: string[] }> {
+  if (!input.complete)
+    return {
+      retired: 0,
+      examples: [],
+      warning: planInvoiceRetirement({ ...input, existing: [] }).warning,
+    };
+  const existing: ExistingInvoiceRef[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from('accounting_invoices')
+      .select('source_ref, doc_number, issued_on')
+      .eq('source_system', input.system)
+      .eq('annulled', false)
+      .gte('issued_on', input.windowStart)
+      .order('source_ref')
+      .range(from, from + 999);
+    if (error) throw error;
+    const page = (data ?? []) as ExistingInvoiceRef[];
+    existing.push(...page);
+    if (page.length < 1000) break;
+  }
+  const plan = planInvoiceRetirement({ ...input, existing });
+  const examples = plan.retire
+    .slice(0, EXAMPLES_IN_NOTE)
+    .map((ref) => existing.find((e) => e.source_ref === ref)?.doc_number || ref);
+  for (let i = 0; i < plan.retire.length; i += CHUNK) {
+    const chunk = plan.retire.slice(i, i + CHUNK);
+    const { error } = await db
+      .from('accounting_invoices')
+      .update({ annulled: true, balance: 0, synced_at: input.now, updated_at: input.now })
+      .eq('source_system', input.system)
+      .in('source_ref', chunk);
+    if (error) throw error;
+    // La fila de la tabla de facturas dice lo mismo que la cartera.
+    const { data: rows, error: readError } = await db
+      .from('tracker_rows')
+      .select('id, values')
+      .eq('tracker_id', input.tableId)
+      .in('external_key', chunk);
+    if (readError) throw readError;
+    for (const r of (rows ?? []) as Array<{ id: string; values: Record<string, unknown> }>) {
+      const values = { ...r.values, estado: 'Anulada', saldo: 0 };
+      const { error: updateError } = await db
+        .from('tracker_rows')
+        .update({ values, updated_at: input.now })
+        .eq('id', r.id)
+        .eq('tracker_id', input.tableId);
+      if (updateError) throw updateError;
+    }
+  }
+  return { retired: plan.retire.length, warning: plan.warning, examples };
+}
+
+/** Lo que Siigo devuelve además de `ProviderPage`: ejemplos de registros no leídos (providers/siigo.ts). */
+type PageWithExamples = { skippedExamples?: string[] };
+
 async function writeReceivables(
   db: SupabaseClient,
   rows: AccountingInvoiceInput[],
@@ -949,6 +1109,20 @@ export async function runAccountingSync(
 
       let finished = true;
       let pages = 0;
+      // Las facturas que Siigo devolvió en esta corrida, para el barrido de borradas.
+      const seenInvoices = new Set<string>();
+      const skippedExamples: string[] = [];
+      // La ventana sólo vale si ESTA corrida leyó la consulta del repaso desde la primera página.
+      const sweepQuery = plan.queries[0] ?? {};
+      const sweepWindow =
+        entity === 'invoices' &&
+        plan.mode === 'sweep' &&
+        plan.index === 0 &&
+        plan.page === 1 &&
+        Object.keys(sweepQuery).length === 1 &&
+        typeof sweepQuery.date_start === 'string'
+          ? sweepQuery.date_start
+          : null;
       outer: for (let qi = plan.index; qi < plan.queries.length; qi++) {
         const query = plan.queries[qi] ?? {};
         for (let page = qi === plan.index ? plan.page : 1; ; page++) {
@@ -1030,12 +1204,48 @@ export async function runAccountingSync(
           pages += 1;
           entityCounts.fetched += result.records.length;
           entityCounts.skipped += result.skipped ?? 0;
+          for (const ex of (result as PageWithExamples).skippedExamples ?? [])
+            if (skippedExamples.length < EXAMPLES_IN_NOTE) skippedExamples.push(ex);
+          if (entity === 'invoices')
+            for (const r of result.records) seenInvoices.add((r as NormalizedInvoice).externalId);
           await processRecords(entity, result.records);
           if (!result.hasMore) break;
         }
       }
+      // Lo que no se pudo leer: con el número o id, para encontrarlo en el programa.
+      if (skippedExamples.length) {
+        const text = `${ENTITY_LABEL[entity]}: ${entityCounts.skipped} registro(s) del programa no se pudieron leer y quedaron fuera (ej.: ${skippedExamples.join('; ')}).`;
+        // Una factura fuera es plata que no se ve: aviso. El resto, una nota.
+        if (entity === 'invoices') warnings.push(text);
+        else notes.push(text);
+      }
       if (finished) {
         cursors[entity] = finishedCursor(plan, cursors[entity]);
+        if (sweepWindow) {
+          try {
+            const outcome = await retireDeletedInvoices(db, {
+              system: provider.id,
+              tableId: table.id,
+              seen: seenInvoices,
+              windowStart: sweepWindow,
+              // `pageRelaxing` sólo suelta type/active/stock_control, que las facturas no llevan.
+              complete: entityCounts.skipped === 0,
+              incompleteReason: `${entityCounts.skipped} factura(s) del repaso no se pudieron leer y podrían ser de las que faltan`,
+              now: now.toISOString(),
+            });
+            if (outcome.retired)
+              notes.push(
+                `facturas: ${outcome.retired} factura(s) ya no existen en ${provider.name} y quedaron anuladas con saldo cero (ej.: ${outcome.examples.join(', ')}).`,
+              );
+            if (outcome.warning) warnings.push(outcome.warning);
+          } catch (err) {
+            warnings.push(
+              `No pude revisar las facturas borradas en ${provider.name}: ${err instanceof Error ? err.message : 'falló la lectura'}.`,
+            );
+          }
+        } else if (entity === 'invoices' && plan.mode === 'sweep' && plan.index !== 0)
+          // Una corrida reanudada no vio la primera parte de la lista: no se puede saber qué falta.
+          notes.push('facturas: el repaso se reanudó a la mitad; no se revisaron facturas borradas en el programa.');
         if (entity === 'accounts_payable' && !notes.some((n) => n.startsWith(ENTITY_LABEL[entity])))
           counts.payables_retired =
             (counts.payables_retired ?? 0) + (await retireUnseenPayables(db, table.id, today));

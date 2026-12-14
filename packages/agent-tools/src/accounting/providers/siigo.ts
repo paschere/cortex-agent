@@ -1,5 +1,6 @@
 import { normalizeNit } from '../../clients/shape';
 import { siigoWriter } from '../../close/writeback/siigo';
+import { dayOf } from '../../ledger/shape';
 import { siigoPayrollPage } from '../payroll-provider';
 import type {
   AccountingEntity,
@@ -11,6 +12,7 @@ import type {
   NormalizedPayment,
   NormalizedProduct,
   NormalizedRecord,
+  ProviderPage,
   ProviderQuery,
   ProviderRuntime,
   ProviderSession,
@@ -175,6 +177,19 @@ function day(value: unknown): string | undefined {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined;
 }
 
+/**
+ * El día de calendario de Bogotá de un INSTANTE con zona («…Z» o «+00:00»), como
+ * `metadata.created`. Cortar a 10 caracteres daría el día en UTC: algo creado a
+ * las 20:00 en Bogotá (01:00Z) saldría con el día siguiente. Sin zona no se
+ * adivina —se leería en la hora del servidor—: se corta como `day`.
+ */
+function instantDay(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const s = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}[T ].*(Z|[+-]\d{2}:?\d{2})$/i.test(s)) return dayOf(s) ?? day(s);
+  return day(s);
+}
+
 function amount(value: unknown): number | undefined {
   if (value === null || value === undefined || value === '') return undefined;
   const n = typeof value === 'number' ? value : Number(value);
@@ -229,7 +244,7 @@ export function normalizeSiigoCustomer(c: SiigoCustomer): NormalizedCustomer {
     ),
     email: clip(contact?.email, 200),
     active: c.active !== false,
-    createdOn: day(c.metadata?.created),
+    createdOn: instantDay(c.metadata?.created),
   };
 }
 
@@ -534,6 +549,12 @@ export function siigoQueries(entity: AccountingEntity, input: QueryPlanInput): P
     // (2026-10-19: Siigo tenía 11 y la tabla 4, cada corrida «+0»). Además se
     // pide siempre una ventana por fecha del documento, que es el filtro con
     // el que `accounting.query` sí los ve; son pocas páginas.
+    // Qué pasa con un recibo VIEJO que se edita: esta ventana es sólo de 3
+    // meses por fecha del documento, pero editarlo no cambia su fecha y el
+    // filtro `updated_start` no los devuelve; lo recoge el repaso diario
+    // (`mode: 'sweep'`, más abajo), que pide 12 meses por fecha, así que se
+    // ve en menos de 24 horas. Lo que quede fuera de esos 12 meses no se
+    // repasa hasta que haya una carga completa.
     if (entity === 'payments' || entity === 'supplier_payments')
       return [
         { created_start: since },
@@ -721,6 +742,7 @@ export const siigoProvider: AccountingProvider = {
         if (!path) return { records: [], hasMore: false };
         const fetched = await pageForEntity(client, entity, path, query, page);
         let skipped = 0;
+        const skippedExamples: string[] = [];
         const records: NormalizedRecord[] = [];
         for (const r of fetched.results) {
           if (entity === 'supplier_payments' && fetched.usedVouchers) {
@@ -728,19 +750,49 @@ export const siigoProvider: AccountingProvider = {
             if (!isEgressName(name)) continue;
           }
           const normalized = normalize(entity, r);
-          if (!normalized.length) skipped += 1;
+          if (!normalized.length) {
+            skipped += 1;
+            if (skippedExamples.length < SKIPPED_EXAMPLES_PER_PAGE)
+              skippedExamples.push(describeSkipped(entity, r));
+          }
           records.push(...normalized);
         }
-        return {
+        // Una variable (no el literal) porque `skippedExamples` aún no está en
+        // `ProviderPage`; el motor lo lee de ahí (sync.ts: `PageWithExamples`).
+        const out: ProviderPage & { skippedExamples?: string[] } = {
           records,
           hasMore: hasMorePages(fetched),
           total: fetched.total,
           skipped,
+          ...(skippedExamples.length ? { skippedExamples } : {}),
         };
+        return out;
       },
     };
   },
 };
+
+/** Cuántos ejemplos de registros no leídos se guardan por página (el motor recorta más). */
+const SKIPPED_EXAMPLES_PER_PAGE = 10;
+
+/**
+ * «FV-1-68 (sin fecha)»: qué registro no se pudo leer y por qué, para que la
+ * persona lo encuentre en Siigo en vez de ver sólo «3 no se pudieron leer».
+ * Las facturas dicen qué campo falta; el resto, sólo cuál es.
+ */
+export function describeSkipped(entity: AccountingEntity, raw: unknown): string {
+  const r = (raw ?? {}) as { id?: unknown; name?: unknown; number?: unknown; date?: unknown; total?: unknown };
+  const label = clip(r.name ?? r.number ?? r.id, 60) ?? 'sin número ni id';
+  if (entity !== 'invoices') return label;
+  const missing: string[] = [];
+  if (!r.id) missing.push('sin id');
+  if (!clip(r.name ?? r.number, 120)) missing.push('sin número');
+  if (!day(r.date)) missing.push('sin fecha válida');
+  const total = amount(r.total);
+  if (total === undefined) missing.push('sin total');
+  else if (total < 0) missing.push('total negativo');
+  return missing.length ? `${label} (${missing.join(', ')})` : label;
+}
 
 /** Las que tienen un total de verdad en su listado sin filtros. */
 const REMOTE_TOTAL = new Set<AccountingEntity>([

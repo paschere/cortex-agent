@@ -16,6 +16,7 @@ import {
   finishedCursor,
   noticeFor,
   planEntity,
+  planInvoiceRetirement,
   runAccountingSync,
 } from './sync';
 import type {
@@ -1419,3 +1420,169 @@ describe('0235 · el resto de la API de Siigo', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Facturas borradas en el programa (fuera de la ventana del repaso no se toca)
+// ---------------------------------------------------------------------------
+
+describe('facturas que desaparecen del programa', () => {
+  const ref = (n: number, issued_on = '2026-08-01') => ({
+    source_ref: `i-${n}`,
+    doc_number: `FV-${n}`,
+    issued_on,
+  });
+
+  it('retira lo de la ventana que no vino, y deja lo que vino', () => {
+    const out = planInvoiceRetirement({
+      seen: new Set(['i-1']),
+      existing: [ref(1), ref(2)],
+      windowStart: '2026-04-01',
+      complete: true,
+    });
+    expect(out).toEqual({ retire: ['i-2'] });
+  });
+
+  it('no toca lo anterior a la ventana (ni el borde: dos días de margen)', () => {
+    const out = planInvoiceRetirement({
+      seen: new Set(['i-9']),
+      existing: [ref(1, '2026-03-31'), ref(2, '2026-04-02'), ref(3, '2026-04-03'), ref(9)],
+      windowStart: '2026-04-01',
+      complete: true,
+    });
+    expect(out.retire).toEqual(['i-3']);
+  });
+
+  it('una lectura incompleta no retira nada y lo dice', () => {
+    const out = planInvoiceRetirement({
+      seen: new Set(['i-1']),
+      existing: [ref(1), ref(2)],
+      windowStart: '2026-04-01',
+      complete: false,
+      incompleteReason: 'se cortó por tiempo',
+    });
+    expect(out.retire).toEqual([]);
+    expect(out.warning).toContain('se cortó por tiempo');
+  });
+
+  it('una respuesta vacía no borra la cartera, aunque sean pocas', () => {
+    const out = planInvoiceRetirement({
+      seen: new Set(),
+      existing: [ref(1), ref(2), ref(3)],
+      windowStart: '2026-04-01',
+      complete: true,
+    });
+    expect(out.retire).toEqual([]);
+    expect(out.warning).toContain('respuesta vacía');
+  });
+
+  it('una baja de más del 30 % y más de 20 facturas se frena; de 20 o menos pasa', () => {
+    const existing = Array.from({ length: 60 }, (_, i) => ref(i + 1));
+    const big = planInvoiceRetirement({
+      seen: new Set(existing.slice(0, 30).map((r) => r.source_ref)),
+      existing,
+      windowStart: '2026-04-01',
+      complete: true,
+    });
+    expect(big.retire).toEqual([]);
+    expect(big.warning).toContain('30 de 60');
+    // 20 de 60 (33 %): no pasa de 20, se retira.
+    const small = planInvoiceRetirement({
+      seen: new Set(existing.slice(0, 40).map((r) => r.source_ref)),
+      existing,
+      windowStart: '2026-04-01',
+      complete: true,
+    });
+    expect(small.retire).toHaveLength(20);
+    // 21 de 300 (7 %): no pasa del 30 %, se retira.
+    const many = Array.from({ length: 300 }, (_, i) => ref(i + 1));
+    const few = planInvoiceRetirement({
+      seen: new Set(many.slice(21).map((r) => r.source_ref)),
+      existing: many,
+      windowStart: '2026-04-01',
+      complete: true,
+    });
+    expect(few.retire).toHaveLength(21);
+  });
+
+  it('en una corrida: el repaso diario anula la factura borrada en cartera y en la tabla', async () => {
+    const w = world();
+    const conn = connection({ entities: ['invoices'] });
+    const first = await runAccountingSync(w.db, conn, {
+      session: fakeSession({ invoices: [invoices] }).session,
+      now: NOW,
+      importPayments: recorder().importPayments,
+    });
+    if (first.result.status === 'error') throw new Error(first.result.error);
+    // Dos días después Siigo ya sólo tiene la i-2 (la i-1 se eliminó).
+    const later = new Date('2026-10-03T12:00:00Z');
+    const second = await runAccountingSync(
+      w.db,
+      { ...conn, cursors: first.result.cursors, trackers: first.result.trackers },
+      {
+        session: fakeSession({ invoices: [[invoices[1] as NormalizedRecord]] }).session,
+        now: later,
+        importPayments: recorder().importPayments,
+      },
+    );
+    if (second.result.status === 'error') throw new Error(second.result.error);
+    const cartera = (w.tables.accounting_invoices ?? []) as Row[];
+    expect(cartera.find((r) => r.source_ref === 'i-1')).toMatchObject({ annulled: true, balance: 0 });
+    expect(cartera.find((r) => r.source_ref === 'i-2')).toMatchObject({ annulled: false });
+    const row = ((w.tables.tracker_rows ?? []) as Row[]).find((r) => r.external_key === 'i-1');
+    expect(row?.values).toMatchObject({ estado: 'Anulada', saldo: 0 });
+    expect(second.result.counts?.notes?.join(' ')).toContain('FV-2-22');
+  });
+
+  it('en una corrida: si Siigo responde vacío no se retira nada y queda el aviso', async () => {
+    const w = world();
+    const conn = connection({ entities: ['invoices'] });
+    const first = await runAccountingSync(w.db, conn, {
+      session: fakeSession({ invoices: [invoices] }).session,
+      now: NOW,
+      importPayments: recorder().importPayments,
+    });
+    if (first.result.status === 'error') throw new Error(first.result.error);
+    const second = await runAccountingSync(
+      w.db,
+      { ...conn, cursors: first.result.cursors, trackers: first.result.trackers },
+      {
+        session: fakeSession({ invoices: [[]] }).session,
+        now: new Date('2026-10-03T12:00:00Z'),
+        importPayments: recorder().importPayments,
+      },
+    );
+    if (second.result.status === 'error') throw new Error(second.result.error);
+    const cartera = (w.tables.accounting_invoices ?? []) as Row[];
+    expect(cartera.every((r) => r.annulled === false)).toBe(true);
+    expect(second.result.counts?.warnings?.join(' ')).toContain('respuesta vacía');
+  });
+
+  it('la lectura con registros no leídos no retira y nombra los ejemplos', async () => {
+    const w = world();
+    const conn = connection({ entities: ['invoices'] });
+    const first = await runAccountingSync(w.db, conn, {
+      session: fakeSession({ invoices: [invoices] }).session,
+      now: NOW,
+      importPayments: recorder().importPayments,
+    });
+    if (first.result.status === 'error') throw new Error(first.result.error);
+    const base = fakeSession({ invoices: [[invoices[1] as NormalizedRecord]] });
+    const session: ProviderSession = {
+      ...base.session,
+      listPage: async (entity, query, page) => ({
+        ...(await base.session.listPage(entity, query, page)),
+        skipped: 1,
+        skippedExamples: ['FV-9-9 (sin fecha válida)'],
+      }) as ProviderPage,
+    };
+    const second = await runAccountingSync(
+      w.db,
+      { ...conn, cursors: first.result.cursors, trackers: first.result.trackers },
+      { session, now: new Date('2026-10-03T12:00:00Z'), importPayments: recorder().importPayments },
+    );
+    if (second.result.status === 'error') throw new Error(second.result.error);
+    expect(((w.tables.accounting_invoices ?? []) as Row[]).every((r) => r.annulled === false)).toBe(true);
+    const warnings = second.result.counts?.warnings?.join(' ') ?? '';
+    expect(warnings).toContain('FV-9-9 (sin fecha válida)');
+    expect(warnings).toContain('No retiré facturas');
+  });
+});
