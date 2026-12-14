@@ -1,5 +1,6 @@
 'use client';
 
+import { FigureCard, FigureRow, SplitBar } from '@/components/accounting/figures';
 import {
   BarChart,
   type BarSeries,
@@ -29,17 +30,7 @@ import {
   type CarteraPayment,
 } from '@cortex/agent-tools/src/payments/cartera';
 import clsx from 'clsx';
-import {
-  AlertTriangle,
-  Banknote,
-  CalendarClock,
-  ChevronDown,
-  ExternalLink,
-  FileText,
-  Loader2,
-  Sparkles,
-  Wallet,
-} from 'lucide-react';
+import { ChevronDown, ExternalLink, FileText, Loader2, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useMemo, useState, useTransition } from 'react';
 
@@ -208,131 +199,97 @@ export function CarteraScreen({
 function Kpis({ model: m, money }: { model: CarteraModel; money: (n: number) => string }) {
   const k = m.kpis;
   const overdueTone = k.overdue.pct > 0.25 ? 'rose' : k.overdue.pct > 0 ? 'amber' : 'emerald';
+  const current = Math.max(k.outstanding.value - k.overdue.value, 0);
+  const compare = (
+    now: number | null,
+    prev: number | null,
+    goodWhenUp: boolean,
+    text: string | null,
+  ) => {
+    if (text === null) return <span>Sin base para comparar todavía</span>;
+    const delta = now !== null && prev ? deltaRatio(now, prev) : null;
+    return (
+      <>
+        <DeltaPill
+          ratio={delta}
+          good={delta === null || delta === 0 ? null : goodWhenUp ? delta > 0 : delta < 0}
+          compact
+        />
+        <span>{text}</span>
+      </>
+    );
+  };
   return (
-    <section
-      aria-label="Resumen de la cartera"
-      className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-    >
-      <Kpi
-        icon={<Wallet className="h-4 w-4" aria-hidden />}
+    <FigureRow label="Resumen de la cartera">
+      <FigureCard
+        hero
         label="Por cobrar"
         value={money(k.outstanding.value)}
-        sub={`en ${plural(k.outstanding.openInvoices, 'factura abierta', 'facturas abiertas')}`}
-        delta={
-          k.outstanding.prev !== null ? deltaRatio(k.outstanding.value, k.outstanding.prev) : null
-        }
-        goodWhenUp={false}
-        prevText={
-          k.outstanding.prev !== null ? `hace 30 días ≈ ${money(k.outstanding.prev)}` : null
-        }
-      />
-      <Kpi
-        icon={<AlertTriangle className="h-4 w-4" aria-hidden />}
+        caption={`en ${plural(k.outstanding.openInvoices, 'factura abierta', 'facturas abiertas')}`}
+        foot={compare(
+          k.outstanding.value,
+          k.outstanding.prev,
+          false,
+          k.outstanding.prev !== null ? `hace 30 días ≈ ${money(k.outstanding.prev)}` : null,
+        )}
+      >
+        <SplitBar
+          parts={[
+            { label: 'Al día', value: current, text: money(current), tone: 'ok' },
+            {
+              label: 'Vencido',
+              value: k.overdue.value,
+              text: money(k.overdue.value),
+              tone: 'bad',
+            },
+          ]}
+        />
+      </FigureCard>
+      <FigureCard
         label="Vencido"
         tone={overdueTone}
         value={money(k.overdue.value)}
-        sub={
+        caption={
           m.noTermInvoices > 0 && k.overdue.value === 0
             ? 'sin fechas de plazo no se puede decir'
             : `${formatPercent(k.overdue.pct * 100)} de lo que te deben · ${plural(k.overdue.invoices, 'factura')}`
         }
-        delta={k.overdue.prev ? deltaRatio(k.overdue.value, k.overdue.prev) : null}
-        goodWhenUp={false}
-        prevText={k.overdue.prev !== null ? `hace 30 días ≈ ${money(k.overdue.prev)}` : null}
+        foot={compare(
+          k.overdue.value,
+          k.overdue.prev,
+          false,
+          k.overdue.prev !== null ? `hace 30 días ≈ ${money(k.overdue.prev)}` : null,
+        )}
       />
-      <Kpi
-        icon={<Banknote className="h-4 w-4" aria-hidden />}
+      <FigureCard
         label="Cobrado este mes"
         tone="emerald"
         value={money(k.collectedMonth.value)}
-        sub="recibos de caja desde el 1 del mes"
-        delta={
-          k.collectedMonth.prev ? deltaRatio(k.collectedMonth.value, k.collectedMonth.prev) : null
-        }
-        goodWhenUp
-        prevText={
+        caption="recibos de caja desde el 1 del mes"
+        foot={compare(
+          k.collectedMonth.value,
+          k.collectedMonth.prev,
+          true,
           k.collectedMonth.prev !== null
             ? `mes anterior, mismo tramo: ${money(k.collectedMonth.prev)}`
-            : null
-        }
+            : null,
+        )}
       />
-      <Kpi
-        icon={<CalendarClock className="h-4 w-4" aria-hidden />}
+      <FigureCard
+        className="col-span-2 xl:col-span-1"
         label="Días promedio de cobro"
-        tone="sky"
         value={k.dso.value === null ? '—' : `${formatNumber(k.dso.value, 0)} días`}
-        sub="lo que se tarda en cobrar lo que facturas"
-        delta={k.dso.value !== null && k.dso.prev ? deltaRatio(k.dso.value, k.dso.prev) : null}
-        goodWhenUp={false}
-        prevText={k.dso.prev !== null ? `hace 30 días ≈ ${formatNumber(k.dso.prev, 0)} días` : null}
+        muted={k.dso.value === null}
+        caption="lo que se tarda en cobrar lo que facturas"
+        foot={compare(
+          k.dso.value,
+          k.dso.prev,
+          false,
+          k.dso.prev !== null ? `hace 30 días ≈ ${formatNumber(k.dso.prev, 0)} días` : null,
+        )}
         help="Se calcula como lo que te deben dividido entre lo facturado en los últimos 90 días, por 90."
       />
-    </section>
-  );
-}
-
-const TONE: Record<string, { chip: string; icon: string }> = {
-  primary: { chip: 'bg-primary-soft', icon: 'text-primary' },
-  emerald: { chip: 'bg-emerald-soft', icon: 'text-emerald' },
-  amber: { chip: 'bg-amber-soft', icon: 'text-amber' },
-  sky: { chip: 'bg-sky-soft', icon: 'text-sky' },
-  rose: { chip: 'bg-rose-soft', icon: 'text-rose' },
-};
-
-function Kpi({
-  icon,
-  label,
-  value,
-  sub,
-  delta,
-  goodWhenUp,
-  prevText,
-  tone = 'primary',
-  help,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  sub: string;
-  delta: number | null;
-  goodWhenUp: boolean;
-  prevText: string | null;
-  tone?: 'primary' | 'emerald' | 'amber' | 'sky' | 'rose';
-  help?: string;
-}) {
-  const t = TONE[tone] ?? TONE.primary;
-  return (
-    <div
-      className="rounded-card border border-border bg-surface p-4 shadow-card sm:p-5"
-      title={help}
-    >
-      <div className="flex items-center gap-2.5">
-        <span
-          className={clsx('grid h-8 w-8 shrink-0 place-items-center rounded-sm', t?.chip, t?.icon)}
-        >
-          {icon}
-        </span>
-        <span className="text-sm font-bold text-ink-muted">{label}</span>
-      </div>
-      <p className="stat-num mt-2.5 break-words text-xl leading-tight text-ink xl:text-lg 2xl:text-xl">
-        {value}
-      </p>
-      <p className="mt-1.5 text-xs text-ink-muted">{sub}</p>
-      <div className="mt-2.5 min-h-6 border-t border-border pt-2">
-        {prevText ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <DeltaPill
-              ratio={delta}
-              good={delta === null || delta === 0 ? null : goodWhenUp ? delta > 0 : delta < 0}
-              compact
-            />
-            <span className="text-micro text-ink-faint">{prevText}</span>
-          </div>
-        ) : (
-          <span className="text-micro text-ink-faint">Sin base para comparar todavía</span>
-        )}
-      </div>
-    </div>
+    </FigureRow>
   );
 }
 
@@ -375,27 +332,30 @@ function TermNotice({
   const customOk = Number.isInteger(customDays) && customDays >= 1 && customDays <= 365;
   return (
     <aside
-      className="rounded-card border border-border bg-surface px-5 py-4"
+      className="rounded-[22px] bg-surface px-5 py-4 shadow-card lg:flex lg:items-center lg:gap-8"
       aria-label="Plazo de pago por defecto"
     >
-      <p className="text-sm text-ink">
-        <strong className="font-semibold">
-          Plazo de pago por defecto: {savedTerm ?? plazo ?? '—'} días.
-        </strong>{' '}
-        {counted > 0
-          ? `${counted} de ${m.invoices.length} facturas no traen plazo en Siigo y se cuentan con este plazo desde su fecha para saber qué está vencido.`
-          : `${noTerm} facturas no traen plazo: ${money(m.projection.noTerm)} quedan como «Sin plazo definido».`}{' '}
-        El plazo propio de cada cliente, si lo tiene, manda sobre este.
-      </p>
-      {previewing ? (
-        <p className="mt-2 text-xs text-ink-muted">
-          Estás mirando cómo se vería a {plazo} días; no está guardado.{' '}
-          <Link href={plazoHref(null)} scroll={false} className="font-semibold text-primary">
-            Volver a {savedTerm} días
-          </Link>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-ink-muted">
+          <strong className="font-semibold text-ink">
+            Plazo de pago por defecto: {savedTerm ?? plazo ?? '—'} días.
+          </strong>{' '}
+          {counted > 0
+            ? `${counted} de ${m.invoices.length} facturas no traen plazo en Siigo y se cuentan con este plazo desde su fecha para saber qué está vencido.`
+            : `${noTerm} facturas no traen plazo: ${money(m.projection.noTerm)} quedan como «Sin plazo definido».`}{' '}
+          El plazo propio de cada cliente, si lo tiene, manda sobre este.
         </p>
-      ) : null}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {previewing ? (
+          <p className="mt-2 text-xs text-ink-muted">
+            Estás mirando cómo se vería a {plazo} días; no está guardado.{' '}
+            <Link href={plazoHref(null)} scroll={false} className="font-semibold text-primary">
+              Volver a {savedTerm} días
+            </Link>
+          </p>
+        ) : null}
+        {error ? <p className="mt-2 text-xs text-rose">{error}</p> : null}
+      </div>
+      <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2 lg:mt-0">
         {[30, 60, 90].map((d) => {
           const active = (savedTerm ?? plazo) === d;
           return setTerm ? (
@@ -408,7 +368,7 @@ function TermNotice({
               className={clsx(
                 'inline-flex min-h-9 items-center rounded-pill border px-3.5 text-xs font-semibold transition-colors disabled:cursor-default',
                 active
-                  ? 'border-primary bg-primary text-white'
+                  ? 'border-ink bg-ink text-canvas'
                   : 'border-border-strong bg-surface text-ink hover:bg-surface-2',
               )}
             >
@@ -423,7 +383,7 @@ function TermNotice({
               className={clsx(
                 'inline-flex min-h-9 items-center rounded-pill border px-3.5 text-xs font-semibold transition-colors',
                 plazo === d
-                  ? 'border-primary bg-primary text-white'
+                  ? 'border-ink bg-ink text-canvas'
                   : 'border-border-strong bg-surface text-ink hover:bg-surface-2',
               )}
             >
@@ -461,7 +421,6 @@ function TermNotice({
         ) : null}
         {pending ? <span className="text-xs text-ink-muted">Guardando…</span> : null}
       </div>
-      {error ? <p className="mt-2 text-xs text-rose">{error}</p> : null}
     </aside>
   );
 }
@@ -470,7 +429,7 @@ function AdvanceNotice({ model: m, money }: { model: CarteraModel; money: (n: nu
   if (m.advances.pending <= 0) return null;
   return (
     <aside
-      className="rounded-card border border-sky/25 bg-sky-soft px-5 py-4 text-sm text-ink"
+      className="rounded-[22px] bg-sky-soft px-5 py-4 text-sm text-ink"
       aria-label="Anticipos de clientes"
     >
       <strong className="font-semibold">
@@ -1331,7 +1290,7 @@ function HowItAdds({
 }: { model: CarteraModel; money: (n: number) => string; sentence?: string }) {
   const r = m.reconciliation;
   return (
-    <details className="group rounded-card border border-border bg-surface shadow-card">
+    <details className="group rounded-[22px] bg-surface shadow-card">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
         Cómo se calcula esto
         <ChevronDown

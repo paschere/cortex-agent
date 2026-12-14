@@ -159,7 +159,7 @@ function Tile({
     <div
       className={clsx(
         'flex min-w-0 flex-col rounded-[22px] px-5 py-5',
-        hero ? 'bg-neutral-950 text-white' : 'bg-surface shadow-card',
+        hero ? 'ink-card bg-neutral-950 text-white' : 'bg-surface shadow-card',
         className,
       )}
     >
@@ -734,7 +734,10 @@ export function FounderOverview({
     <div className="space-y-6">
       <TotalsBand rows={rows} business={business} loading={loading} companies={companies} />
 
-      <section aria-labelledby="donde-actuar" className="rounded-[30px] bg-neutral-950 p-2">
+      <section
+        aria-labelledby="donde-actuar"
+        className="ink-card rounded-[30px] bg-neutral-950 p-2"
+      >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pb-4 pt-4 sm:px-5">
           <h2 id="donde-actuar" className="font-display text-[26px] leading-none text-white">
             Dónde actuar hoy

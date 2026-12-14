@@ -1,5 +1,6 @@
 'use client';
 
+import { FigureCard, FigureRow, PillTabButtons } from '@/components/accounting/figures';
 import { BarChart } from '@/components/charts/BarChart';
 import { CHART_COLOR } from '@/components/charts/colors';
 import { formatCompact } from '@/components/charts/scales';
@@ -158,36 +159,32 @@ export function StatementsScreen(props: StatementsScreenProps) {
       />
       <ActionNote note={note} />
 
-      <section aria-label="Resumen del año" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map((k) => (
+      <FigureRow label="Resumen del año">
+        {kpis.map((k, i) => (
           <Kpi
             key={k.label}
             label={k.label}
             figure={k.figure}
             year={y}
+            hero={i === 0}
             missing={h.missingExpenses && k.figure !== h.sales}
             prevNote={h.prevNote}
             links={links}
           />
         ))}
-        <Panel className="px-4 py-3">
-          <p className="field-label text-ink-faint">Margen neto</p>
-          <p
-            className={clsx(
-              'tabular stat-num mt-1 font-mono text-xl font-bold',
-              h.netMargin !== null && h.netMargin < 0 ? 'text-rose' : 'text-ink',
-              h.netMargin === null && 'text-ink-faint',
-            )}
-          >
-            {h.netMargin === null ? '—' : pct(h.netMargin)}
-          </p>
-          <p className="mt-1 text-micro text-ink-muted">
-            {h.missingExpenses
+        <FigureCard
+          className="col-span-2 xl:col-span-1"
+          label="Margen neto"
+          tone={h.netMargin !== null && h.netMargin < 0 ? 'rose' : undefined}
+          muted={h.netMargin === null}
+          value={h.netMargin === null ? '—' : pct(h.netMargin)}
+          caption={
+            h.missingExpenses
               ? 'No se calcula: faltan los gastos'
-              : `Utilidad neta ÷ ventas, enero a ${monthName(m)}`}
-          </p>
-        </Panel>
-      </section>
+              : `Utilidad neta ÷ ventas, enero a ${monthName(m)}`
+          }
+        />
+      </FigureRow>
 
       <p className="-mt-3 text-micro text-ink-faint">{sourceHint}.</p>
 
@@ -202,30 +199,16 @@ export function StatementsScreen(props: StatementsScreenProps) {
         }}
       />
 
-      <div
-        className="flex flex-wrap gap-1 border-b border-border"
-        role="tablist"
-        aria-label="Estados financieros"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={clsx(
-              '-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none',
-              tab === t.id
-                ? 'border-primary text-ink'
-                : 'border-transparent text-ink-muted hover:text-ink',
-            )}
-          >
-            <t.icon className="h-4 w-4" aria-hidden />
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <PillTabButtons
+        label="Estados financieros"
+        active={tab}
+        onSelect={(id) => setTab(id as TabId)}
+        tabs={TABS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          icon: <t.icon className="h-4 w-4" aria-hidden />,
+        }))}
+      />
 
       {tab === 'resultados' && <IncomeTab {...props} />}
       {tab === 'balance' && <BalanceTab data={data} providerLabel={props.providerLabel} />}
@@ -257,7 +240,9 @@ function PeriodPicker(p: {
           aria-current={yy === p.year ? 'page' : undefined}
           className={clsx(
             'rounded-pill px-3 py-1 text-xs font-semibold',
-            yy === p.year ? 'bg-primary text-white' : 'bg-surface-2 text-ink-muted hover:text-ink',
+            yy === p.year
+              ? 'bg-ink text-canvas'
+              : 'bg-surface text-ink-muted shadow-card hover:text-ink',
           )}
         >
           {yy}
@@ -271,8 +256,8 @@ function PeriodPicker(p: {
             href={href(p.year, mm)}
             aria-current={mm === p.month ? 'page' : undefined}
             className={clsx(
-              'rounded-sm px-2 py-1 text-micro font-semibold uppercase',
-              mm === p.month ? 'bg-primary-soft text-primary' : 'text-ink-muted hover:bg-surface-2',
+              'rounded-pill px-2.5 py-1 text-micro font-semibold uppercase',
+              mm === p.month ? 'bg-ink text-canvas' : 'text-ink-muted hover:bg-surface',
             )}
           >
             {MONTHS_SHORT[mm - 1]}
@@ -293,6 +278,7 @@ function Kpi({
   missing,
   prevNote,
   links,
+  hero,
 }: {
   label: string;
   figure: { now: number | null; prev: number | null };
@@ -301,50 +287,60 @@ function Kpi({
   missing: boolean;
   prevNote: string | null;
   links: StatementsScreenProps['links'];
+  hero?: boolean;
 }) {
   if (missing || figure.now === null)
     return (
-      <Panel className="px-4 py-3">
-        <p className="field-label text-ink-faint">{label}</p>
-        <p className="tabular stat-num mt-1 font-mono text-xl font-bold text-ink-faint">—</p>
-        <p className="mt-1 text-micro text-ink-muted">
-          Faltan los gastos: sin ellos no se puede afirmar utilidad.{' '}
-          <Link href={links.finance} className="font-semibold underline underline-offset-2">
-            Traer gastos
-          </Link>
-        </p>
-      </Panel>
+      <FigureCard
+        hero={hero}
+        label={label}
+        value="—"
+        muted
+        caption={
+          <>
+            Faltan los gastos: sin ellos no se puede afirmar utilidad.{' '}
+            <Link href={links.finance} className="font-semibold underline underline-offset-2">
+              Traer gastos
+            </Link>
+          </>
+        }
+      />
     );
   const c = change(figure.now, figure.prev);
   return (
-    <Panel className="px-4 py-3">
-      <p className="field-label text-ink-faint">{label}</p>
-      <p
-        className={clsx(
-          'tabular stat-num mt-1 font-mono text-xl font-bold',
-          figure.now < 0 ? 'text-rose' : 'text-ink',
-        )}
-      >
-        {shortMoney(figure.now)}
-      </p>
-      <p className="mt-1 text-micro text-ink-muted">
-        {figure.prev === null ? (
+    <FigureCard
+      hero={hero}
+      label={label}
+      tone={figure.now < 0 ? 'rose' : undefined}
+      value={hero ? fullMoney(figure.now) : shortMoney(figure.now)}
+      help={fullMoney(figure.now)}
+      caption={
+        figure.prev === null ? (
           (prevNote ?? `Sin datos de ${year - 1} para comparar`)
         ) : (
           <>
-            {shortMoney(figure.prev)} en {year - 1}
+            {hero ? fullMoney(figure.prev) : shortMoney(figure.prev)} en {year - 1}
             {c !== null && (
               <span
-                className={clsx('ml-1.5 font-semibold', c >= 0 ? 'text-emerald' : 'text-amber')}
+                className={clsx(
+                  'ml-1.5 font-semibold',
+                  hero
+                    ? c >= 0
+                      ? 'text-emerald-400'
+                      : 'text-amber-400'
+                    : c >= 0
+                      ? 'text-emerald'
+                      : 'text-amber',
+                )}
               >
                 {pct(c, true)}
               </span>
             )}
-            {prevNote && <span className="block text-ink-faint">{prevNote}</span>}
+            {prevNote && <span className="block opacity-70">{prevNote}</span>}
           </>
-        )}
-      </p>
-    </Panel>
+        )
+      }
+    />
   );
 }
 
@@ -454,7 +450,7 @@ function BasisNotice({
           // biome-ignore lint/suspicious/noArrayIndexKey: lista fija
           key={i}
           className={clsx(
-            'flex items-start gap-2 rounded-sm px-3 py-2 text-xs',
+            'flex items-start gap-2 rounded-[14px] px-3.5 py-2.5 text-xs',
             it.tone === 'amber' ? 'bg-amber-soft text-ink' : 'bg-surface-2 text-ink-muted',
           )}
         >

@@ -499,7 +499,11 @@ body {
 :root[data-theme="dark"]:has(.cortex-workspace) .cortex-primary-button:hover:not(:disabled) { background-color: #e4e4e7; }
 :root[data-theme="dark"]:has(.cortex-workspace) .bg-rose.text-white { background-color: #b4234a; }
 :root[data-theme="dark"]:has(.cortex-workspace) :is(.bg-emerald, .bg-amber, .bg-sky).text-white { color: #0a0a0a; }
+/* La ficha de tinta en oscuro: el piso ya es negro, así que sube un tono y se
+   dibuja con un filo de luz para no perderse. */
+:root[data-theme="dark"]:has(.cortex-workspace) .ink-card { background-color: #1c1c1f; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14); }
 @media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):has(.cortex-workspace) .ink-card { background-color: #1c1c1f; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14); }
   :root:not([data-theme="light"]):has(.cortex-workspace) .bg-primary.text-white,
   :root:not([data-theme="light"]):has(.cortex-workspace) .cortex-primary-button { background-color: #fafafa; color: #0a0a0a; }
   :root:not([data-theme="light"]):has(.cortex-workspace) .bg-primary.text-white:hover,

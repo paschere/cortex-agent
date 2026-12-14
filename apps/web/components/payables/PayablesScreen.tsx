@@ -1,5 +1,6 @@
 'use client';
 
+import { FigureCard, FigureRow, PillTabLinks, SplitBar } from '@/components/accounting/figures';
 import DataGrid from '@/components/datagrid/DataGrid';
 import type { GridRow } from '@/components/datagrid/types';
 import { Button } from '@/components/ui/button';
@@ -157,6 +158,12 @@ export function PayablesScreen({
       i.dueDate &&
       i.dueDate < data.today,
   );
+  const cop = (list: typeof awaiting) =>
+    list.reduce((sum, i) => sum + (i.currency === 'COP' ? i.netAmount : 0), 0);
+  const flagged = awaiting.filter((i) => i.checks.some((c) => c.severity !== 'info'));
+  const awaitingFlagged = flagged.length > 0;
+  const awaitingTotal = cop(awaiting);
+  const flaggedTotal = cop(flagged);
   const tabs = [
     { id: 'bandeja', label: 'Facturas', href: '/pagar', count: awaiting.length },
     {
@@ -170,92 +177,57 @@ export function PayablesScreen({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
+      <FigureRow label="Resumen de por pagar">
+        <FigureCard
+          hero
           label="Por aprobar"
-          value={money(awaiting.reduce((s, i) => s + (i.currency === 'COP' ? i.netAmount : 0), 0))}
-          hint={`${awaiting.length} factura${awaiting.length === 1 ? '' : 's'}${awaiting.some((i) => i.checks.some((c) => c.severity !== 'info')) ? ' · con avisos' : ''}`}
-          tone={awaiting.length ? 'primary' : 'neutral'}
-        />
-        <Kpi
+          tone={awaitingFlagged ? 'amber' : undefined}
+          value={money(awaitingTotal)}
+          caption={`${awaiting.length} factura${awaiting.length === 1 ? '' : 's'}${awaitingFlagged ? ' · con avisos' : ''}`}
+        >
+          <SplitBar
+            parts={[
+              {
+                label: 'Sin novedad',
+                value: awaitingTotal - flaggedTotal,
+                text: money(awaitingTotal - flaggedTotal),
+                tone: 'ok',
+              },
+              { label: 'Con avisos', value: flaggedTotal, text: money(flaggedTotal), tone: 'bad' },
+            ]}
+          />
+        </FigureCard>
+        <FigureCard
           label="Aprobadas sin día"
+          tone={approved.length ? 'amber' : undefined}
           value={String(approved.length)}
-          hint={approved.length ? 'Programa su pago contra la caja' : 'Nada pendiente'}
-          tone={approved.length ? 'amber' : 'neutral'}
+          caption={approved.length ? 'Programa su pago contra la caja' : 'Nada pendiente'}
         />
-        <Kpi
+        <FigureCard
           label="Pagos esta semana"
+          tone={thisWeek?.belowMinimum ? 'rose' : undefined}
           value={money(thisWeek?.total ?? 0)}
-          hint={
+          caption={
             thisWeek?.closing != null
               ? `La caja cerraría en ${money(thisWeek.closing)}`
               : 'Sin pagos programados esta semana'
           }
-          tone={thisWeek?.belowMinimum ? 'rose' : 'neutral'}
         />
-        <Kpi
+        <FigureCard
+          className="col-span-2 xl:col-span-1"
           label="Vencidas sin pagar"
-          value={String(overdue.length)}
-          hint={overdue.length ? money(overdue.reduce((s, i) => s + i.netAmount, 0)) : 'Al día'}
           tone={overdue.length ? 'rose' : 'emerald'}
+          value={String(overdue.length)}
+          caption={overdue.length ? money(overdue.reduce((s, i) => s + i.netAmount, 0)) : 'Al día'}
         />
-      </div>
+      </FigureRow>
 
-      <nav
-        className="flex gap-1 overflow-x-auto border-b border-border"
-        aria-label="Secciones de por pagar"
-      >
-        {tabs.map((t) => (
-          <Link
-            key={t.id}
-            href={t.href}
-            aria-current={tab === t.id ? 'page' : undefined}
-            className={clsx(
-              '-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold transition-colors duration-150 motion-reduce:transition-none',
-              tab === t.id
-                ? 'border-primary text-ink'
-                : 'border-transparent text-ink-muted hover:text-ink',
-            )}
-          >
-            {t.label}
-            {t.count > 0 && (
-              <span className={chipClass(t.id === 'bandeja' ? 'primary' : 'amber')}>{t.count}</span>
-            )}
-          </Link>
-        ))}
-      </nav>
+      <PillTabLinks label="Secciones de por pagar" tabs={[...tabs]} active={tab} />
 
       {tab === 'bandeja' && <Inbox data={data} actions={actions} />}
       {tab === 'programa' && <Plan data={data} actions={actions} />}
       {tab === 'proveedores' && <Suppliers data={data} actions={actions} />}
     </div>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone: 'neutral' | 'primary' | 'amber' | 'rose' | 'emerald';
-}) {
-  return (
-    <Panel className="p-4">
-      <p className="text-xs font-semibold text-ink-muted">{label}</p>
-      <p
-        className={clsx(
-          'mt-1 text-xl font-extrabold tabular-nums',
-          tone === 'rose' ? 'text-rose' : tone === 'amber' ? 'text-amber' : 'text-ink',
-        )}
-      >
-        {value}
-      </p>
-      <p className="mt-0.5 truncate text-xs text-ink-muted">{hint}</p>
-    </Panel>
   );
 }
 
