@@ -356,6 +356,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   accounting_sources_define: 'Declarar una tabla como fuente contable',
   accounting_sources_list: 'Ver las fuentes contables y sus diferencias',
   accounting_sources_remove: 'Quitar una fuente contable',
+  package_build: 'Armar el paquete contable del mes',
   promised_compare: 'Comparar lo contratado y cotizado con lo facturado',
   reviewer_run: 'Revisar la contabilidad',
   reviewer_dismiss: 'Marcar un hallazgo como «no es problema»',
