@@ -236,6 +236,13 @@ const BUILDERS: Record<string, Builder> = {
     plain(`Declaré «${str(input.table, 40) ?? 'una tabla'}» como fuente contable`, 'money'),
   accounting_sources_remove: ({ input }) =>
     plain(`Quité «${str(input.table, 40) ?? 'una tabla'}» como fuente contable`, 'money'),
+  reviewer_dismiss: ({ input }) =>
+    plain(
+      input.action === 'restore'
+        ? 'Volví a activar un hallazgo de la revisión contable'
+        : 'Marqué un hallazgo de la revisión contable como «no es problema»',
+      'money',
+    ),
   duplicates_resolve: ({ input }) =>
     plain(
       input.decision === 'same'

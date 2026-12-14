@@ -426,6 +426,8 @@ export const TOOL_PHRASE: Record<string, string> = {
   'accounting.sources_define': 'Declara la tabla como fuente contable de ',
   'accounting.sources_list': 'Muéstrame las fuentes contables y qué facturas valen distinto',
   'accounting.sources_remove': 'Quita la fuente contable ',
+  'reviewer.run': 'Revisa la contabilidad y dime qué está mal',
+  'reviewer.dismiss': 'Ese hallazgo de la revisión no es un problema',
   'duplicates.list': '¿Hay facturas o pagos duplicados entre mis fuentes?',
   'duplicates.resolve': 'De los posibles duplicados, la primera es la misma factura',
   'apps.list': 'Muéstrame las aplicaciones que tenemos',

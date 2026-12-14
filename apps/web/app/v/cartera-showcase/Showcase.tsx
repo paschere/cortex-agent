@@ -2,12 +2,45 @@
 
 import { DuplicatesPanel } from '@/app/(app)/payments/_components/DuplicatesPanel';
 import { Fold } from '@/app/(app)/payments/_components/Fold';
+import { ReviewPanel } from '@/app/(app)/payments/_components/ReviewPanel';
 import type { DuplicateView } from '@/app/(app)/payments/_components/duplicates-view';
+import type { ReviewFindingView } from '@/app/(app)/payments/_components/review-view';
 import { CarteraScreen } from '@/components/cartera/CarteraScreen';
 import { PageHeader } from '@/components/ui/page-header';
 import type { CarteraModel } from '@cortex/agent-tools/src/payments/cartera';
 import { Banknote, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
+
+const FINDINGS: ReviewFindingView[] = [
+  {
+    key: 'balance:siigo:f-9001',
+    severity: 'alta',
+    title: 'FV-2-311 tiene un saldo mayor que su total',
+    detail:
+      'Total $ 4.760.000 y saldo $ 5.950.000. Un saldo no puede pasar del valor de la factura.',
+    amount: '$ 5.950.000',
+    suggestion: 'Revisa en Siigo las notas y abonos aplicados a esta factura.',
+    fixHref: '/chat',
+  },
+  {
+    key: 'gap:siigo:FV-2:104-106',
+    severity: 'media',
+    title: 'Faltan FV-2-104 a FV-2-106',
+    detail: 'En la serie FV-2 hay 3 números que no llegaron entre FV-2-103 y FV-2-107.',
+    amount: null,
+    suggestion: 'Confirma en Siigo si se eliminaron o si están en borrador.',
+    fixHref: '/chat',
+  },
+  {
+    key: 'no-nit:ferreteria la 14',
+    severity: 'media',
+    title: 'Ferretería La 14 no tiene NIT',
+    detail: '4 facturas por $ 12.480.000 a un tercero sin identificación.',
+    amount: '$ 12.480.000',
+    suggestion: 'Completa el NIT del cliente en Siigo; sin él no se cruza con el banco.',
+    fixHref: null,
+  },
+];
 
 const DUPLICATES: DuplicateView[] = [
   {
@@ -100,6 +133,7 @@ export function CarteraShowcase({
   }, [dark]);
   const modo = dark ? '&modo=oscuro' : '';
   const [duplicates, setDuplicates] = useState(DUPLICATES);
+  const [findings, setFindings] = useState(FINDINGS);
   return (
     <div className="cortex-workspace min-h-screen bg-canvas">
       <div className="mx-auto max-w-[1320px] space-y-6 px-4 py-6 sm:px-6 sm:py-8">
@@ -157,6 +191,32 @@ export function CarteraShowcase({
                 await new Promise((r) => setTimeout(r, 300));
                 return { ok: true, note: '(escaparate) Nada nuevo por revisar.' };
               },
+            }}
+          />
+        </Fold>
+        <Fold
+          id="revision"
+          title="Revisión contable"
+          hint="Saltos de consecutivo, terceros sin NIT, plata sin factura, saldos que no pueden ser: lo que Cortex encontró hoy."
+          badge={findings.length > 0 ? `${findings.length} por revisar` : 'Todo en orden'}
+          badgeTone={
+            findings.some((f) => f.severity === 'alta')
+              ? 'rose'
+              : findings.length
+                ? 'amber'
+                : 'emerald'
+          }
+        >
+          <ReviewPanel
+            items={findings}
+            total={findings.length}
+            dismissed={2}
+            partial={false}
+            canDecide
+            dismiss={async ({ key }) => {
+              await new Promise((r) => setTimeout(r, 300));
+              setFindings((list) => list.filter((f) => f.key !== key));
+              return { ok: true, note: '(escaparate) Listo: no vuelve a salir.' };
             }}
           />
         </Fold>

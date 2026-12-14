@@ -7,6 +7,8 @@ import './tools';
 import './live/tools';
 import './sources/tools';
 
+export * from './review';
+
 export {
   accountingSourcesDefine,
   accountingSourcesList,

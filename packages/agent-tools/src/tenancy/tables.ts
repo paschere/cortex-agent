@@ -521,6 +521,8 @@ export const TABLE_TENANCY: Readonly<Record<string, TableTenancy>> = {
   // 0249: pares que pueden ser el mismo hecho y lo que una persona decidió. Tenant: un
   // filtro que faltara dejaría que la decisión de una empresa uniera facturas de otra.
   duplicate_reviews: tenant(),
+  // Migración 0251: hallazgos del revisor contable marcados «no es problema».
+  accounting_review_dismissals: tenant(),
 
   // --- Tablas inventadas (migración 0115) ----------------------------------
   // El esquema de una tabla que este espacio se inventó, y sus filas. Tenant

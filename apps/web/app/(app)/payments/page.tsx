@@ -17,6 +17,7 @@ import {
   readDefaultTermDays,
   receivables,
   reportsFor,
+  reviewAccounting,
   sourceLabel,
   sourceRank,
 } from '@cortex/agent-tools';
@@ -27,8 +28,10 @@ import { DuplicatesPanel } from './_components/DuplicatesPanel';
 import { Fold } from './_components/Fold';
 import { Disputes, Ledger, RecordForm } from './_components/PaymentsBoard';
 import { RecoveredSection } from './_components/RecoveredSection';
+import { ReviewPanel } from './_components/ReviewPanel';
 import { duplicateView } from './_components/duplicates-view';
 import { money, shortDate } from './_components/format';
+import type { ReviewFindingView } from './_components/review-view';
 import type { ClientOption, DisputeView, PaymentView } from './_components/types';
 import { setDefaultTermDays } from './actions';
 import { applySuggestion } from './bank-actions';
@@ -67,7 +70,7 @@ export default async function PaymentsPage({
   const preview = Number.isInteger(rawPlazo) && rawPlazo > 0 && rawPlazo <= 365 ? rawPlazo : null;
   const plazo = preview ?? savedTerm;
 
-  const [model, cartera, recent, disputedRows, waiting, clients, reviews, manager] =
+  const [model, cartera, recent, disputedRows, waiting, clients, reviews, manager, review] =
     await Promise.all([
       readCartera(db, { today, defaultTermDays: plazo }),
       receivables(db, { today }),
@@ -78,8 +81,20 @@ export default async function PaymentsPage({
       // 0249: lo que llegó por dos fuentes y Cortex no pudo confirmar solo que es lo mismo.
       listReviews(db, { status: 'open', limit: 100 }).catch(() => []),
       isCompanyManager(db, user.id).catch(() => false),
+      // 0251: lo que el revisor contable encuentra hoy. Es un aviso: si falla, la cartera sigue.
+      reviewAccounting(db, { today }).catch(() => null),
     ]);
   const duplicates = reviews.map(duplicateView);
+  const findings: ReviewFindingView[] = (review?.findings ?? []).slice(0, 30).map((f) => ({
+    key: f.key,
+    severity: f.severity,
+    title: f.title,
+    detail: f.detail,
+    amount: f.amount ? money(f.amount, f.currency ?? 'COP') : null,
+    suggestion: f.suggestion.text,
+    fixHref: f.suggestion.prompt ? `/chat?prompt=${encodeURIComponent(f.suggestion.prompt)}` : null,
+  }));
+  const serious = (review?.findings ?? []).filter((f) => f.severity === 'alta').length;
 
   const versionsBy = await reportsFor(
     db,
@@ -188,6 +203,34 @@ export default async function PaymentsPage({
           badgeTone={duplicates.length > 0 ? 'amber' : 'emerald'}
         >
           <DuplicatesPanel items={duplicates} canDecide={manager} />
+        </Fold>
+
+        <Fold
+          id="revision"
+          title="Revisión contable"
+          hint="Saltos de consecutivo, terceros sin NIT, plata sin factura, saldos que no pueden ser: lo que Cortex encontró hoy."
+          badge={
+            review === null
+              ? 'No se pudo revisar'
+              : review.findings.length > 0
+                ? `${review.findings.length} por revisar${serious ? ` · ${serious} ${serious === 1 ? 'grave' : 'graves'}` : ''}`
+                : 'Todo en orden'
+          }
+          badgeTone={
+            review === null || serious > 0
+              ? 'rose'
+              : review.findings.length > 0
+                ? 'amber'
+                : 'emerald'
+          }
+        >
+          <ReviewPanel
+            items={findings}
+            total={review?.findings.length ?? 0}
+            dismissed={review?.dismissed ?? 0}
+            partial={review?.partial ?? false}
+            canDecide={manager}
+          />
         </Fold>
 
         <Fold
