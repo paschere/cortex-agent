@@ -236,6 +236,15 @@ const BUILDERS: Record<string, Builder> = {
     plain(`Declaré «${str(input.table, 40) ?? 'una tabla'}» como fuente contable`, 'money'),
   accounting_sources_remove: ({ input }) =>
     plain(`Quité «${str(input.table, 40) ?? 'una tabla'}» como fuente contable`, 'money'),
+  duplicates_resolve: ({ input }) =>
+    plain(
+      input.decision === 'same'
+        ? 'Uní dos registros que eran el mismo hecho (cuentan una vez)'
+        : input.decision === 'different'
+          ? 'Separé dos registros que no eran el mismo (cuentan los dos)'
+          : 'Reabrí un par de posibles duplicados',
+      'money',
+    ),
   accounting_outbox_prepare: () => plain('Preparé un borrador para Siigo (por revisar)', 'money'),
   sales_invoice_emit: ({ input }) =>
     plain(`Emití la factura electrónica de ${str(input.document, 40) ?? 'un documento'}`, 'money'),

@@ -1,5 +1,8 @@
 // Un registro por hecho (migración 0249): la regla única que decide si dos
 // registros de fuentes distintas son el mismo, y la cola de los que quedan en duda.
+import './tools';
+
+export { accountingDuplicatesList, accountingDuplicatesResolve } from './tools';
 export {
   type Decisions,
   type FactReason,

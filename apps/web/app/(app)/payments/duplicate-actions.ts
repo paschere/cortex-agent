@@ -46,7 +46,7 @@ export async function decideDuplicate(input: {
       db,
       userId: user.id as UUID,
       toolId: 'duplicates.resolve',
-      input: { review: review.id, domain: review.domain, decision: input.decision },
+      input: { id: review.id, decision: input.decision },
       status: 'ok',
       latencyMs: Math.round(performance.now() - started),
       surface: 'web',

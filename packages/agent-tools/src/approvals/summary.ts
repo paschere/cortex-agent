@@ -356,6 +356,8 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   accounting_sources_define: 'Declarar una tabla como fuente contable',
   accounting_sources_list: 'Ver las fuentes contables y sus diferencias',
   accounting_sources_remove: 'Quitar una fuente contable',
+  duplicates_list: 'Ver los posibles duplicados entre fuentes',
+  duplicates_resolve: 'Decidir si dos registros son el mismo',
   trackers_define: 'Crear o cambiar una tabla',
   trackers_list: 'Ver las tablas inventadas',
   trackers_query: 'Consultar la tabla',
