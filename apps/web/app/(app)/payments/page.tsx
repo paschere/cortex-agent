@@ -15,6 +15,7 @@ import {
   listWaitingReports,
   readCartera,
   readDefaultTermDays,
+  readPromisedVsInvoiced,
   receivables,
   reportsFor,
   reviewAccounting,
@@ -27,6 +28,7 @@ import { BankSection } from './_components/BankSection';
 import { DuplicatesPanel } from './_components/DuplicatesPanel';
 import { Fold } from './_components/Fold';
 import { Disputes, Ledger, RecordForm } from './_components/PaymentsBoard';
+import { PromisedPanel, type PromisedRowView } from './_components/PromisedPanel';
 import { RecoveredSection } from './_components/RecoveredSection';
 import { ReviewPanel } from './_components/ReviewPanel';
 import { duplicateView } from './_components/duplicates-view';
@@ -70,20 +72,32 @@ export default async function PaymentsPage({
   const preview = Number.isInteger(rawPlazo) && rawPlazo > 0 && rawPlazo <= 365 ? rawPlazo : null;
   const plazo = preview ?? savedTerm;
 
-  const [model, cartera, recent, disputedRows, waiting, clients, reviews, manager, review] =
-    await Promise.all([
-      readCartera(db, { today, defaultTermDays: plazo }),
-      receivables(db, { today }),
-      hydratePayments(db, await listPayments(db, { limit: SCAN })),
-      hydratePayments(db, await listPayments(db, { state: 'disputed', limit: 25 })),
-      listWaitingReports(db, 100),
-      listClients(db, { limit: 500 }),
-      // 0249: lo que llegó por dos fuentes y Cortex no pudo confirmar solo que es lo mismo.
-      listReviews(db, { status: 'open', limit: 100 }).catch(() => []),
-      isCompanyManager(db, user.id).catch(() => false),
-      // 0251: lo que el revisor contable encuentra hoy. Es un aviso: si falla, la cartera sigue.
-      reviewAccounting(db, { today }).catch(() => null),
-    ]);
+  const [
+    model,
+    cartera,
+    recent,
+    disputedRows,
+    waiting,
+    clients,
+    reviews,
+    manager,
+    review,
+    promised,
+  ] = await Promise.all([
+    readCartera(db, { today, defaultTermDays: plazo }),
+    receivables(db, { today }),
+    hydratePayments(db, await listPayments(db, { limit: SCAN })),
+    hydratePayments(db, await listPayments(db, { state: 'disputed', limit: 25 })),
+    listWaitingReports(db, 100),
+    listClients(db, { limit: 500 }),
+    // 0249: lo que llegó por dos fuentes y Cortex no pudo confirmar solo que es lo mismo.
+    listReviews(db, { status: 'open', limit: 100 }).catch(() => []),
+    isCompanyManager(db, user.id).catch(() => false),
+    // 0251: lo que el revisor contable encuentra hoy. Es un aviso: si falla, la cartera sigue.
+    reviewAccounting(db, { today }).catch(() => null),
+    // Lo contratado y cotizado contra lo facturado. También es un aviso.
+    readPromisedVsInvoiced(db, { today }).catch(() => null),
+  ]);
   const duplicates = reviews.map(duplicateView);
   const findings: ReviewFindingView[] = (review?.findings ?? []).slice(0, 30).map((f) => ({
     key: f.key,
@@ -94,6 +108,25 @@ export default async function PaymentsPage({
     suggestion: f.suggestion.text,
     fixHref: f.suggestion.prompt ? `/chat?prompt=${encodeURIComponent(f.suggestion.prompt)}` : null,
   }));
+  const promisedRows: PromisedRowView[] = (promised?.parties ?? []).slice(0, 40).map((p) => ({
+    key: p.key,
+    party: p.party,
+    state: p.state,
+    expected: p.state === 'sin_referencia' ? '—' : money(p.expected, p.currency),
+    invoiced: money(p.invoiced, p.currency),
+    gap:
+      p.state === 'falta_facturar'
+        ? money(p.gap, p.currency)
+        : p.state === 'facturado_de_mas'
+          ? `+ ${money(p.invoiced - p.promised, p.currency)}`
+          : null,
+    sentence: p.sentence,
+    lines: p.lines.map(
+      (l) =>
+        `${l.kind === 'contrato' ? 'Contrato' : 'Cotización'} «${l.label}» · ${money(l.promised, p.currency)}${l.monthly ? ' (mensual)' : ''}`,
+    ),
+  }));
+  const toInvoice = (promised?.parties ?? []).filter((p) => p.state === 'falta_facturar').length;
   const serious = (review?.findings ?? []).filter((f) => f.severity === 'alta').length;
 
   const versionsBy = await reportsFor(
@@ -230,6 +263,41 @@ export default async function PaymentsPage({
             dismissed={review?.dismissed ?? 0}
             partial={review?.partial ?? false}
             canDecide={manager}
+          />
+        </Fold>
+
+        <Fold
+          id="prometido"
+          title="Contratado y cotizado vs facturado"
+          hint="Lo que se pactó con cada cliente contra lo que ya se le facturó."
+          badge={
+            promised === null
+              ? 'No se pudo leer'
+              : toInvoice > 0
+                ? `Falta facturar ${money(promised.totals.missing, 'COP')}`
+                : promisedRows.length
+                  ? 'Al día'
+                  : 'Sin contratos ni cotizaciones'
+          }
+          badgeTone={
+            promised === null
+              ? 'rose'
+              : toInvoice > 0
+                ? 'amber'
+                : promisedRows.length
+                  ? 'emerald'
+                  : 'neutral'
+          }
+        >
+          <PromisedPanel
+            rows={promisedRows}
+            waiting={(promised?.quotesWaiting ?? []).slice(0, 15).map((q) => ({
+              label: q.label,
+              party: q.party,
+              total: money(q.total, q.currency),
+              days: q.days,
+            }))}
+            partial={promised?.partial ?? false}
           />
         </Fold>
 

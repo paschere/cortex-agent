@@ -8,6 +8,7 @@ import './live/tools';
 import './sources/tools';
 
 export * from './review';
+export * from './promised';
 
 export {
   accountingSourcesDefine,

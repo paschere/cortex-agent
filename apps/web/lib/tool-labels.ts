@@ -512,6 +512,10 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
   },
   accounting_sources_remove: { label: 'Quitar una fuente contable', icon: 'Calculator' },
   // La cola de posibles duplicados entre fuentes (0249).
+  promised_compare: {
+    label: 'Comparar lo contratado y cotizado con lo facturado',
+    icon: 'Calculator',
+  },
   reviewer_run: { label: 'Revisar la contabilidad', icon: 'Calculator' },
   reviewer_dismiss: { label: 'Marcar un hallazgo como «no es problema»', icon: 'Calculator' },
   duplicates_list: { label: 'Ver los posibles duplicados entre fuentes', icon: 'Calculator' },
