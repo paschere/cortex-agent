@@ -236,6 +236,15 @@ const BUILDERS: Record<string, Builder> = {
     plain(`Declaré «${str(input.table, 40) ?? 'una tabla'}» como fuente contable`, 'money'),
   accounting_sources_remove: ({ input }) =>
     plain(`Quité «${str(input.table, 40) ?? 'una tabla'}» como fuente contable`, 'money'),
+  package_send: ({ input }) =>
+    plain(
+      `Envié un reporte contable en PDF a ${
+        Array.isArray(input.to) && input.to.length
+          ? input.to.map((x) => String(x).slice(0, 60)).join(', ')
+          : 'quien me indicaron'
+      }`,
+      'money',
+    ),
   reviewer_dismiss: ({ input }) =>
     plain(
       input.action === 'restore'

@@ -4,6 +4,7 @@ import {
   negativeOrOverBalance,
   partiesMissingTaxId,
   paymentsWithoutInvoice,
+  repeatedPayables,
   sameTaxIdDifferentNames,
   staleOpenInvoices,
 } from './rules';
@@ -13,6 +14,7 @@ import {
   RULE_IDS,
   type ReviewInvoice,
   type ReviewMovement,
+  type ReviewPayable,
   type RuleId,
   SEVERITY_RANK,
   applyDismissals,
@@ -21,6 +23,8 @@ import {
 export interface ReviewInput {
   invoices: readonly ReviewInvoice[];
   movements: readonly ReviewMovement[];
+  /** Facturas de proveedor (Por pagar). Opcional: sin ellas esa regla no corre. */
+  payables?: readonly ReviewPayable[];
   /** ISO YYYY-MM-DD: «hoy» en Bogotá. Se recibe para que la corrida sea reproducible. */
   today: string;
   dismissals?: Dismissals;
@@ -48,6 +52,7 @@ export function runAccountingReview(input: ReviewInput): ReviewResult {
     ...invoicesWithoutDueDate(input.invoices),
     ...staleOpenInvoices(input.invoices, input.today),
     ...negativeOrOverBalance(input.invoices),
+    ...repeatedPayables(input.payables ?? []),
   ];
   const { kept, dismissed } = applyDismissals(all, input.dismissals);
   kept.sort(

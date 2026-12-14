@@ -427,6 +427,8 @@ export const TOOL_PHRASE: Record<string, string> = {
   'accounting.sources_list': 'Muéstrame las fuentes contables y qué facturas valen distinto',
   'accounting.sources_remove': 'Quita la fuente contable ',
   'package.build': 'Arma el paquete contable del mes para el contador',
+  'package.send': 'Envíale el paquete contable en PDF a ',
+  'package.report': 'Descárgame la cartera en PDF y en Excel',
   'promised.compare': '¿Qué falta por facturar de lo contratado y lo cotizado?',
   'reviewer.run': 'Revisa la contabilidad y dime qué está mal',
   'reviewer.dismiss': 'Ese hallazgo de la revisión no es un problema',

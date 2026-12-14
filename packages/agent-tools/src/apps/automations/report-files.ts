@@ -286,3 +286,7 @@ export function reportFilename(title: string, day: string, ext: 'xlsx' | 'pdf'):
       .slice(0, 50) || 'reporte';
   return `${slug}-${day}.${ext}`;
 }
+
+// Las piezas del PDF (página, ensamblado, texto) las reutiliza el reporte
+// contable (`accounting/reports/pdf.ts`): un solo escritor de PDF en el paquete.
+export { Page as PdfPage, assemble as assemblePdf };

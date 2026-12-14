@@ -1,3 +1,4 @@
+import { ReportDownload } from '@/components/accounting/ReportDownload';
 import { PayablesScreen } from '@/components/payables/PayablesScreen';
 import { SheetPayablesPanel } from '@/components/payables/SheetPayablesPanel';
 import { PageHeader } from '@/components/ui/page-header';
@@ -97,6 +98,7 @@ export default async function PagarPage({
         title="Por pagar"
         subtitle="Las facturas de tus proveedores, de que llegan a que se pagan: Cortex las revisa, tú apruebas, la caja sugiere el día. Cortex nunca paga."
         icon={<HandCoins className="h-5 w-5" aria-hidden />}
+        actions={<ReportDownload report="por-pagar" workspaceId={user.organization.id} />}
       />
       {sheets ? <SheetPayablesPanel data={sheets} /> : null}
       <PayablesScreen

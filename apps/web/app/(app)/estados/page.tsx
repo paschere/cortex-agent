@@ -1,3 +1,4 @@
+import { reportHref } from '@/components/accounting/report-links';
 import { StatementsScreen } from '@/components/statements/StatementsScreen';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
@@ -58,6 +59,8 @@ export default async function StatementsPage({
         budget: href('/presupuesto'),
         board: href('/informe-socios'),
         finance: href('/finance'),
+        pdf: reportHref('resultados', 'pdf', user.organization.id),
+        xlsx: reportHref('resultados', 'xlsx', user.organization.id),
         integrations: href('/integrations#programas-contables'),
         chat: href('/chat'),
       }}

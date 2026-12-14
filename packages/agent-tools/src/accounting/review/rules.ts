@@ -1,6 +1,6 @@
-import { docParts, partyNameKey, taxIdDigits } from '../../facts/identity';
+import { docDigits, docParts, partyNameKey, taxIdDigits } from '../../facts/identity';
 import { moneyText } from '../../ledger/shape';
-import type { Finding, ReviewInvoice, ReviewMovement, Severity } from './types';
+import type { Finding, ReviewInvoice, ReviewMovement, ReviewPayable, Severity } from './types';
 
 /**
  * LAS REGLAS DEL REVISOR. Todas puras: reciben arreglos planos ya leídos y
@@ -432,5 +432,121 @@ export function negativeOrOverBalance(invoices: readonly ReviewInvoice[]): Findi
       },
     });
   }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// h. Facturas de proveedor repetidas
+// ---------------------------------------------------------------------------
+
+/** Un grupo más grande que esto es un número genérico («1») o un cobro fijo: no se compara. */
+export const PAYABLE_REPEAT_MAX_GROUP = 12;
+/** Mismo proveedor, día y valor con otro número: sólo vale la pena desde este monto. */
+export const PAYABLE_REPEAT_MIN_AMOUNT = 100_000;
+
+const PAYABLE_SOURCE: Record<string, string> = {
+  correo: 'el correo',
+  documento: 'un documento leído',
+  contable: 'el programa contable',
+  manual: 'registro a mano',
+  chat: 'el chat',
+};
+
+function supplierKeys(p: ReviewPayable): { taxId: string | null; name: string } {
+  return { taxId: taxIdDigits(p.supplierTaxId), name: partyNameKey(p.supplierName) };
+}
+
+/** ¿Es el mismo proveedor? Con los dos NIT manda el NIT; si falta alguno, el nombre. */
+function sameSupplier(a: ReviewPayable, b: ReviewPayable): boolean {
+  const x = supplierKeys(a);
+  const y = supplierKeys(b);
+  if (x.taxId && y.taxId) return x.taxId === y.taxId;
+  return x.name !== '' && x.name === y.name;
+}
+
+/**
+ * La misma factura de un proveedor registrada dos veces: el riesgo es pagarla
+ * dos veces. Dos señales:
+ *   · mismo proveedor y mismo número (los dígitos), que la llave única no
+ *     atrapó porque a una le falta el NIT o el número llegó escrito distinto;
+ *   · mismo proveedor, mismo día y mismo valor con números distintos.
+ * Una ya pagada cuenta: es justo cuando más duele pagar la otra.
+ */
+export function repeatedPayables(payables: readonly ReviewPayable[]): Finding[] {
+  const out: Finding[] = [];
+  const seen = new Set<string>();
+  const push = (a: ReviewPayable, b: ReviewPayable, sameNumber: boolean) => {
+    const [first, second] = a.id < b.id ? [a, b] : [b, a];
+    const key = `payable_repeat:${first.id}:${second.id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const c = cur(first.currency);
+    const who = cleanLabel(first.supplierName ?? second.supplierName, 'un proveedor sin nombre');
+    const docA = cleanLabel(first.docNumber, 'sin número');
+    const docB = cleanLabel(second.docNumber, 'sin número');
+    const paid = [first, second].filter((p) => p.status === 'pagada').length;
+    const amount = Math.min(first.total, second.total);
+    const from = (p: ReviewPayable) => PAYABLE_SOURCE[p.source] ?? p.source;
+    const state =
+      paid === 2
+        ? 'Las dos figuran pagadas: si es la misma, se pagó dos veces.'
+        : paid === 1
+          ? 'Una ya está pagada y la otra sigue pendiente: ojo con pagarla de nuevo.'
+          : 'Las dos están pendientes de pago.';
+    out.push({
+      rule: 'payable_repeated',
+      key,
+      severity: sameNumber || paid > 0 ? 'alta' : 'media',
+      title: sameNumber
+        ? `La factura ${docA} de ${who} está dos veces en Por pagar`
+        : `Dos facturas iguales de ${who} el mismo día`,
+      detail: sameNumber
+        ? `${docA} (llegó por ${from(first)}) y ${docB} (por ${from(second)}) son de ${who} y tienen el mismo número, por ${moneyText(first.total, c)} y ${moneyText(second.total, cur(second.currency))}. ${state}`
+        : `${docA} y ${docB} son de ${who}, del ${first.issuedOn ?? 'mismo día'} y por ${moneyText(first.total, c)} cada una, con números distintos. ${state}`,
+      amount,
+      currency: c,
+      subject: { kind: 'invoice', id: first.id, label: docA },
+      suggestion: {
+        text:
+          paid === 2
+            ? `Confirma con ${who} si son dos facturas; si es una sola, pide el reembolso o un saldo a favor.`
+            : 'Si es la misma factura, rechaza una en Por pagar para no pagarla dos veces; si son dos, márcalo «no es problema».',
+        prompt: `Revisa las facturas de proveedor ${docA} y ${docB} de ${who} en Por pagar: dime si son la misma y cuál debería rechazar.`,
+      },
+    });
+  };
+
+  const byNumber = new Map<string, ReviewPayable[]>();
+  const byDayAmount = new Map<string, ReviewPayable[]>();
+  for (const p of payables) {
+    if (p.status === 'rechazada' || !(p.total > 0)) continue;
+    const digits = docDigits(p.docNumber);
+    if (digits) byNumber.set(digits, [...(byNumber.get(digits) ?? []), p]);
+    if (p.issuedOn && p.total >= PAYABLE_REPEAT_MIN_AMOUNT) {
+      const k = `${p.issuedOn}|${cur(p.currency)}|${p.total.toFixed(2)}`;
+      byDayAmount.set(k, [...(byDayAmount.get(k) ?? []), p]);
+    }
+  }
+  const pairs = (groups: Iterable<ReviewPayable[]>, sameNumber: boolean) => {
+    for (const group of groups) {
+      if (group.length < 2 || group.length > PAYABLE_REPEAT_MAX_GROUP) continue;
+      for (let i = 0; i < group.length; i += 1)
+        for (let j = i + 1; j < group.length; j += 1) {
+          const a = group[i] as ReviewPayable;
+          const b = group[j] as ReviewPayable;
+          if (!sameSupplier(a, b)) continue;
+          // Mismo número: los valores pueden diferir un poco (una leyó el IVA aparte),
+          // pero no ser otra cosa. Mismo día y valor: los números tienen que diferir.
+          if (sameNumber) {
+            const big = Math.max(a.total, b.total);
+            if (Math.abs(a.total - b.total) > big * 0.25) continue;
+          } else if (docDigits(a.docNumber) && docDigits(a.docNumber) === docDigits(b.docNumber))
+            continue;
+          push(a, b, sameNumber);
+        }
+    }
+  };
+  pairs(byNumber.values(), true);
+  pairs(byDayAmount.values(), false);
   return out;
 }

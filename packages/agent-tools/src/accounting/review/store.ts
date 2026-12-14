@@ -55,6 +55,7 @@ export async function reviewAccounting(
   const result = runAccountingReview({
     invoices: input.invoices,
     movements: input.movements,
+    payables: input.payables,
     today: opts.today,
     dismissals: new Set(dismissed.map((d) => d.findingKey)),
   });

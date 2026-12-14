@@ -76,6 +76,21 @@ export function buildToolContext(opts: {
       const { readStoredFileByUrl } = await import('./stored-file');
       return readStoredFileByUrl(opts.organizationId, url);
     },
+    // Un correo con adjuntos (`package.send`: el paquete contable en PDF).
+    // Import dinámico: Resend sólo lo pide esta herramienta.
+    sendDocumentEmail: async (input) => {
+      const { sendEmail } = await import('./email');
+      return sendEmail({
+        to: input.to,
+        subject: input.subject,
+        text: input.text,
+        attachments: input.attachments.map((a) => ({
+          filename: a.filename,
+          contentBase64: Buffer.from(a.bytes).toString('base64'),
+          contentType: a.contentType,
+        })),
+      });
+    },
     signal: opts.signal,
   };
 }

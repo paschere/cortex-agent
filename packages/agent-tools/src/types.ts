@@ -147,6 +147,18 @@ export interface ToolContext {
     userIds: string[];
   }) => Promise<{ sent: number; failed: Array<{ email: string; reason: string }> }>;
   /**
+   * Mandar un correo con archivos adjuntos (el paquete contable en PDF), sin
+   * saber cómo se manda un correo: Resend vive en la aplicación web. OPCIONAL:
+   * sin ella `package.send` lo dice y ofrece la descarga. Nunca lanza por «no
+   * salió»: devuelve `sent: false` y el motivo.
+   */
+  sendDocumentEmail?: (input: {
+    to: string[];
+    subject: string;
+    text: string;
+    attachments: Array<{ filename: string; bytes: Uint8Array; contentType: string }>;
+  }) => Promise<{ sent: boolean; reason?: string }>;
+  /**
    * El alcance de idempotencia de esta ejecución, cuando lo hay (migración
    * 0168). Lo pone quien sabe que una ejecución es UNA: una rutina programada
    * usa `routine:<id>:<hora programada>`, de modo que el reintento de ese paso

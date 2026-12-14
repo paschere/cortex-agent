@@ -13,7 +13,8 @@ export type RuleId =
   | 'payment_without_invoice'
   | 'invoice_no_due_date'
   | 'stale_open_invoice'
-  | 'balance_inconsistent';
+  | 'balance_inconsistent'
+  | 'payable_repeated';
 
 export const RULE_IDS: readonly RuleId[] = [
   'consecutive_gap',
@@ -23,6 +24,7 @@ export const RULE_IDS: readonly RuleId[] = [
   'invoice_no_due_date',
   'stale_open_invoice',
   'balance_inconsistent',
+  'payable_repeated',
 ];
 
 export type Severity = 'alta' | 'media' | 'baja';
@@ -106,4 +108,19 @@ export interface ReviewMovement {
   duplicateOf: string | null;
   /** 'disputed' si está en disputa y no cuenta. */
   excludedReason: string | null;
+}
+
+/** Una fila de `payable_invoices` (factura de proveedor), ya plana. Sin las rechazadas. */
+export interface ReviewPayable {
+  id: string;
+  /** correo, documento, contable, manual, chat. */
+  source: string;
+  docNumber: string | null;
+  supplierTaxId: string | null;
+  supplierName: string | null;
+  currency: string;
+  total: number;
+  /** ISO YYYY-MM-DD. */
+  issuedOn: string | null;
+  status: string;
 }

@@ -1,9 +1,20 @@
+import { ReportShelf } from '@/components/accounting/ReportShelf';
 import { PageHeader } from '@/components/ui/page-header';
 import { Panel } from '@/components/ui/panel';
+import { canManageAccounting } from '@/lib/accounting/card';
 import { REPORT_KIND_LABEL, type ReportKind } from '@/lib/reports-shape';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
-import { BLOCKS, isBlockId, listRecipes, listReports, shareIsLive } from '@cortex/agent-tools';
+import { workspaceHref } from '@/lib/workspace-context';
+import {
+  BLOCKS,
+  bogotaToday,
+  isBlockId,
+  isModuleEnabled,
+  listRecipes,
+  listReports,
+  shareIsLive,
+} from '@cortex/agent-tools';
 import { clsx } from 'clsx';
 import { FileBarChart, Link2 } from 'lucide-react';
 import Link from 'next/link';
@@ -56,9 +67,11 @@ const KIND_TONE: Record<ReportKind, string> = {
 export default async function ReportsPage() {
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
-  const [rows, recipeRows] = await Promise.all([
+  const [rows, recipeRows, finance] = await Promise.all([
     listReports(db, { limit: 60 }),
     listRecipes(db, { limit: 12 }),
+    // Los reportes contables sólo salen con el módulo de finanzas encendido.
+    isModuleEnabled(db, 'finance').catch(() => false),
   ]);
 
   // Las etiquetas de los bloques se resuelven ACÁ, en el servidor. El
@@ -96,6 +109,21 @@ export default async function ReportsPage() {
         subtitle="Informes con texto y gráficos que se leen acá mismo. Cada uno queda guardado tal como se calculó y no cambia después, así que el de julio sigue diciendo en noviembre lo que decía en julio."
         icon={<FileBarChart className="h-5 w-5" />}
       />
+
+      {finance && (
+        <div className="mb-8">
+          <ReportShelf
+            workspaceId={user.organization.id}
+            chatHref={workspaceHref(user.organization.id, '/chat')}
+            canSend={canManageAccounting(user.role)}
+            periodLabel={new Intl.DateTimeFormat('es-CO', {
+              month: 'long',
+              year: 'numeric',
+              timeZone: 'America/Bogota',
+            }).format(new Date(`${bogotaToday()}T12:00:00-05:00`))}
+          />
+        </div>
+      )}
 
       <GenerateReport />
 

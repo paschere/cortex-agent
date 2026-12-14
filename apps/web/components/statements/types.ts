@@ -16,6 +16,9 @@ export interface StatementsLinks {
   finance: string;
   integrations: string;
   chat: string;
+  /** El estado de resultados del año para descargar (reportes contables). */
+  pdf?: string;
+  xlsx?: string;
 }
 
 export interface StatementsActions {

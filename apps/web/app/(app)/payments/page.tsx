@@ -1,3 +1,4 @@
+import { ReportDownload } from '@/components/accounting/ReportDownload';
 import { CarteraScreen } from '@/components/cartera/CarteraScreen';
 import { PageHeader } from '@/components/ui/page-header';
 import type { PaymentKind, PaymentState } from '@/lib/payments-shape';
@@ -206,13 +207,16 @@ export default async function PaymentsPage({
         subtitle="Quién te debe, cuánto está vencido y qué se espera cobrar. Los saldos son los de tu programa contable."
         icon={<Banknote className="h-5 w-5" aria-hidden />}
         actions={
-          <Link
-            href={askHref}
-            className="inline-flex min-h-11 items-center gap-2 rounded-pill bg-primary px-5 text-sm font-bold text-white transition-colors hover:bg-primary-strong"
-          >
-            <Sparkles className="h-4 w-4" aria-hidden />
-            Pregúntale a Cortex sobre la cartera
-          </Link>
+          <>
+            <ReportDownload report="cartera" workspaceId={user.organization.id} />
+            <Link
+              href={askHref}
+              className="inline-flex min-h-11 items-center gap-2 rounded-pill bg-primary px-5 text-sm font-bold text-white transition-colors hover:bg-primary-strong"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden />
+              Pregúntale a Cortex sobre la cartera
+            </Link>
+          </>
         }
       />
 

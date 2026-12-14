@@ -25,6 +25,7 @@ import {
   ArrowRight,
   BarChart3,
   CircleAlert,
+  FileDown,
   FileText,
   Info,
   Landmark,
@@ -126,6 +127,16 @@ export function StatementsScreen(props: StatementsScreenProps) {
                 )}
                 Traer de {props.providerLabel ?? 'el programa contable'}
               </button>
+            )}
+            {links.pdf && (
+              <a href={links.pdf} className={pillLink}>
+                <FileDown className="h-3.5 w-3.5" aria-hidden /> PDF
+              </a>
+            )}
+            {links.xlsx && (
+              <a href={links.xlsx} className={pillLink}>
+                Excel
+              </a>
             )}
             <Link href={links.budget} className={pillLink}>
               Presupuesto <ArrowRight className="h-3.5 w-3.5" aria-hidden />
