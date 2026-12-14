@@ -145,6 +145,18 @@ async function overdueWithContacts(db: SupabaseClient, today: string): Promise<S
   }));
 }
 
+/** Lo que espera en la cola de posibles duplicados (0249), y cuánto de eso cuenta doble hoy. */
+async function openDuplicates(db: SupabaseClient) {
+  const { data, error } = await db
+    .from('duplicate_reviews')
+    .select('auto_merged')
+    .eq('status', 'open')
+    .limit(1000);
+  if (error) throw error;
+  const rows = (data ?? []) as Array<{ auto_merged: boolean }>;
+  return { open: rows.length, countingTwice: rows.filter((r) => !r.auto_merged).length };
+}
+
 async function uncategorized(db: SupabaseClient) {
   const { data, error } = await db
     .from('ledger_movements')
@@ -340,6 +352,10 @@ export async function loadSnapshot(
   );
   // Fuentes que se quedaron mudas (sin fallar): aparte y en paralelo.
   const anomaliesRead = attempt('anomalias', () => loadAnomalySources(db, now));
+  // La cola de duplicados es un aviso: si no se puede leer, el plan sigue sin ella.
+  const duplicatesRead = modulesOn.has('finance')
+    ? openDuplicates(db).catch(() => undefined)
+    : Promise.resolve(undefined);
   const [overdueInvoices, risk, recon, ledger, syncs, commitments, team, approvals, forecast] =
     await Promise.all([
       attempt('cartera', () => overdueWithContacts(db, today)),
@@ -405,6 +421,7 @@ export async function loadSnapshot(
       })),
     })),
     uncategorized: ledger,
+    duplicates: await duplicatesRead,
     syncs,
     anomalySources,
     commitments: commitments?.map((c) => ({

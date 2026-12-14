@@ -165,6 +165,8 @@ export interface AutopilotSnapshot {
   };
   reconciliation?: SnapshotRecon[];
   uncategorized?: { count: number; amount: number; currency: string };
+  /** Pares de fuentes distintas que pueden ser el mismo hecho y nadie ha resuelto (0249). */
+  duplicates?: { open: number; countingTwice: number };
   syncs?: SnapshotSync[];
   commitments?: SnapshotCommitment[];
   taxObligations?: SnapshotTaxObligation[];
@@ -450,6 +452,22 @@ export function collectFinanzas(s: AutopilotSnapshot): PlanItem[] {
       dedupeKey: `libro:categorizar:${s.today}`,
       href: '/finance',
       undo: { href: '/finance', label: 'Corregir una categoría' },
+    });
+  const d = s.duplicates;
+  if (d && d.open > 0)
+    out.push({
+      area: 'finanzas',
+      title: `Revisar ${plural(d.open, 'posible duplicado', 'posibles duplicados')} entre fuentes`,
+      why:
+        d.countingTwice > 0
+          ? `${plural(d.open, 'par')} de facturas o movimientos llegaron por dos fuentes y no pude confirmar que sean lo mismo. ${d.countingTwice === 1 ? 'Uno está contando' : `${d.countingTwice} están contando`} dos veces en las cifras hasta que alguien decida.`
+          : `${plural(d.open, 'par')} de facturas o movimientos llegaron por dos fuentes; los conté una sola vez, pero sin el dato para confirmarlo. Míralos y dime si están bien unidos.`,
+      proposedAction: null,
+      effect: null,
+      risk: d.countingTwice > 0 ? 'medium' : 'low',
+      // Con la cuenta en la llave: vuelve a salir cuando aparecen pares nuevos, no cada día.
+      dedupeKey: `duplicados:${d.open}:${d.countingTwice}`,
+      href: '/payments#duplicados',
     });
   const cash = s.cash;
   for (const a of (cash?.alerts ?? []).filter(

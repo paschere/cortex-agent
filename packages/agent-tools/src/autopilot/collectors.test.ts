@@ -276,3 +276,37 @@ describe('el plan del día con la fotografía de Transportes Andinos', () => {
     expect(plan.items.some((i) => i.dedupeKey.startsWith('cobro:document'))).toBe(false);
   });
 });
+
+describe('posibles duplicados entre fuentes (0249)', () => {
+  it('avisa cuántos hay y cuántos cuentan doble', () => {
+    const items = collectFinanzas({
+      today: '2026-12-14',
+      duplicates: { open: 3, countingTwice: 1 },
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      area: 'finanzas',
+      risk: 'medium',
+      href: '/payments#duplicados',
+      proposedAction: null,
+    });
+    expect(items[0]?.title).toBe('Revisar 3 posibles duplicados entre fuentes');
+    expect(items[0]?.why).toContain('Uno está contando dos veces');
+  });
+
+  it('sin pares abiertos no dice nada, y la llave cambia con la cuenta', () => {
+    expect(
+      collectFinanzas({ today: '2026-12-14', duplicates: { open: 0, countingTwice: 0 } }),
+    ).toEqual([]);
+    const a = collectFinanzas({
+      today: '2026-12-14',
+      duplicates: { open: 2, countingTwice: 0 },
+    })[0];
+    const b = collectFinanzas({
+      today: '2026-12-15',
+      duplicates: { open: 3, countingTwice: 0 },
+    })[0];
+    expect(a?.risk).toBe('low');
+    expect(a?.dedupeKey).not.toBe(b?.dedupeKey);
+  });
+});
