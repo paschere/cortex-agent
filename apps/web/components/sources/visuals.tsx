@@ -123,7 +123,7 @@ export function IconTile({
   return (
     <span
       className={clsx(
-        'grid shrink-0 place-items-center rounded-sm',
+        'grid shrink-0 place-items-center rounded-[12px]',
         size === 'md' ? 'h-10 w-10' : 'h-8 w-8',
         TONE_CHIP[tone],
       )}
@@ -153,7 +153,7 @@ export function SourceTile({
       <IconTile icon={icon} tone={tone} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-extrabold text-ink">{title}</span>
+          <span className="font-display text-[15px] text-ink">{title}</span>
           {badge}
         </span>
         <span className="text-xs leading-relaxed text-ink-muted">{body}</span>

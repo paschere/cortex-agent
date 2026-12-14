@@ -40,10 +40,10 @@ export function ConnectCatalog({
   return (
     <section aria-labelledby={`${id}-title`} id={id} className="scroll-mt-6">
       <div className="mb-4">
-        <h2 id={`${id}-title`} className="text-lg font-extrabold tracking-tight text-ink">
+        <h2 id={`${id}-title`} className="font-display text-[26px] leading-none text-ink">
           Conecta algo nuevo
         </h2>
-        <p className="mt-1 max-w-2xl text-sm text-ink-muted">
+        <p className="mt-2 max-w-2xl text-sm text-ink-muted">
           Elige por lo que quieres traer. Cortex te muestra lo que encontró y pregunta antes de
           crear nada.
         </p>
@@ -55,7 +55,7 @@ export function ConnectCatalog({
             <a
               key={g.id}
               href={`#${g.id}`}
-              className="shrink-0 rounded-pill border border-border bg-surface px-3 py-1 text-xs font-semibold text-ink-muted transition-colors hover:border-border-strong hover:text-ink"
+              className="shrink-0 rounded-pill bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink-muted shadow-card transition-[transform,color] duration-150 hover:-translate-y-px hover:text-ink motion-reduce:transition-none motion-reduce:hover:translate-y-0"
             >
               {g.title}
             </a>
@@ -65,7 +65,7 @@ export function ConnectCatalog({
         {groups.map((group) =>
           group.folded ? (
             <details key={group.id} id={group.id} className="group scroll-mt-6">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3 shadow-card [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[18px] bg-surface px-5 py-3.5 shadow-card [&::-webkit-details-marker]:hidden">
                 <span>
                   <span className="text-sm font-extrabold text-ink">{group.title}</span>
                   <span className="ml-2 text-xs text-ink-faint">{group.hint}</span>
@@ -86,7 +86,7 @@ export function ConnectCatalog({
           ) : (
             <div key={group.id} id={group.id} className="scroll-mt-6">
               <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                <h3 className="text-base font-extrabold text-ink">{group.title}</h3>
+                <h3 className="font-display text-[17px] text-ink">{group.title}</h3>
                 <p className="text-xs text-ink-muted">{group.hint}</p>
               </div>
               {group.slot && slots?.[group.slot]}
@@ -232,7 +232,7 @@ export function CatalogCard({
   }
 
   return (
-    <article className="flex w-full flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card transition-colors hover:border-border-strong">
+    <article className="flex w-full flex-col gap-3 rounded-[22px] bg-surface p-5 shadow-card transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
       <SourceTile
         icon={CATALOG_ICON[item.icon]}
         tone={item.tone}

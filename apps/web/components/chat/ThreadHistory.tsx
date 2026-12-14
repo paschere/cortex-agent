@@ -318,10 +318,10 @@ function ThreadItem({
         aria-current={active ? 'page' : undefined}
         onClick={onNavigate}
         className={clsx(
-          'flex min-w-0 items-center gap-2 rounded-[10px] py-2 pl-2.5 pr-9 text-xs transition-colors duration-150 motion-reduce:transition-none',
+          'flex min-w-0 items-center gap-2 rounded-[14px] py-2.5 pl-3 pr-9 text-[13px] transition-colors duration-150 motion-reduce:transition-none',
           active
-            ? 'bg-surface font-semibold text-ink shadow-[0_0_0_1px_rgb(var(--border))]'
-            : 'text-ink hover:bg-surface/70',
+            ? 'bg-canvas font-semibold text-ink'
+            : 'text-ink-muted hover:bg-canvas/70 hover:text-ink',
         )}
       >
         {pinned && <Pin className="h-3 w-3 shrink-0 text-ink-faint" aria-hidden />}
@@ -423,8 +423,8 @@ function ThreadList({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-1.5 px-3 pb-2 pt-3">
-        <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] bg-surface px-2.5 text-xs shadow-[0_0_0_1px_rgb(var(--border))] focus-within:shadow-[0_0_0_2px_rgb(var(--primary)/0.45)]">
+      <div className="flex items-center gap-1.5 px-3 pb-2.5 pt-3.5">
+        <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-pill bg-canvas px-3.5 text-xs focus-within:shadow-[0_0_0_1.5px_rgb(var(--ink))]">
           <Search className="h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden />
           <input
             type="search"
@@ -450,13 +450,16 @@ function ThreadList({
           onClick={onNavigate}
           aria-label="Nuevo chat"
           title="Nuevo chat"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-primary text-white transition-colors duration-150 hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-colors duration-150 hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none"
         >
           <Plus className="h-[15px] w-[15px]" strokeWidth={2} aria-hidden />
         </Link>
       </div>
 
-      <fieldset aria-label="Filtrar chats" className="m-0 flex items-center gap-1 border-0 px-3 pb-2">
+      <fieldset
+        aria-label="Filtrar chats"
+        className="m-0 flex items-center gap-1 border-0 px-3 pb-2"
+      >
         {filters.map((f) => (
           <button
             key={f.key}
@@ -467,7 +470,7 @@ function ThreadList({
               'inline-flex h-[26px] items-center gap-1.5 rounded-pill px-2.5 text-micro transition-colors duration-150 motion-reduce:transition-none',
               filter === f.key
                 ? 'bg-ink font-semibold text-canvas'
-                : 'text-ink-muted hover:bg-surface hover:text-ink',
+                : 'text-ink-muted hover:bg-canvas hover:text-ink',
             )}
           >
             {f.label}
@@ -482,7 +485,7 @@ function ThreadList({
             onClick={onCollapse}
             aria-label="Ocultar lista de chats"
             title="Ocultar lista"
-            className="ml-auto hidden shrink-0 rounded-full p-1.5 text-ink-faint transition-colors duration-150 hover:bg-surface hover:text-ink lg:inline-flex motion-reduce:transition-none"
+            className="ml-auto hidden shrink-0 rounded-full p-1.5 text-ink-faint transition-colors duration-150 hover:bg-canvas hover:text-ink lg:inline-flex motion-reduce:transition-none"
           >
             <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -586,7 +589,10 @@ export function ThreadAside() {
   const collapsed = useCollapsed();
   if (collapsed) return null;
   return (
-    <aside aria-label="Lista de chats" className="hidden w-64 shrink-0 lg:block">
+    <aside
+      aria-label="Lista de chats"
+      className="hidden w-[272px] shrink-0 overflow-hidden rounded-[26px] bg-surface shadow-card lg:block"
+    >
       <ThreadList onCollapse={() => writeLS(KEY_COLLAPSED, '1')} />
     </aside>
   );
@@ -613,7 +619,11 @@ export function ThreadHistory() {
         href="/chat"
         title="Nuevo chat"
         aria-label="Nuevo chat"
-        className={clsx(btn, 'hover:bg-primary-soft hover:text-primary-ink', !collapsed && 'lg:hidden')}
+        className={clsx(
+          btn,
+          'hover:bg-primary-soft hover:text-primary-ink',
+          !collapsed && 'lg:hidden',
+        )}
       >
         <SquarePen strokeWidth={1.75} className="h-[18px] w-[18px]" />
       </Link>

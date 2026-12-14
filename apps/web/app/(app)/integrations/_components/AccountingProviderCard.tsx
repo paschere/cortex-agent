@@ -11,7 +11,7 @@ import {
 } from '@/lib/accounting/card';
 import type { AccountingSelection } from '@cortex/agent-tools';
 import { clsx } from 'clsx';
-import { Calculator } from 'lucide-react';
+import { ArrowRight, Calculator, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
@@ -36,7 +36,11 @@ import {
  */
 
 const FIELD =
-  'mt-1 w-full rounded-sm border border-border bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-primary disabled:opacity-50';
+  'mt-1.5 w-full rounded-[12px] border-0 bg-canvas px-3.5 py-2.5 text-sm text-ink outline-none transition-shadow placeholder:text-ink-faint focus:shadow-[0_0_0_1.5px_rgb(var(--ink))] disabled:opacity-50';
+
+/** Acciones de segunda fila: texto, no cinco botones del mismo peso. */
+const QUIET =
+  'rounded-[6px] underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50';
 
 const TONE: Record<CardTone, { pill: string; label: string }> = {
   ok: { pill: 'bg-emerald-soft text-emerald', label: 'Al día' },
@@ -69,13 +73,60 @@ function EntityPicker({
     ...g,
     entities: g.entities.filter((e) => offered.has(e)),
   })).filter((g) => g.entities.length);
+  const total = groups.reduce((n, g) => n + g.entities.length, 0);
+  const chosen = groups.reduce((n, g) => n + g.entities.filter((e) => value.includes(e)).length, 0);
+  // Todo viene encendido: la lista de treinta pastillas sólo se abre si alguien
+  // quiere apagar algo. Plegada dice cuánto se trae, que es lo que importa.
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <div className="mt-3 flex items-center gap-3 rounded-[14px] bg-canvas px-3.5 py-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-semibold text-ink">Qué traer</div>
+          <div className="mt-0.5 text-xs leading-snug text-ink-muted">
+            {chosen === total ? (
+              <>
+                Todo: <span className="tabular">{total}</span> tipos de datos
+              </>
+            ) : (
+              <>
+                <span className="tabular">{chosen}</span> de{' '}
+                <span className="tabular">{total}</span> tipos de datos
+              </>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-pill bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-card transition-transform duration-150 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        >
+          Elegir <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+        </button>
+      </div>
+    );
   return (
-    <fieldset className="mt-3">
-      <legend className="text-xs font-semibold text-ink">Qué traer</legend>
-      <p className="mt-0.5 text-xs leading-snug text-ink-muted">
-        Se trae todo por defecto. Apaga lo que no quieras: queda sin sincronizar, y la tabla que ya
-        existe se conserva.
-      </p>
+    <fieldset className="mt-3 rounded-[14px] bg-canvas px-3.5 py-3">
+      <legend className="sr-only">Qué traer</legend>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-semibold text-ink">Qué traer</div>
+          <p className="mt-0.5 text-xs leading-snug text-ink-muted">
+            Se trae todo por defecto. Apaga lo que no quieras: queda sin sincronizar, y la tabla que
+            ya existe se conserva.
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-expanded
+          onClick={() => setOpen(false)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-pill px-2 py-1 text-xs font-semibold text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          Listo <ChevronDown className="h-3.5 w-3.5 rotate-180" aria-hidden />
+        </button>
+      </div>
       {groups.map((group) => (
         <div key={group.title} className="mt-2">
           <div className="text-micro font-semibold uppercase tracking-wide text-ink-muted">
@@ -94,10 +145,10 @@ function EntityPicker({
                     onChange(on ? value.filter((e) => e !== entity) : [...value, entity])
                   }
                   className={clsx(
-                    'rounded-pill border px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50',
+                    'rounded-pill px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50',
                     on
-                      ? 'border-primary bg-primary-soft text-primary'
-                      : 'border-border bg-surface text-ink-muted hover:bg-surface-2',
+                      ? 'bg-ink text-canvas'
+                      : 'bg-surface text-ink-faint line-through decoration-ink-faint/50 hover:text-ink',
                   )}
                 >
                   {entityLabel(card, entity)}
@@ -108,7 +159,7 @@ function EntityPicker({
         </div>
       ))}
       {card.provider.options.includes('payroll') ? (
-        <p className="mt-1.5 text-xs leading-snug text-ink-muted">
+        <p className="mt-2 text-xs leading-snug text-ink-muted">
           Nómina: {card.provider.name} no tiene API de nómina; se leen los comprobantes contables de
           nómina (cuentas 5105, 2505, 2370…). Es confidencial: el detalle por persona lo ve sólo
           quien administra la empresa (cada lectura queda en la auditoría), el resto ve totales.
@@ -133,7 +184,7 @@ function ScheduleFields({
   disabled: boolean;
 }) {
   return (
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+    <div className="mt-3 grid gap-3">
       <label className="block text-xs font-semibold text-ink">
         Cada cuánto
         <select
@@ -149,7 +200,7 @@ function ScheduleFields({
           ))}
         </select>
       </label>
-      <label className="flex items-center gap-2 self-end pb-2 text-xs text-ink-muted">
+      <label className="flex items-center gap-2 text-xs text-ink-muted">
         <input
           type="checkbox"
           checked={notify}
@@ -165,9 +216,12 @@ function ScheduleFields({
 export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [mode, setMode] = useState<'view' | 'connect' | 'settings' | 'confirm-disconnect'>(
-    card.connected ? 'view' : 'connect',
+  // Sin conectar arranca PLEGADA: nombre, una línea y «Conectar». El formulario
+  // (llaves, qué traer, cada cuánto) aparece al pedirlo, no tres a la vez.
+  const [mode, setMode] = useState<'idle' | 'view' | 'connect' | 'settings' | 'confirm-disconnect'>(
+    card.connected ? 'view' : 'idle',
   );
+  const back = () => setMode(card.connected ? 'view' : 'idle');
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [entities, setEntities] = useState<AccountingSelection[]>(card.entities);
   const [intervalMinutes, setIntervalMinutes] = useState<number>(card.intervalMinutes);
@@ -193,7 +247,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
 
   if (!card.provider.available)
     return (
-      <div className="flex h-full flex-col gap-2 rounded-card border border-dashed border-border-strong bg-surface/60 p-4">
+      <div className="flex flex-col gap-2 rounded-[22px] bg-surface/60 p-5">
         <div className="flex items-center gap-3">
           <IconTile icon={Calculator} tone="neutral" />
           <span className="min-w-0 flex-1 text-sm font-extrabold text-ink">{name}</span>
@@ -225,11 +279,16 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card">
+    <div
+      className={clsx(
+        'flex flex-col gap-3 rounded-[22px] bg-surface p-5 shadow-card transition-shadow duration-200 motion-reduce:transition-none',
+        mode !== 'idle' && mode !== 'view' && 'shadow-pop',
+      )}
+    >
       <div className="flex items-start gap-3">
         <IconTile icon={Calculator} tone="amber" />
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-extrabold text-ink">{name}</div>
+          <div className="font-display text-[17px] leading-tight text-ink">{name}</div>
           {card.accountLabel ? (
             <div className="mt-0.5 truncate text-xs text-ink-muted">
               Cuenta: {card.accountLabel}
@@ -239,13 +298,32 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
           )}
         </div>
         <span
-          className={clsx('shrink-0 rounded-pill px-2.5 py-0.5 text-micro font-bold', tone.pill)}
+          className={clsx('shrink-0 rounded-pill px-2.5 py-1 text-micro font-semibold', tone.pill)}
         >
           {tone.label}
         </span>
       </div>
 
       {card.connected && <p className="text-xs leading-snug text-ink-muted">{card.status}</p>}
+
+      {mode === 'idle' && (
+        <>
+          <p className="text-xs leading-relaxed text-ink-muted">
+            Trae solo clientes, productos, facturas y pagos. Sólo lectura: Cortex no escribe en{' '}
+            {name}.
+          </p>
+          {setupMissing && (
+            <p className="rounded-[12px] bg-amber-soft px-3 py-2 text-xs leading-snug text-amber">
+              {setupMissing}
+            </p>
+          )}
+          <div className="pt-1">
+            <Button type="button" onClick={() => setMode('connect')}>
+              Conectar {name} <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden />
+            </Button>
+          </div>
+        </>
+      )}
 
       {card.error && (
         <p className="rounded-sm bg-rose-soft px-3 py-2 text-xs leading-relaxed text-ink">
@@ -254,7 +332,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
       )}
 
       {card.connected && mode === 'view' && card.lines.length > 0 && (
-        <ul className="space-y-1.5 border-t border-border pt-3">
+        <ul className="space-y-1.5 rounded-[14px] bg-canvas px-3.5 py-3">
           {card.lines.map((line) => (
             <li key={line.entity} className="text-xs leading-snug">
               {line.href ? (
@@ -275,7 +353,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
 
       {mode === 'connect' && oauth && (
         <form
-          className="border-t border-border pt-3"
+          className="pt-1"
           onSubmit={(e) => {
             e.preventDefault();
             startOauth();
@@ -283,7 +361,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
         >
           <p className="text-xs leading-snug text-ink-muted">{card.provider.credentialsHelp}</p>
           {setupMissing && (
-            <p className="mt-3 rounded-card border border-amber/30 bg-amber-soft px-3 py-2 text-xs text-amber">
+            <p className="mt-3 rounded-[12px] bg-amber-soft px-3 py-2 text-xs leading-snug text-amber">
               {setupMissing}
             </p>
           )}
@@ -311,23 +389,16 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
             >
               {redirecting ? 'Abriendo…' : `Conectar con ${name}`}
             </Button>
-            {card.connected && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={redirecting}
-                onClick={() => setMode('view')}
-              >
-                Cancelar
-              </Button>
-            )}
+            <Button type="button" variant="ghost" disabled={redirecting} onClick={back}>
+              Cancelar
+            </Button>
           </div>
         </form>
       )}
 
       {mode === 'connect' && !oauth && (
         <form
-          className="border-t border-border pt-3"
+          className="pt-1"
           onSubmit={(e) => {
             e.preventDefault();
             if (!credentialsReady || !entities.length) return;
@@ -376,23 +447,16 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
             <Button type="submit" disabled={pending || !credentialsReady || !entities.length}>
               {pending ? 'Probando…' : 'Probar y conectar'}
             </Button>
-            {card.connected && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => setMode('view')}
-              >
-                Cancelar
-              </Button>
-            )}
+            <Button type="button" variant="ghost" disabled={pending} onClick={back}>
+              Cancelar
+            </Button>
           </div>
         </form>
       )}
 
       {mode === 'settings' && (
         <form
-          className="border-t border-border pt-3"
+          className="pt-1"
           onSubmit={(e) => {
             e.preventDefault();
             if (!entities.length) return;
@@ -443,7 +507,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
       )}
 
       {mode === 'confirm-disconnect' && (
-        <div className="rounded-card border border-rose/30 bg-rose-soft p-3 text-xs text-rose">
+        <div className="rounded-[14px] bg-rose-soft p-3.5 text-xs text-rose">
           <p>
             ¿Desconectar {name}? Se borra la llave y deja de traer datos. Las tablas, la cartera y
             los pagos que ya se trajeron se quedan.
@@ -456,7 +520,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
               onClick={() =>
                 run(
                   () => disconnectAccountingProgram({ provider: card.provider.id }),
-                  () => setMode('connect'),
+                  () => setMode('idle'),
                 )
               }
             >
@@ -475,7 +539,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
       )}
 
       {card.connected && mode === 'view' && (
-        <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
+        <div className="flex flex-wrap gap-2 pt-1">
           <Button
             type="button"
             disabled={pending || !card.enabled}
@@ -491,42 +555,44 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
           >
             Ajustes
           </Button>
+        </div>
+      )}
+      {card.connected && mode === 'view' && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-semibold text-ink-muted">
           {card.provider.id === 'siigo' ? (
-            <Button
+            <button
               type="button"
-              variant="outline"
+              className={QUIET}
               disabled={pending || !card.enabled}
               onClick={() => run(() => enableSiigoStockWebhook())}
             >
               Avisos de inventario
-            </Button>
+            </button>
           ) : null}
-          <Button
+          <button
             type="button"
-            variant="ghost"
+            className={QUIET}
             disabled={pending}
             onClick={() => setMode('connect')}
           >
             {oauth ? 'Volver a conectar' : 'Cambiar llave'}
-          </Button>
-          <Button
+          </button>
+          <button
             type="button"
-            variant="ghost"
+            className={clsx(QUIET, 'hover:!text-rose')}
             disabled={pending}
             onClick={() => setMode('confirm-disconnect')}
           >
             Desconectar
-          </Button>
+          </button>
         </div>
       )}
 
       {message && (
         <output
           className={clsx(
-            'rounded-card px-3 py-2 text-xs',
-            message.ok
-              ? 'border border-emerald/30 bg-emerald-soft text-emerald'
-              : 'border border-rose/30 bg-rose-soft text-rose',
+            'rounded-[12px] px-3 py-2 text-xs',
+            message.ok ? 'bg-emerald-soft text-emerald' : 'bg-rose-soft text-rose',
           )}
         >
           {message.text}

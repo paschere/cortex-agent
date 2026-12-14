@@ -125,9 +125,9 @@ const signals = [
 ] as const;
 
 const PRIMARY_PILL =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-pill bg-primary px-4 text-xs font-bold text-white transition-colors hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-pill bg-ink px-4 text-xs font-semibold text-canvas transition-transform duration-150 hover:-translate-y-px active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 motion-reduce:transition-none motion-reduce:hover:translate-y-0';
 const QUIET_PILL =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-pill border border-border bg-surface px-3 text-xs font-semibold text-ink-muted transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-pill bg-canvas px-3 text-xs font-semibold text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
 const ICON_PILL =
   'grid h-9 w-9 shrink-0 place-items-center rounded-pill text-ink-faint transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
 
@@ -143,6 +143,7 @@ function Tile({
   loading,
   title,
   className,
+  hero,
 }: {
   label: string;
   value: React.ReactNode;
@@ -151,27 +152,57 @@ function Tile({
   loading?: boolean;
   title?: string;
   className?: string;
+  /** La cifra que manda: ficha de tinta, el doble de ancha. La cifra NUNCA se corta. */
+  hero?: boolean;
 }) {
   return (
-    <div className={clsx('min-w-0 px-4 py-4 sm:px-5 sm:py-5', className)}>
-      <p className="truncate text-xs font-semibold text-ink-muted">{label}</p>
+    <div
+      className={clsx(
+        'flex min-w-0 flex-col rounded-[22px] px-5 py-5',
+        hero ? 'bg-neutral-950 text-white' : 'bg-surface shadow-card',
+        className,
+      )}
+    >
+      <p
+        className={clsx(
+          'flex items-center gap-2 text-xs font-semibold',
+          hero ? 'text-white/60' : 'text-ink-muted',
+        )}
+      >
+        {hero && tone === 'rose' && (
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-rose-400" />
+        )}
+        <span className="truncate">{label}</span>
+      </p>
       {loading ? (
-        <span className="mt-3 block h-9 w-28 animate-pulse rounded-sm bg-surface-2" />
+        <span
+          className={clsx(
+            'mt-3 block h-9 w-28 animate-pulse rounded-sm',
+            hero ? 'bg-white/15' : 'bg-surface-2',
+          )}
+        />
       ) : (
         <p
           title={title}
           className={clsx(
-            'stat-num mt-2 truncate text-xl sm:text-display',
-            tone === 'rose' && 'text-rose',
-            tone === 'amber' && 'text-amber',
-            tone === 'emerald' && 'text-emerald',
-            !tone && 'text-ink',
+            // Se parte sólo en los espacios («$ 1,9 mil / millones»), nunca a mitad de cifra.
+            'stat-num mt-2 text-balance leading-[1.05]',
+            hero ? 'text-[32px] text-white sm:text-[40px]' : 'text-[26px] sm:text-[30px]',
+            !hero && tone === 'rose' && 'text-rose',
+            !hero && tone === 'amber' && 'text-amber',
+            !hero && tone === 'emerald' && 'text-emerald',
+            !hero && !tone && 'text-ink',
           )}
         >
           {value}
         </p>
       )}
-      <p className="mt-1 line-clamp-2 text-micro text-ink-faint sm:truncate">
+      <p
+        className={clsx(
+          'mt-auto line-clamp-2 pt-2 text-micro',
+          hero ? 'text-white/60' : 'text-ink-faint',
+        )}
+      >
         {loading ? 'Leyendo…' : caption}
       </p>
     </div>
@@ -201,6 +232,8 @@ function TotalsBand({
     owned && (
       <Tile
         key="risk"
+        hero
+        className="col-span-2 lg:col-span-1"
         label="Plata en riesgo"
         loading={loading}
         value={t.riskMissing === t.owned ? 'Sin dato' : compactCop(t.riskCop)}
@@ -216,6 +249,7 @@ function TotalsBand({
     owned && (
       <Tile
         key="recovered"
+        className="col-span-2 lg:col-span-1"
         label="Recuperado este mes"
         loading={loading}
         value={t.recoveredMissing === t.owned ? 'Sin dato' : compactCop(t.recoveredCop)}
@@ -249,6 +283,7 @@ function TotalsBand({
     ),
     <Tile
       key="attention"
+      {...(owned ? { className: 'col-span-2 lg:col-span-1' } : {})}
       label="Empresas que piden atención"
       loading={loading && owned}
       value={
@@ -266,10 +301,10 @@ function TotalsBand({
     <section
       aria-label="Tus empresas hoy"
       className={clsx(
-        'grid overflow-hidden rounded-card border border-border bg-surface shadow-card',
-        'grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1',
-        tiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-2',
-        'divide-x divide-y divide-border lg:divide-y-0',
+        // Fichas sueltas sobre el piso, no una tira con filetes: la plata en
+        // riesgo es la de tinta y ocupa dos columnas, así su cifra cabe entera.
+        'stagger-rise grid grid-cols-2 gap-3',
+        tiles.length === 5 ? 'lg:grid-cols-[2fr_1.5fr_1fr_1fr_1fr]' : 'lg:grid-cols-2',
       )}
     >
       {tiles}
@@ -305,8 +340,8 @@ function CompanyCard({
   return (
     <article
       className={clsx(
-        'flex min-w-0 flex-col overflow-hidden rounded-card border bg-surface shadow-card',
-        row.active ? 'border-primary/40' : 'border-border',
+        'flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-surface transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+        row.active ? 'shadow-[0_0_0_1.5px_rgb(var(--ink))]' : 'shadow-card',
       )}
     >
       <header className="flex items-start gap-3 px-4 pb-3 pt-4">
@@ -318,7 +353,7 @@ function CompanyCard({
           <BrandMark name={row.name} brand={business?.brand} />
         )}
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-bold text-ink">
+          <h3 className="truncate font-display text-[17px] text-ink">
             {row.owned ? (
               <Link
                 href={`/overview/companies/${encodeURIComponent(row.id)}`}
@@ -353,7 +388,7 @@ function CompanyCard({
       )}
 
       {row.owned ? (
-        <div className="border-t border-border px-4 py-4">
+        <div className="mx-2 rounded-[16px] bg-canvas px-3 py-3.5">
           <BusinessFacts
             business={loading && business === undefined ? undefined : (business ?? null)}
             decisions={decisions}
@@ -361,12 +396,9 @@ function CompanyCard({
           />
         </div>
       ) : row.pulse.status === 'ready' ? (
-        <dl className="grid grid-cols-4 border-t border-border">
+        <dl className="mx-2 grid grid-cols-4 rounded-[16px] bg-canvas">
           {signals.map(({ key, label, Icon }, index) => (
-            <div
-              key={key}
-              className={clsx('min-w-0 px-3 py-3', index > 0 && 'border-l border-border')}
-            >
+            <div key={key} className="min-w-0 px-3 py-3">
               <dt className="flex items-center gap-1 text-micro text-ink-faint">
                 <Icon className="h-3 w-3 shrink-0" aria-hidden />
                 <span className="truncate">{label}</span>
@@ -378,12 +410,12 @@ function CompanyCard({
           ))}
         </dl>
       ) : (
-        <p className="border-t border-border px-4 py-4 text-xs leading-relaxed text-ink-muted">
+        <p className="mx-2 rounded-[16px] bg-canvas px-3 py-3.5 text-xs leading-relaxed text-ink-muted">
           Cortex no pudo leer este espacio ahora. Los demás siguen separados y disponibles.
         </p>
       )}
 
-      <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
+      <footer className="mt-auto flex flex-wrap items-center gap-2 px-3 py-3">
         <OpenWorkspace workspaceId={row.id} href="/dashboard" className={PRIMARY_PILL}>
           Entrar <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </OpenWorkspace>
@@ -702,25 +734,24 @@ export function FounderOverview({
     <div className="space-y-6">
       <TotalsBand rows={rows} business={business} loading={loading} companies={companies} />
 
-      <section
-        aria-labelledby="donde-actuar"
-        className="rounded-card border border-border bg-surface p-4 shadow-card sm:p-5"
-      >
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="donde-actuar" className="text-lg font-extrabold text-ink">
+      <section aria-labelledby="donde-actuar" className="rounded-[30px] bg-neutral-950 p-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pb-4 pt-4 sm:px-5">
+          <h2 id="donde-actuar" className="font-display text-[26px] leading-none text-white">
             Dónde actuar hoy
           </h2>
-          <p className="text-micro text-ink-faint">
+          <p className="text-xs text-white/60">
             Lo más importante entre todas tus empresas, primero lo que más pesa.
           </p>
         </div>
-        <ActNowList items={actNow} loading={loading && ownedCount > 0} />
+        <div className="rounded-[24px] bg-surface p-2 sm:p-3">
+          <ActNowList items={actNow} loading={loading && ownedCount > 0} />
+        </div>
       </section>
 
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
         <div className="min-w-0">
-          <h2 className="text-lg font-extrabold text-ink">Tus empresas</h2>
-          <p className="mt-1 text-xs text-ink-muted">
+          <h2 className="font-display text-[26px] leading-none text-ink">Tus empresas</h2>
+          <p className="mt-2 text-xs text-ink-muted">
             Cada una mantiene sus datos, conexiones y cerebro separados. «Entrar» la abre en esta
             pestaña sin cambiar las demás.
           </p>
@@ -729,7 +760,7 @@ export function FounderOverview({
           <Link href="/notifications" className={QUIET_PILL}>
             <Bell className="h-4 w-4" aria-hidden /> Bandeja global
           </Link>
-          <fieldset className="hidden rounded-pill border border-border bg-surface p-0.5 md:inline-flex">
+          <fieldset className="hidden rounded-pill bg-surface p-1 shadow-card md:inline-flex">
             <legend className="sr-only">Vista</legend>
             {(
               [
@@ -744,9 +775,7 @@ export function FounderOverview({
                 onClick={() => chooseView(id)}
                 className={clsx(
                   'inline-flex min-h-8 items-center gap-1.5 rounded-pill px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                  view === id
-                    ? 'bg-primary-soft text-primary-ink'
-                    : 'text-ink-muted hover:text-ink',
+                  view === id ? 'bg-ink text-canvas' : 'text-ink-muted hover:text-ink',
                 )}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden />
@@ -772,10 +801,10 @@ export function FounderOverview({
                 aria-pressed={selected}
                 onClick={() => setFilter(item.id)}
                 className={clsx(
-                  'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                  'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                   selected
-                    ? 'border-primary/40 bg-primary-soft text-primary-ink'
-                    : 'border-border bg-surface text-ink-muted hover:border-border-strong hover:text-ink',
+                    ? 'bg-ink text-canvas'
+                    : 'bg-surface text-ink-muted shadow-card hover:text-ink',
                 )}
               >
                 {item.label}

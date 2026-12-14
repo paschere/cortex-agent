@@ -100,7 +100,7 @@ export function AccountingCardsGrid({
           vuelve a cargar la página en un momento.
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map((card) => (
           <AccountingProviderCard key={card.provider.id} card={card} />
         ))}

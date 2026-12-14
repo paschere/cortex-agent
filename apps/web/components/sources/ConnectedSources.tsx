@@ -86,41 +86,47 @@ export function ConnectedSources({
       : sources;
 
   return (
-    <section aria-labelledby="conectado-title" className="flex flex-col gap-4">
+    // La ficha de tinta con su hoja adentro (la misma de «Hoy»): lo conectado es
+    // lo primero que se mira, y se lee como un solo objeto, no como una grilla.
+    <section
+      aria-labelledby="conectado-title"
+      className="flex flex-col rounded-[30px] bg-neutral-950 p-2"
+    >
       <HealthSummary
         health={health}
         filter={filter}
         onFilter={(f) => setFilter(f)}
         connectAnchor={connectAnchor}
       />
+      <div className="flex flex-col gap-3 rounded-[24px] bg-canvas p-3 sm:p-4">
+        {unread.length > 0 && (
+          <output className="flex items-start gap-2 rounded-[14px] bg-amber-soft px-4 py-3 text-xs leading-relaxed text-amber">
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>
+              No se pudo leer {unread.join(', ')}. Lo que esté conectado ahí sigue conectado; vuelve
+              a cargar la página en un momento.
+            </span>
+          </output>
+        )}
 
-      {unread.length > 0 && (
-        <output className="flex items-start gap-2 rounded-card border border-amber/30 bg-amber-soft px-4 py-3 text-xs leading-relaxed text-amber">
-          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span>
-            No se pudo leer {unread.join(', ')}. Lo que esté conectado ahí sigue conectado; vuelve a
-            cargar la página en un momento.
-          </span>
-        </output>
-      )}
-
-      {sources.length === 0 ? (
-        <EmptyConnected connectAnchor={connectAnchor} />
-      ) : (
-        <ul
-          className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
-          aria-label={filter === 'problems' ? 'Conexiones con problemas' : 'Conexiones'}
-        >
-          {visible.map((source) => (
-            <li key={source.key} className="flex">
-              <SourceStatusCard source={source} actions={actions} workspaceId={workspaceId} />
-            </li>
-          ))}
-          {filter === 'problems' && problems === 0 && (
-            <li className="text-sm text-ink-muted">Nada pide atención. Todo está al día.</li>
-          )}
-        </ul>
-      )}
+        {sources.length === 0 ? (
+          <EmptyConnected connectAnchor={connectAnchor} />
+        ) : (
+          <ul
+            className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+            aria-label={filter === 'problems' ? 'Conexiones con problemas' : 'Conexiones'}
+          >
+            {visible.map((source) => (
+              <li key={source.key} className="flex">
+                <SourceStatusCard source={source} actions={actions} workspaceId={workspaceId} />
+              </li>
+            ))}
+            {filter === 'problems' && problems === 0 && (
+              <li className="text-sm text-ink-muted">Nada pide atención. Todo está al día.</li>
+            )}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -145,22 +151,22 @@ function HealthSummary({
     { n: health.paused, label: 'en pausa', tone: 'paused' },
   ];
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-4 px-4 pb-4 pt-4 sm:px-5">
       <div className="min-w-0">
-        <h2 id="conectado-title" className="text-lg font-extrabold tracking-tight text-ink">
+        <h2 id="conectado-title" className="font-display text-[26px] leading-none text-white">
           Conectado
         </h2>
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-ink-muted">
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-white/60">
           {health.total === 0 ? (
             <span>Nada conectado todavía.</span>
           ) : (
             <>
-              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                 {problems === 0 ? (
-                  <CircleCheck className="h-4 w-4 text-emerald" aria-hidden />
+                  <CircleCheck className="h-4 w-4 text-emerald-400" aria-hidden />
                 ) : (
                   <TriangleAlert
-                    className={clsx('h-4 w-4', health.errors ? 'text-rose' : 'text-amber')}
+                    className={clsx('h-4 w-4', health.errors ? 'text-rose-400' : 'text-amber-300')}
                     aria-hidden
                   />
                 )}
@@ -172,7 +178,7 @@ function HealthSummary({
                   .map((p) => (
                     <span
                       key={p.tone}
-                      className="inline-flex items-center gap-1.5 rounded-pill bg-surface px-2.5 py-0.5 text-micro font-semibold text-ink-muted shadow-card"
+                      className="inline-flex items-center gap-1.5 rounded-pill bg-white/10 px-2.5 py-1 text-micro font-semibold text-white/80"
                     >
                       <span className={clsx('h-1.5 w-1.5 rounded-full', STATUS_DOT[p.tone])} />
                       <span className="tabular">{p.n}</span> {p.label}
@@ -186,7 +192,7 @@ function HealthSummary({
       <div className="flex flex-wrap items-center gap-2">
         {problems > 0 && (
           <fieldset
-            className="inline-flex rounded-pill border border-border bg-surface p-0.5"
+            className="inline-flex rounded-pill bg-white/10 p-0.5"
             aria-label="Filtrar conexiones"
           >
             {(
@@ -202,7 +208,7 @@ function HealthSummary({
                 onClick={() => onFilter(value)}
                 className={clsx(
                   'rounded-pill px-3 py-1 text-xs font-semibold transition-colors',
-                  filter === value ? 'bg-ink text-surface' : 'text-ink-muted hover:text-ink',
+                  filter === value ? 'bg-white text-neutral-950' : 'text-white/70 hover:text-white',
                 )}
               >
                 <span className="tabular">{label}</span>
@@ -212,7 +218,7 @@ function HealthSummary({
         )}
         <a
           href={connectAnchor}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-pill border border-border-strong bg-surface px-4 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-pill bg-white px-4 text-xs font-semibold text-neutral-950 transition-transform duration-150 hover:-translate-y-px active:scale-[0.97] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden /> Conectar algo nuevo
         </a>
@@ -223,7 +229,7 @@ function HealthSummary({
 
 function EmptyConnected({ connectAnchor }: { connectAnchor: string }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-card border border-dashed border-border-strong bg-surface/60 p-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col items-start gap-3 rounded-[18px] bg-surface p-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="max-w-xl">
         <p className="text-base font-extrabold text-ink">Todavía no hay nada conectado</p>
         <p className="mt-1 text-sm leading-relaxed text-ink-muted">
@@ -280,15 +286,15 @@ export function SourceStatusCard({
   return (
     <article
       className={clsx(
-        'flex w-full flex-col gap-3 rounded-card border bg-surface p-4 shadow-card',
-        source.tone === 'error' ? 'border-rose/30' : 'border-border',
+        'flex w-full flex-col gap-3 rounded-[18px] bg-surface p-4',
+        source.tone === 'error' && 'shadow-[0_0_0_1.5px_rgb(var(--rose)/0.45)]',
       )}
       aria-label={`${source.name}: ${source.status}`}
     >
       <header className="flex items-start gap-3">
         <IconTile icon={KIND_ICON[source.kind]} tone={KIND_TONE[source.kind]} />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-extrabold text-ink" title={source.name}>
+          <h3 className="truncate font-display text-[15px] text-ink" title={source.name}>
             {source.name}
           </h3>
           {source.detail && (

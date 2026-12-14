@@ -333,6 +333,14 @@ export function BusinessFacts({
 
 /* ------------------------------------------------------------------------- */
 
+/** El renglón entero toma el tinte de su tono: se lee de un vistazo cuál pesa. */
+const ITEM_TINT: Record<ActionItem['tone'], string> = {
+  rose: 'bg-rose-soft',
+  amber: 'bg-amber-soft',
+  primary: 'bg-canvas',
+  neutral: 'bg-canvas',
+};
+
 const ITEM_DOT: Record<ActionItem['tone'], string> = {
   rose: 'bg-rose',
   amber: 'bg-amber',
@@ -355,7 +363,7 @@ export function ActNowList({
     return (
       <ul className="space-y-2" aria-busy>
         {[0, 1, 2].map((i) => (
-          <li key={i} className="flex items-center gap-3 rounded-sm bg-surface-2/60 px-3 py-3">
+          <li key={i} className="flex items-center gap-3 rounded-[16px] bg-canvas px-4 py-3.5">
             <Skeleton className="h-2 w-2 rounded-full" />
             <Skeleton className="h-4 flex-1" />
             <Skeleton className="h-7 w-20 rounded-pill" />
@@ -365,19 +373,22 @@ export function ActNowList({
     );
   if (items.length === 0)
     return (
-      <p className="rounded-sm bg-surface-2/60 px-3 py-4 text-sm text-ink-muted">
+      <p className="rounded-[16px] bg-emerald-soft px-4 py-4 text-sm text-ink">
         Nada urgente hoy en tus empresas. Cuando algo se venza, se caiga o te espere, aparece aquí
         primero.
       </p>
     );
   return (
-    <ol className="space-y-1.5">
+    <ol className="stagger-rise space-y-1.5">
       {items.map((item, index) => (
         <li
           key={item.id}
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-sm bg-surface-2/60 px-3 py-2.5"
+          className={clsx(
+            'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-[16px] px-4 py-3',
+            ITEM_TINT[item.tone],
+          )}
         >
-          <span className="tabular w-4 shrink-0 text-center text-micro text-ink-faint">
+          <span className="tabular w-4 shrink-0 text-center text-micro font-semibold text-ink-faint">
             {index + 1}
           </span>
           <span
@@ -387,7 +398,7 @@ export function ActNowList({
           <p className="min-w-[12rem] flex-1 text-sm leading-snug">
             {showCompany ? (
               <>
-                <span className="font-bold text-ink">{item.companyName}:</span>{' '}
+                <span className="font-semibold text-ink">{item.companyName}:</span>{' '}
                 <span className="text-ink-muted">{item.text}</span>
               </>
             ) : (
@@ -400,10 +411,8 @@ export function ActNowList({
             workspaceId={item.companyId}
             href={item.path}
             className={clsx(
-              'ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill px-3.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60',
-              index === 0
-                ? 'bg-primary text-white shadow-pop hover:bg-primary-strong'
-                : 'border border-border bg-surface text-ink hover:border-border-strong',
+              'ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-pill px-3.5 text-xs font-semibold transition-transform duration-150 hover:-translate-y-px active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+              index === 0 ? 'bg-ink text-canvas' : 'bg-surface text-ink shadow-card',
             )}
           >
             {item.cta}

@@ -32,7 +32,7 @@ function Frame({ title, width, children }: { title: string; width: number; child
       <figcaption className="mb-2 text-xs font-semibold text-ink-muted">{title}</figcaption>
       <div
         style={{ width }}
-        className="workspace-rail flex h-[860px] flex-col overflow-hidden rounded-card bg-rail shadow-sheet"
+        className="workspace-rail flex h-[860px] flex-col overflow-hidden rounded-[26px] bg-rail shadow-card"
       >
         {children}
       </div>

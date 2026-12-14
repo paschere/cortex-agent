@@ -76,9 +76,9 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
         onClick={() => choose(next.value)}
         title={`Tema: ${current.label}. Cambiar a ${next.label.toLowerCase()}`}
         aria-label={`Tema: ${current.label}. Cambiar a ${next.label.toLowerCase()}`}
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-pill text-rail-ink-muted transition-colors hover:bg-rail-2 hover:text-rail-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-rail-ink-muted transition-colors hover:bg-rail-2 hover:text-rail-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
-        <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+        <Icon className="h-4 w-4" strokeWidth={1.75} />
       </button>
     );
   }

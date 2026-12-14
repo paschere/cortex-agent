@@ -533,10 +533,10 @@ export function ChatRoot({
       <ChatComposeProvider compose={setDraft} ask={handleSend}>
         {/* La lista de chats a la izquierda sobre el papel, la conversación en su
         hoja blanca, y a la derecha —sólo si se abre algo— «lo que Cortex armó». */}
-        <div className="flex h-full min-w-0 gap-2 overflow-hidden md:gap-3">
+        <div className="flex h-full min-w-0 gap-2 overflow-hidden md:gap-2.5">
           <ThreadAside />
           <div className="cortex-chat relative flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-            <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-1.5 md:gap-3 border-b border-border bg-surface px-4">
+            <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-1.5 bg-surface px-4 md:gap-3">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}

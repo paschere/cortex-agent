@@ -34,9 +34,9 @@
   --ink-muted: 63 63 70;
   --ink-faint: 102 102 108;
 
-  --rail: 244 244 245;
-  --rail-2: 228 228 231;
-  --rail-border: 228 228 231;
+  --rail: 255 255 255;
+  --rail-2: 244 244 245;
+  --rail-border: 233 233 236;
   --rail-ink: 10 10 10;
   --rail-ink-muted: 63 63 70;
   --rail-ink-faint: 102 102 108;
@@ -427,7 +427,7 @@ body {
     --ink: 250 250 250;
     --ink-muted: 205 205 210;
     --ink-faint: 161 161 170;
-    --rail: 10 10 11;
+    --rail: 22 22 24;
     --rail-2: 34 34 37;
     --rail-border: 39 39 42;
     --rail-ink: 250 250 250;
@@ -464,7 +464,7 @@ body {
     --ink: 250 250 250;
     --ink-muted: 205 205 210;
     --ink-faint: 161 161 170;
-    --rail: 10 10 11;
+    --rail: 22 22 24;
     --rail-2: 34 34 37;
     --rail-border: 39 39 42;
     --rail-ink: 250 250 250;
@@ -859,4 +859,41 @@ body {
     stroke-dashoffset: 0 !important;
     opacity: 1 !important;
   }
+}
+
+/* ============================================================================
+   «MINIMAL» · LA FORMA, NO SÓLO EL COLOR
+   ============================================================================
+   El chat son fichas blancas que flotan sobre el piso gris: la lista de chats,
+   la conversación y —si se abre— el panel. Lo que dice la persona va en una
+   burbuja de tinta (negra en claro, blanca en oscuro); lo que escribe, en una
+   píldora gris con el botón redondo de tinta. Va al final para ganarle a las
+   reglas de arriba sin tocarlas. */
+@media screen and (min-width: 768px) { .cortex-chat { border-radius: 26px; box-shadow: var(--shadow-card); } }
+.cortex-chat > header { border-bottom-color: transparent; background: rgb(var(--surface) / .8); }
+.chat-person-message { padding: 11px 16px; background: rgb(var(--ink)); border-radius: 20px 20px 6px 20px; }
+.chat-person-message h2 { color: rgb(var(--canvas)); }
+.chat-composer-dock form { border-radius: 26px; border: 0; background: rgb(var(--canvas)); box-shadow: none; transition: box-shadow .18s ease, background .18s ease; }
+.chat-composer-dock form:focus-within { background: rgb(var(--surface)); box-shadow: 0 0 0 1.5px rgb(var(--ink)), 0 18px 40px -24px rgb(10 10 10 / .45); }
+.chat-send { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9999px; background: rgb(var(--ink)); color: rgb(var(--canvas)); transition: transform .15s ease, opacity .15s ease; }
+.chat-send:hover:not(:disabled) { transform: translateY(-1px) scale(1.04); }
+.chat-send:active:not(:disabled) { transform: scale(.94); }
+.chat-send:disabled { opacity: .28; }
+.chat-welcome h2, .chat-welcome > div:first-child > button { font-size: clamp(30px, 3.8vw, 46px); letter-spacing: -.035em; line-height: 1.06; }
+.conversation-starts__tabs { gap: 4px; border-bottom: 0; padding: 4px; width: fit-content; max-width: 100%; border-radius: 9999px; background: rgb(var(--canvas)); }
+.conversation-starts__tabs button { padding: 8px 16px; border-bottom: 0; border-radius: 9999px; transition: background .18s ease, color .18s ease; }
+.conversation-starts__tabs button[aria-pressed=true] { background: rgb(var(--ink)); color: rgb(var(--canvas)); }
+.conversation-starts__examples button { border: 0; border-radius: 18px; background: rgb(var(--canvas)); transition: transform .18s ease, background .18s ease; }
+.conversation-starts__examples button:hover { background: rgb(var(--surface-2)); transform: translateY(-2px); }
+.conversation-starts__footer a { color: rgb(var(--ink)); font-weight: 600; }
+@media (max-width: 700px) { .chat-composer-dock form { border-radius: 22px; }.conversation-starts__tabs { width: 100%; }.conversation-starts__tabs button { padding: 8px 6px; } }
+@media (prefers-reduced-motion: reduce) { .chat-send, .conversation-starts__examples button { transition: none; transform: none !important; } }
+
+/* En oscuro `--primary` y `--ink` son blancos: un `bg-primary text-white` (hay
+   cientos) quedaría blanco sobre blanco. La letra pasa a tinta oscura. */
+:root[data-theme="dark"]:has(.cortex-workspace) :is(.bg-primary, .bg-ink).text-white,
+:root[data-theme="dark"]:has(.cortex-workspace) :is(.bg-primary, .bg-ink) > svg.text-white { color: #0a0a0a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):has(.cortex-workspace) :is(.bg-primary, .bg-ink).text-white,
+  :root:not([data-theme="light"]):has(.cortex-workspace) :is(.bg-primary, .bg-ink) > svg.text-white { color: #0a0a0a; }
 }

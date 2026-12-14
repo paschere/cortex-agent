@@ -160,7 +160,7 @@ function Tile({ letter, tone, size = 20 }: { letter: string; tone: Tone; size?: 
 }
 
 /** Los pasos de la puesta en marcha, en segmentos: llenos los hechos. */
-function Segments({ ready, total }: { ready: number; total: number }) {
+function Segments({ ready, total, onDark }: { ready: number; total: number; onDark?: boolean }) {
   const n = Math.min(Math.max(total, 1), 12);
   const filled = total > 12 ? Math.round((ready / total) * n) : ready;
   return (
@@ -169,7 +169,16 @@ function Segments({ ready, total }: { ready: number; total: number }) {
         <span
           // biome-ignore lint/suspicious/noArrayIndexKey: segmentos fijos, sin identidad propia.
           key={i}
-          className={clsx('h-[5px] flex-1 rounded-[3px]', i < filled ? 'bg-primary' : 'bg-rail-2')}
+          className={clsx(
+            'h-[5px] flex-1 rounded-[3px]',
+            onDark
+              ? i < filled
+                ? 'bg-white'
+                : 'bg-white/20'
+              : i < filled
+                ? 'bg-primary'
+                : 'bg-rail-2',
+          )}
         />
       ))}
     </div>
@@ -536,11 +545,11 @@ export function SidebarBody({
           title={`Puesta en marcha: ${ready} de ${total}`}
           aria-label={`Puesta en marcha: ${ready} de ${total} pasos`}
           className={clsx(
-            'mx-auto grid h-10 w-10 place-items-center rounded-[12px] bg-surface shadow-card',
+            'mx-auto grid h-10 w-10 place-items-center rounded-[12px] bg-neutral-950',
             FOCUS,
           )}
         >
-          <span className="tabular text-[11px] font-bold text-primary-ink">
+          <span className="tabular text-[11px] font-bold text-white">
             {ready}/{total}
           </span>
         </Link>
@@ -551,20 +560,20 @@ export function SidebarBody({
         href={hrefFor(rail.setup)}
         onClick={onClick}
         className={clsx(
-          'group/setup flex flex-col gap-2.5 rounded-[14px] bg-surface p-3.5 shadow-card transition-shadow motion-reduce:transition-none',
+          'group/setup flex flex-col gap-2.5 rounded-[18px] bg-neutral-950 p-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0',
           FOCUS,
         )}
       >
         <span className="flex items-center gap-2.5">
-          <span className="title-display min-w-0 flex-1 truncate !text-[17px] !leading-tight text-rail-ink md:!text-[17px]">
+          <span className="title-display min-w-0 flex-1 truncate !text-[17px] !leading-tight text-white md:!text-[17px]">
             Puesta en marcha
           </span>
-          <span className="tabular shrink-0 text-[12px] text-rail-ink-faint">
+          <span className="tabular shrink-0 text-[12px] text-white/60">
             {ready} de {total}
           </span>
         </span>
-        <Segments ready={ready} total={total} />
-        <span className="text-[13px] font-semibold text-primary">
+        <Segments ready={ready} total={total} onDark />
+        <span className="text-[13px] font-semibold text-white">
           Seguir con la puesta en marcha
           <span
             aria-hidden
@@ -765,18 +774,18 @@ export function SidebarBody({
           aria-keyshortcuts="Meta+K Control+K"
           title={small ? 'Buscar o pedir algo (⌘K)' : undefined}
           className={clsx(
-            'flex items-center bg-surface text-[14px] text-rail-ink-faint shadow-card transition-colors hover:text-rail-ink-muted motion-reduce:transition-none',
+            'flex items-center bg-rail-2 text-[14px] text-rail-ink-faint transition-colors hover:text-rail-ink-muted motion-reduce:transition-none',
             FOCUS,
             small
-              ? 'mx-auto h-10 w-10 justify-center rounded-[12px]'
-              : clsx('mt-3 w-full gap-2.5 rounded-[12px] px-3', touch ? 'h-11' : 'h-10'),
+              ? 'mx-auto h-10 w-10 justify-center rounded-pill'
+              : clsx('mt-3 w-full gap-2.5 rounded-pill px-3.5', touch ? 'h-11' : 'h-10'),
           )}
         >
           <Search className="h-[15px] w-[15px] shrink-0 text-primary" strokeWidth={2} />
           {!small && (
             <>
               <span className="min-w-0 flex-1 truncate text-left">Buscar o pedir algo</span>
-              <kbd className="rounded-[6px] bg-rail-2 px-1.5 py-0.5 font-sans text-[11px] font-semibold">
+              <kbd className="rounded-[6px] bg-rail px-1.5 py-0.5 font-sans text-[11px] font-semibold">
                 ⌘K
               </kbd>
             </>
@@ -841,6 +850,7 @@ export function SidebarBody({
         {setupCard()}
         <div className={clsx('flex items-center gap-1', small && 'flex-col')}>
           {userMenu()}
+          <ThemeToggle icon />
           {onToggleCollapsed && (
             <button
               type="button"
@@ -914,8 +924,8 @@ export function Sidebar({
     <>
       <aside
         className={clsx(
-          'relative hidden h-full shrink-0 transition-[width] duration-200 ease-out motion-reduce:transition-none print:hidden md:flex',
-          compact ? 'w-[68px]' : 'w-64',
+          'relative hidden h-full shrink-0 py-2.5 pl-2.5 transition-[width] duration-200 ease-out motion-reduce:transition-none print:hidden md:flex',
+          compact ? 'w-[78px]' : 'w-[266px]',
         )}
         onMouseEnter={() => compact && setPeek(true)}
         onMouseLeave={() => setPeek(false)}
@@ -926,9 +936,10 @@ export function Sidebar({
       >
         <div
           className={clsx(
-            'workspace-rail flex h-full flex-col overflow-hidden bg-rail transition-[width,box-shadow] duration-200 ease-out motion-reduce:transition-none',
-            compact ? 'absolute inset-y-0 left-0 z-40' : 'w-full',
-            compact && (expanded ? 'w-64 rounded-r-[18px] shadow-pop' : 'w-[68px]'),
+            // Una ficha blanca que flota sobre el piso gris, no una columna pegada al borde.
+            'workspace-rail flex h-full flex-col overflow-hidden rounded-[26px] bg-rail transition-[width,box-shadow] duration-200 ease-out motion-reduce:transition-none',
+            compact ? 'absolute inset-y-2.5 left-2.5 z-40 h-auto' : 'w-full shadow-card',
+            compact && (expanded ? 'w-64 shadow-pop' : 'w-[68px] shadow-card'),
           )}
         >
           <SidebarBody

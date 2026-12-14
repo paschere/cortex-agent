@@ -701,10 +701,8 @@ export function InputBar({
       <form
         onSubmit={handleSubmit}
         className={clsx(
-          'rounded-card border bg-surface transition-all duration-150 motion-reduce:transition-none',
-          focused
-            ? 'border-primary/40 shadow-pop ring-4 ring-primary/10'
-            : 'border-border shadow-card',
+          'rounded-[26px] bg-canvas transition-all duration-150 motion-reduce:transition-none',
+          focused && 'bg-surface',
         )}
       >
         <textarea
@@ -992,9 +990,9 @@ export function InputBar({
               type="submit"
               disabled={disabled || !text.trim()}
               aria-label="Enviar mensaje"
-              className="grid h-[30px] w-[30px] place-items-center rounded-full bg-primary text-white transition-colors duration-150 hover:bg-primary-strong disabled:opacity-40 motion-reduce:transition-none"
+              className="chat-send"
             >
-              <ArrowUp size={15} strokeWidth={2.5} />
+              <ArrowUp size={17} strokeWidth={2.5} />
             </button>
           </div>
         </div>
