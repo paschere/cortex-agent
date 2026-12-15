@@ -69,6 +69,10 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
   sales_quote_create: { label: 'Crear una cotización', icon: 'FilePlus2' },
   sales_quote_send: { label: 'Mandar la cotización al cliente', icon: 'Send' },
   sales_invoice_emit: { label: 'Emitir la factura electrónica', icon: 'Receipt' },
+  sales_quote_accept: { label: 'Anotar la cotización como aceptada', icon: 'CheckCircle2' },
+  sales_quote_reject: { label: 'Anotar la cotización como rechazada', icon: 'XCircle' },
+  sales_quote_to_order: { label: 'Convertir la cotización en pedido', icon: 'ClipboardList' },
+  sales_cancel: { label: 'Anular el documento de venta', icon: 'Ban' },
   sales_list: { label: 'Ver cotizaciones, pedidos y facturas', icon: 'ClipboardList' },
   // Embudo comercial (0193): oportunidades, seguimiento, riesgo y encuestas.
   crm_pipeline: { label: 'Ver el embudo comercial', icon: 'SquareKanban' },
@@ -291,6 +295,8 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
   clients_register: { label: 'Registrar o actualizar el cliente', icon: 'Building' },
   clients_link: { label: 'Enganchar esto a la ficha del cliente', icon: 'Link2' },
   clients_merge: { label: 'Unir dos clientes repetidos', icon: 'Merge' },
+  clients_archive: { label: 'Archivar el cliente', icon: 'Archive' },
+  clients_import: { label: 'Importar clientes desde una lista', icon: 'Upload' },
 
   // Documentos: facturas, guías, declaraciones. Lo que se lee de ellos no
   // cuenta hasta que una persona lo confirma, y las frases mantienen esa
@@ -785,6 +791,18 @@ function confirmationSummaryBase(toolId: string, input: Record<string, unknown>)
       return `Aprobar y enviar a Siigo lo que está en la bandeja (factura, recibo de caja, nota crédito o cliente)${input.sendToDian === true ? ' — lo electrónico se envía a la DIAN' : ' — sin enviar a la DIAN'}`;
     case 'accounting_invoice_draft_discard':
       return 'Descartar el borrador: no se crea nada en Siigo';
+    case 'sales_quote_accept':
+      return `Anotar la cotización ${input.quote} como aceptada${input.acceptedBy ? ` por ${input.acceptedBy}` : ''}`;
+    case 'sales_quote_reject':
+      return `Anotar la cotización ${input.quote} como rechazada${input.reason ? ` («${String(input.reason).slice(0, 120)}»)` : ''}`;
+    case 'sales_quote_to_order':
+      return `Convertir la cotización ${input.quote} en pedido`;
+    case 'sales_cancel':
+      return `Anular ${input.document} — queda sin efecto`;
+    case 'clients_archive':
+      return `${input.action === 'delete' ? 'Borrar (sólo si no tiene nada colgado)' : input.action === 'restore' ? 'Devolver a la lista' : 'Archivar'} al cliente ${input.client}`;
+    case 'clients_import':
+      return `${input.dryRun === true ? 'Revisar' : 'Importar'} ${Array.isArray(input.rows) ? input.rows.length : 0} cliente(s) detectando duplicados por NIT y nombre`;
     case 'sales_invoice_emit':
       return `Emitir la factura electrónica de ${input.document} en ${input.provider === 'siigo' ? 'Siigo' : input.provider === 'alegra' ? 'Alegra' : 'el programa contable'} — sale con su CUFE a la DIAN`;
     case 'crm_create_opportunity':

@@ -19,6 +19,8 @@ export function mandatoryHumanConfirmation(toolId: string): boolean {
       'payments.import_bank_statement',
       // Una factura electrónica ante la DIAN (0182): ningún mandato la delega.
       'sales.invoice_emit',
+      // Anular un documento de venta (0182): cambia la plata esperada, siempre una persona.
+      'sales.cancel',
       // Decir «sí se le debe» a un proveedor (0181): siempre una persona.
       'payables.approve',
       // Escribir en el programa contable y cerrar el mes (0192): los libros

@@ -495,7 +495,7 @@ export const METHOD_CONFIDENCE: Record<LinkMethod, number> = {
 // ---------------------------------------------------------------------------
 
 export const CLIENT_COLUMNS =
-  'id, organization_id, name, legal_name, tax_id, tax_id_dv, name_key, status, city, department, address, phone, website, services, customs_role, payment_terms_days, credit_limit_cop, owner_user_id, since, notes, tags, source, source_detail, created_by, created_at, updated_at';
+  'id, organization_id, name, legal_name, tax_id, tax_id_dv, name_key, status, city, department, address, phone, website, services, customs_role, payment_terms_days, credit_limit_cop, owner_user_id, since, notes, tags, source, source_detail, created_by, created_at, updated_at, archived_at';
 
 /** De dónde salió un cliente (0179). */
 export const CLIENT_SOURCES = [
@@ -542,6 +542,8 @@ export interface ClientRow {
   tags?: string[] | null;
   source?: ClientSource | null;
   source_detail?: string | null;
+  /** 0254. Archivado = fuera de la lista y de las búsquedas, sin perder nada. */
+  archived_at?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

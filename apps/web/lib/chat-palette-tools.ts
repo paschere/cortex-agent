@@ -105,6 +105,8 @@ export const TOOL_PHRASE: Record<string, string> = {
   'clients.directory': 'Muéstrame los clientes',
   'clients.link': 'Cuelga esto del cliente ',
   'clients.merge': 'Une estos dos clientes, son la misma empresa: ',
+  'clients.archive': 'Archiva al cliente ',
+  'clients.import': 'Importa estos clientes: ',
   'clients.overview': 'Dame el panorama completo del cliente ',
   'clients.register': 'Registra al cliente ',
   // Con el NIT dicho: la herramienta busca por nombre, por NIT, por dominio de
@@ -495,6 +497,10 @@ export const TOOL_PHRASE: Record<string, string> = {
   'sales.quote_create': 'Hazle una cotización a ',
   'sales.quote_send': 'Mándale al cliente la cotización ',
   'sales.invoice_emit': 'Factura electrónicamente el pedido ',
+  'sales.quote_accept': 'Anota como aceptada la cotización ',
+  'sales.quote_reject': 'Anota como rechazada la cotización ',
+  'sales.quote_to_order': 'Convierte en pedido la cotización ',
+  'sales.cancel': 'Anula el documento ',
   'sales.list': '¿Qué cotizaciones están esperando respuesta?',
 
   'crm.pipeline': '¿Cómo va el embudo comercial?',

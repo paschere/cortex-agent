@@ -48,6 +48,7 @@ export default async function SalesDocumentPage({
     <SalesDetail
       view={view}
       brand={brand}
+      canManage={user.role === 'org_admin'}
       initialPanel={q.facturar === '1' && view.doc.can.invoice ? 'invoice' : undefined}
       handlers={{
         link: quoteLinkAction,

@@ -163,6 +163,7 @@ export function DataGrid(props: DataGridProps) {
     onEdit,
     onCreate,
     onDelete,
+    removeCopy,
     onBulkEdit,
     onAddColumn,
     onSaveView,
@@ -477,13 +478,16 @@ export function DataGrid(props: DataGridProps) {
       push(
         'ok',
         ids.length === 1
-          ? `Se borró 1 ${noun.one}.`
-          : `Se borraron ${formatNumber(ids.length, 0)} ${noun.many}.`,
+          ? `Se ${removeCopy?.doneOne ?? 'borró'} 1 ${noun.one}.`
+          : `Se ${removeCopy?.doneMany ?? 'borraron'} ${formatNumber(ids.length, 0)} ${noun.many}.`,
       );
     } catch (err) {
       setRows(snapshot);
       if (serverMode) setServerTotal((t) => t + ids.length);
-      push('error', errorText(err, 'No se pudo borrar. Nada cambió.'));
+      push(
+        'error',
+        errorText(err, `No se pudo ${(removeCopy?.verb ?? 'Borrar').toLowerCase()}. Nada cambió.`),
+      );
     }
   };
 
@@ -1158,7 +1162,7 @@ export function DataGrid(props: DataGridProps) {
               className={clsx(ghostButton, 'text-rose hover:bg-rose-soft hover:text-rose')}
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden />
-              Borrar
+              {removeCopy?.verb ?? 'Borrar'}
             </button>
           ) : null}
           <button
@@ -1222,11 +1226,11 @@ export function DataGrid(props: DataGridProps) {
         onOpenChange={(o) => !o && setConfirmIds(null)}
         title={
           confirmIds?.length === 1
-            ? `¿Borrar ${words.este} ${noun.one}?`
-            : `¿Borrar ${confirmIds?.length ?? 0} ${noun.many}?`
+            ? `¿${removeCopy?.verb ?? 'Borrar'} ${words.este} ${noun.one}?`
+            : `¿${removeCopy?.verb ?? 'Borrar'} ${confirmIds?.length ?? 0} ${noun.many}?`
         }
-        body="No se puede deshacer desde aquí."
-        confirm="Borrar"
+        body={removeCopy?.body ?? 'No se puede deshacer desde aquí.'}
+        confirm={removeCopy?.verb ?? 'Borrar'}
         onConfirm={() => confirmIds && void deleteRows(confirmIds)}
       />
       {mobile ? (

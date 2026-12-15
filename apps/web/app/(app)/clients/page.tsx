@@ -21,8 +21,10 @@ import { bogotaToday, loadClientList } from '@cortex/agent-tools';
 import { clsx } from 'clsx';
 import { Building2 } from 'lucide-react';
 import Link from 'next/link';
+import { ImportClientsButton } from './_components/ImportClients';
 import { NewClientButton } from './_components/NewClient';
 import {
+  archiveClientsAction,
   assignCounterparty,
   bulkEditClients,
   claimCounterparty,
@@ -32,6 +34,7 @@ import {
   mergeClientsAction,
   quickCreateClient,
   rejectProposals,
+  restoreClientsAction,
   runClientLinking,
   saveClientView,
 } from './actions';
@@ -59,12 +62,13 @@ export default async function ClientsPage({
 }) {
   const q = await searchParams;
   const tab = q.tab === 'confirmar' ? 'confirmar' : 'lista';
+  const archived = q.archivados === '1';
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
   const today = bogotaToday();
 
   const [list, team, savedViews, review] = await Promise.all([
-    loadClientList(db, { today }),
+    loadClientList(db, { today, archived: archived ? 'only' : 'exclude' }),
     loadTeam(db).catch(() => []),
     listGridViews(CLIENTS_VIEW_SCOPE).catch((): GridView[] => []),
     tab === 'confirmar' ? loadReviewQueue(db) : Promise.resolve(null),
@@ -131,6 +135,22 @@ export default async function ClientsPage({
           }}
         />
       ) : (
+        <>
+          <p className="mb-3 text-xs text-ink-muted">
+            {archived ? (
+              <>
+                Estos clientes están archivados: no salen en la lista ni en las búsquedas, pero
+                conservan todo lo suyo.{' '}
+                <Link href="/clients" className="font-semibold text-primary underline">
+                  Volver a clientes
+                </Link>
+              </>
+            ) : (
+              <Link href="/clients?archivados=1" className="font-semibold text-primary underline">
+                Ver archivados
+              </Link>
+            )}
+          </p>
         <ClientsList
           columns={clientColumns(team, tagsInUse(list.rows))}
           rows={list.rows.map(clientGridRow)}
@@ -140,7 +160,30 @@ export default async function ClientsPage({
           pending={list.pending}
           reviewHref="/clients?tab=confirmar"
           askCortexContext={CLIENTS_ASK_CONTEXT}
-          createSlot={<NewClientButton />}
+          createSlot={
+            archived ? undefined : (
+              <>
+                <ImportClientsButton />
+                <NewClientButton />
+              </>
+            )
+          }
+          onRemove={archived ? restoreClientsAction : archiveClientsAction}
+          removeCopy={
+            archived
+              ? {
+                  verb: 'Restaurar',
+                  doneOne: 'restauró',
+                  doneMany: 'restauraron',
+                  body: 'Vuelven a la lista de clientes con todo lo suyo.',
+                }
+              : {
+                  verb: 'Archivar',
+                  doneOne: 'archivó',
+                  doneMany: 'archivaron',
+                  body: 'Salen de la lista y de las búsquedas, pero no se pierde nada de lo suyo. Se recuperan desde «Ver archivados».',
+                }
+          }
           onEdit={editClientCell}
           onBulkEdit={bulkEditClients}
           onCreate={quickCreateClient}
@@ -148,6 +191,7 @@ export default async function ClientsPage({
           onDeleteView={deleteClientView}
           onRunLinking={runClientLinking}
         />
+        </>
       )}
     </div>
   );

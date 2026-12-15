@@ -62,6 +62,14 @@ async function cortexContext(userId: UUID, organizationId: string) {
   return buildToolContext({ userId, agentId: data.id as UUID, organizationId });
 }
 
+/**
+ * Emitir la factura electrónica y anular un documento comprometen la plata y la
+ * DIAN: sólo las personas administradoras del espacio (`org_admin`), igual que
+ * las demás acciones de la cuenta. Devuelve la frase si NO puede, o null.
+ */
+const ADMIN_ONLY = (what: string) =>
+  `Sólo una persona administradora del espacio puede ${what}. Pídeselo a quien administra la cuenta.`;
+
 const NO_AGENT = 'Cortex todavía no está configurado en este espacio de trabajo.';
 
 function fail(err: unknown): SalesActionResult<never> {
@@ -174,6 +182,7 @@ export async function convertToOrderAction(id: string): Promise<SalesActionResul
 export async function cancelSalesDocumentAction(id: string): Promise<SalesActionResult> {
   try {
     const { user, db } = await session();
+    if (user.role !== 'org_admin') return { ok: false, error: ADMIN_ONLY('anular documentos') };
     const doc = await getSalesDocumentRow(db, id);
     if (!doc) return { ok: false, error: 'Ese documento ya no existe.' };
     await cancelSalesDocument(db, doc, user.id);
@@ -201,6 +210,8 @@ export async function emitInvoiceAction(
 ): Promise<SalesActionResult<{ invoiceId: string }>> {
   try {
     const { user } = await session();
+    if (user.role !== 'org_admin')
+      return { ok: false, error: ADMIN_ONLY('emitir facturas electrónicas') };
     const ctx = await cortexContext(user.id, user.organization.id);
     if (!ctx) return { ok: false, error: NO_AGENT };
     const out = await runTool(

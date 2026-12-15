@@ -24,6 +24,9 @@ import {
 } from './shape';
 import {
   DOC_COLUMNS,
+  acceptQuote,
+  cancelSalesDocument,
+  convertQuoteToOrder,
   createSalesDocument,
   ensureShareToken,
   findSalesDocumentByNumber,
@@ -31,6 +34,7 @@ import {
   getSalesDocumentRow,
   listSalesDocuments,
   markQuoteSent,
+  rejectQuote,
   salesLineInputSchema,
   withholdingsSchema,
 } from './store';
@@ -567,6 +571,155 @@ export const salesList = registerTool({
       ]
         .filter(Boolean)
         .join('\n'),
+    };
+  },
+});
+
+// ---------------------------------------------------------------------------
+// sales.quote_accept · sales.quote_reject · sales.quote_to_order · sales.cancel
+//
+// Lo que hoy sólo se hacía desde /ventas, ahora también desde el chat. Aceptar
+// y convertir comprometen plata (la cotización aceptada es la base del pedido y
+// de la factura), y anular deja un documento sin efecto: las cuatro piden
+// confirmación, como sales.invoice_emit, y ninguna corre desde una rutina.
+// ---------------------------------------------------------------------------
+
+function refuseFromRoutine(ctx: ToolContext, what: string): void {
+  if (ctx.surface === 'schedule')
+    throw new ValidationError(
+      `${what} nunca se hace desde una rutina: pídemelo en el chat o en /ventas.`,
+    );
+}
+
+async function resolveQuote(db: SupabaseClient, ref: string): Promise<SalesDocumentRow> {
+  const doc = await resolveSalesDocument(db, ref);
+  if (doc.kind !== 'quote')
+    throw new ValidationError(`${documentNumber(doc)} no es una cotización.`);
+  return doc;
+}
+
+export const salesQuoteAccept = registerTool({
+  id: 'sales.quote_accept',
+  description:
+    'Mark a quote (cotización) as ACCEPTED when the client said yes outside the link — by phone, WhatsApp or email — so it can become an order and be invoiced. Requires confirmation. Refuses an expired quote. If the client accepts from the private link, nothing needs to be done.',
+  inputSchema: z.object({
+    quote: z.string().trim().min(1).max(80).describe('Quote number (COT-12) or id'),
+    acceptedBy: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .describe('Who at the client accepted; defaults to the client name'),
+  }),
+  outputSchema: z.object({
+    id: z.string(),
+    number: z.string(),
+    status: z.string(),
+    href: z.string(),
+    markdown: z.string(),
+  }),
+  requiresConfirmation: true,
+  rateLimit: { perMinute: 10 },
+  handler: async (input, ctx) => {
+    refuseFromRoutine(ctx, 'Aceptar una cotización');
+    const doc = await resolveQuote(ctx.db, input.quote);
+    const next = await acceptQuote(ctx.db, doc, {
+      name: input.acceptedBy?.trim() || doc.client_name,
+      userId: ctx.userId,
+    });
+    return {
+      id: next.id,
+      number: documentNumber(next),
+      status: next.status,
+      href: salesDocumentHref(next.id),
+      markdown: `Anotada ${documentNumber(next)} como aceptada (${next.client_name}). Sigue convertirla en pedido con sales.quote_to_order o facturarla con sales.invoice_emit.`,
+    };
+  },
+});
+
+export const salesQuoteReject = registerTool({
+  id: 'sales.quote_reject',
+  description:
+    'Mark a quote (cotización) as REJECTED because the client said no or went with someone else, with the reason when known. Requires confirmation. Only quotes still in draft or sent can be rejected.',
+  inputSchema: z.object({
+    quote: z.string().trim().min(1).max(80).describe('Quote number (COT-12) or id'),
+    reason: z.string().trim().max(1000).optional().describe('Why the client said no'),
+  }),
+  outputSchema: z.object({
+    id: z.string(),
+    number: z.string(),
+    status: z.string(),
+    href: z.string(),
+    markdown: z.string(),
+  }),
+  requiresConfirmation: true,
+  rateLimit: { perMinute: 10 },
+  handler: async (input, ctx) => {
+    refuseFromRoutine(ctx, 'Rechazar una cotización');
+    const doc = await resolveQuote(ctx.db, input.quote);
+    const next = await rejectQuote(ctx.db, doc, { reason: input.reason, userId: ctx.userId });
+    return {
+      id: next.id,
+      number: documentNumber(next),
+      status: next.status,
+      href: salesDocumentHref(next.id),
+      markdown: `Anotada ${documentNumber(next)} como rechazada${input.reason ? ` («${input.reason}»)` : ''}.`,
+    };
+  },
+});
+
+export const salesQuoteToOrder = registerTool({
+  id: 'sales.quote_to_order',
+  description:
+    'Turn an accepted (or sent) quote into an ORDER (pedido) with the same lines and totals, ready to invoice with sales.invoice_emit. Requires confirmation. If the quote already has an order it returns that one instead of making a second.',
+  inputSchema: z.object({
+    quote: z.string().trim().min(1).max(80).describe('Quote number (COT-12) or id'),
+  }),
+  outputSchema: z.object({
+    id: z.string(),
+    number: z.string(),
+    href: z.string(),
+    markdown: z.string(),
+  }),
+  requiresConfirmation: true,
+  rateLimit: { perMinute: 6 },
+  handler: async (input, ctx) => {
+    refuseFromRoutine(ctx, 'Convertir una cotización en pedido');
+    const quote = await resolveQuote(ctx.db, input.quote);
+    const order = await convertQuoteToOrder(ctx.db, quote.id, ctx.userId);
+    return {
+      id: order.id,
+      number: documentNumber(order),
+      href: salesDocumentHref(order.id),
+      markdown: `Listo: ${documentNumber(quote)} quedó como pedido ${documentNumber(order)} por ${formatMoney(displayTotal(order.total, order.currency).value, order.currency)}. Para facturarlo usa sales.invoice_emit.`,
+    };
+  },
+});
+
+export const salesCancel = registerTool({
+  id: 'sales.cancel',
+  description:
+    'Void (anular) a quote, order or prepared invoice made in Cortex so it no longer counts. Requires confirmation. An invoice already emitted to the DIAN cannot be voided here — that takes a credit note (nota crédito) in the accounting program; say so instead of retrying.',
+  inputSchema: z.object({
+    document: z.string().trim().min(1).max(80).describe('COT-12, PED-3, FAC-2 or id'),
+  }),
+  outputSchema: z.object({
+    id: z.string(),
+    number: z.string(),
+    href: z.string(),
+    markdown: z.string(),
+  }),
+  requiresConfirmation: true,
+  rateLimit: { perMinute: 6 },
+  handler: async (input, ctx) => {
+    refuseFromRoutine(ctx, 'Anular un documento de venta');
+    const doc = await resolveSalesDocument(ctx.db, input.document);
+    const next = await cancelSalesDocument(ctx.db, doc, ctx.userId);
+    return {
+      id: next.id,
+      number: documentNumber(next),
+      href: salesDocumentHref(next.id),
+      markdown: `Anulé ${documentNumber(next)} (${next.client_name}).`,
     };
   },
 });

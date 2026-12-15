@@ -331,6 +331,16 @@ const TOOL_OVERRIDES: Record<string, ToolOverride> = {
     deliversContent: true,
   },
   'sales.invoice_emit': { sensitivity: 'client', blastRadius: 'external_send' },
+  // Aceptar, rechazar, convertir y anular a mano: escrituras internas que
+  // cambian el estado (y la plata esperada) de un documento; ninguna sale de la
+  // empresa. Los verbos no están en WRITE_VERBS, de ahí las filas.
+  'sales.quote_accept': { sensitivity: 'client', blastRadius: 'internal_write' },
+  'sales.quote_reject': { sensitivity: 'client', blastRadius: 'internal_write' },
+  'sales.quote_to_order': { sensitivity: 'client', blastRadius: 'internal_write' },
+  'sales.cancel': { sensitivity: 'client', blastRadius: 'internal_write' },
+  // Clientes: archivar/borrar si está vacío e importar en bloque escriben en la base.
+  'clients.archive': { sensitivity: 'client', blastRadius: 'internal_write' },
+  'clients.import': { sensitivity: 'client', blastRadius: 'internal_write' },
   'sales.list': { sensitivity: 'client', blastRadius: 'read' },
   // Embudo comercial (0193). Leer el embudo y el riesgo es lectura de datos de
   // clientes; crear, mover y anotar es escritura interna; la encuesta sale de

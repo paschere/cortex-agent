@@ -151,6 +151,11 @@ export interface DataGridProps {
   onEdit?: (rowId: string, key: string, value: unknown) => Promise<void>;
   onCreate?: (values: Record<string, unknown>) => Promise<GridRow>;
   onDelete?: (rowIds: string[]) => Promise<void>;
+  /**
+   * (opcional) Cambia el verbo de `onDelete` cuando no borra de verdad (p. ej.
+   * «Archivar» clientes). Sin esto, el botón dice «Borrar».
+   */
+  removeCopy?: { verb: string; doneOne: string; doneMany: string; body: string };
   onBulkEdit?: (rowIds: string[], key: string, value: unknown) => Promise<void>;
   /** Columnas nuevas desde la grilla (tablas de la empresa). */
   onAddColumn?: (column: Omit<GridColumn, 'key'> & { key?: string }) => Promise<GridColumn>;

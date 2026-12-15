@@ -6,7 +6,22 @@
 
 import './tools';
 
-export { salesInvoiceEmit, salesList, salesQuoteCreate, salesQuoteSend } from './tools';
+export {
+  salesCancel,
+  salesInvoiceEmit,
+  salesList,
+  salesQuoteAccept,
+  salesQuoteCreate,
+  salesQuoteReject,
+  salesQuoteSend,
+  salesQuoteToOrder,
+} from './tools';
+export {
+  DEFAULT_QUIET_DAYS,
+  DEFAULT_EXPIRING_DAYS,
+  quoteFollowups,
+} from './followups';
+export type { QuoteFollowup, QuoteFollowupReason, QuoteFollowupInput } from './followups';
 export {
   quoteEmail as salesQuoteEmail,
   quotePublicUrl as salesQuotePublicUrl,

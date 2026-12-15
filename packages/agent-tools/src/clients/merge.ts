@@ -37,6 +37,15 @@ const CLIENT_ID_TABLES = [
   'client_domains',
   'client_aliases',
   'client_notes',
+  // Ventas (0182) y CRM (0193): sin esto, unir dejaba cotizaciones, oportunidades,
+  // actividades y encuestas colgando de un cliente que ya no existe. Ninguna
+  // tiene índice único sobre client_id, así que mover no choca. (crm_client_risk
+  // se omite a propósito: su llave es (org, client_id) y se recalcula sola.)
+  'sales_documents',
+  'crm_opportunities',
+  'crm_activities',
+  'nps_surveys',
+  'nps_responses',
 ] as const;
 
 export interface MergeResult {
