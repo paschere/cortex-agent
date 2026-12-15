@@ -193,6 +193,15 @@ body {
     transform: translateY(0);
   }
 }
+/* Las barras de reparto crecen desde la izquierda al entrar. */
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.grow-x {
+  transform-origin: left center;
+  animation: grow-x 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
 .animate-rise {
   animation: fade-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

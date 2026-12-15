@@ -210,10 +210,12 @@ export function StatementsScreen(props: StatementsScreenProps) {
         }))}
       />
 
-      {tab === 'resultados' && <IncomeTab {...props} />}
-      {tab === 'balance' && <BalanceTab data={data} providerLabel={props.providerLabel} />}
-      {tab === 'indicadores' && <IndicatorsTab indicators={data.indicators} />}
-      {tab === 'clasificacion' && <ClassesTab {...props} />}
+      <div key={tab} className="animate-rise">
+        {tab === 'resultados' && <IncomeTab {...props} />}
+        {tab === 'balance' && <BalanceTab data={data} providerLabel={props.providerLabel} />}
+        {tab === 'indicadores' && <IndicatorsTab indicators={data.indicators} />}
+        {tab === 'clasificacion' && <ClassesTab {...props} />}
+      </div>
     </div>
   );
 }
@@ -313,6 +315,7 @@ function Kpi({
       label={label}
       tone={figure.now < 0 ? 'rose' : undefined}
       value={hero ? fullMoney(figure.now) : shortMoney(figure.now)}
+      count={{ value: figure.now, format: hero ? fullMoney : shortMoney }}
       help={fullMoney(figure.now)}
       caption={
         figure.prev === null ? (

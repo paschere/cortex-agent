@@ -183,6 +183,7 @@ export function PayablesScreen({
           label="Por aprobar"
           tone={awaitingFlagged ? 'amber' : undefined}
           value={money(awaitingTotal)}
+          count={{ value: awaitingTotal, format: (n) => money(n) }}
           caption={`${awaiting.length} factura${awaiting.length === 1 ? '' : 's'}${awaitingFlagged ? ' · con avisos' : ''}`}
         >
           <SplitBar
@@ -207,6 +208,7 @@ export function PayablesScreen({
           label="Pagos esta semana"
           tone={thisWeek?.belowMinimum ? 'rose' : undefined}
           value={money(thisWeek?.total ?? 0)}
+          count={{ value: thisWeek?.total ?? 0, format: (n) => money(n) }}
           caption={
             thisWeek?.closing != null
               ? `La caja cerraría en ${money(thisWeek.closing)}`
@@ -224,9 +226,11 @@ export function PayablesScreen({
 
       <PillTabLinks label="Secciones de por pagar" tabs={[...tabs]} active={tab} />
 
-      {tab === 'bandeja' && <Inbox data={data} actions={actions} />}
-      {tab === 'programa' && <Plan data={data} actions={actions} />}
-      {tab === 'proveedores' && <Suppliers data={data} actions={actions} />}
+      <div key={tab} className="animate-rise">
+        {tab === 'bandeja' && <Inbox data={data} actions={actions} />}
+        {tab === 'programa' && <Plan data={data} actions={actions} />}
+        {tab === 'proveedores' && <Suppliers data={data} actions={actions} />}
+      </div>
     </div>
   );
 }
@@ -816,7 +820,7 @@ function Plan({ data, actions }: { data: PayablesScreenData; actions: PayablesAc
                   <div className="mt-3" aria-hidden>
                     <div className="h-1.5 overflow-hidden rounded-pill bg-surface-2">
                       <div
-                        className="h-full rounded-pill bg-primary"
+                        className="grow-x h-full rounded-pill bg-primary"
                         style={{ width: `${pct}%` }}
                       />
                     </div>

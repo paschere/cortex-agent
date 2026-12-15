@@ -1,6 +1,7 @@
 import { clsx } from 'clsx';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Figure, moneyParts } from './Figure';
 
 /**
  * Las piezas que comparten Cartera, Por pagar y Estados en el estilo «minimal»:
@@ -45,6 +46,7 @@ const DOT_ON_INK: Record<FigureTone, string> = {
 export function FigureCard({
   label,
   value,
+  count,
   caption,
   foot,
   tone,
@@ -56,6 +58,8 @@ export function FigureCard({
 }: {
   label: string;
   value: ReactNode;
+  /** La cifra como número: sube desde cero al entrar. `value` queda de respaldo. */
+  count?: { value: number; format: (n: number) => string };
   caption?: ReactNode;
   /** Renglón de abajo: la comparación con el período anterior. */
   foot?: ReactNode;
@@ -107,7 +111,13 @@ export function FigureCard({
           !hero && !muted && tone !== 'rose' && tone !== 'amber' && 'text-ink',
         )}
       >
-        {value}
+        {count && !muted ? (
+          <Figure value={count.value} format={count.format} />
+        ) : typeof value === 'string' ? (
+          moneyParts(value)
+        ) : (
+          value
+        )}
       </p>
       {caption && (
         <p className={clsx('mt-1.5 text-xs', hero ? 'text-white/60' : 'text-ink-muted')}>
@@ -146,7 +156,7 @@ export function SplitBar({
           .map((p) => (
             <span
               key={p.label}
-              className={clsx('h-full rounded-full', color[p.tone])}
+              className={clsx('grow-x h-full rounded-full', color[p.tone])}
               style={{ width: `${Math.max((p.value / total) * 100, 1.5)}%` }}
             />
           ))}

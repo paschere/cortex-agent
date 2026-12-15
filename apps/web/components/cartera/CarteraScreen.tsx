@@ -225,6 +225,7 @@ function Kpis({ model: m, money }: { model: CarteraModel; money: (n: number) => 
         hero
         label="Por cobrar"
         value={money(k.outstanding.value)}
+        count={{ value: k.outstanding.value, format: money }}
         caption={`en ${plural(k.outstanding.openInvoices, 'factura abierta', 'facturas abiertas')}`}
         foot={compare(
           k.outstanding.value,
@@ -249,6 +250,7 @@ function Kpis({ model: m, money }: { model: CarteraModel; money: (n: number) => 
         label="Vencido"
         tone={overdueTone}
         value={money(k.overdue.value)}
+        count={{ value: k.overdue.value, format: money }}
         caption={
           m.noTermInvoices > 0 && k.overdue.value === 0
             ? 'sin fechas de plazo no se puede decir'
@@ -265,6 +267,7 @@ function Kpis({ model: m, money }: { model: CarteraModel; money: (n: number) => 
         label="Cobrado este mes"
         tone="emerald"
         value={money(k.collectedMonth.value)}
+        count={{ value: k.collectedMonth.value, format: money }}
         caption="recibos de caja desde el 1 del mes"
         foot={compare(
           k.collectedMonth.value,
@@ -629,9 +632,9 @@ function ClientRow({
           <span className="tabular shrink-0 text-xs font-semibold text-ink">{money(c.open)}</span>
         </span>
         <span className="mt-1.5 flex h-2.5 overflow-hidden rounded-pill bg-border/60" aria-hidden>
-          <span className="h-full bg-rose" style={{ width: w(c.overdue) }} />
-          <span className="h-full bg-emerald" style={{ width: w(c.current) }} />
-          <span className="h-full bg-ink-faint/60" style={{ width: w(c.noTerm) }} />
+          <span className="grow-x h-full bg-rose" style={{ width: w(c.overdue) }} />
+          <span className="grow-x h-full bg-emerald" style={{ width: w(c.current) }} />
+          <span className="grow-x h-full bg-ink-faint/60" style={{ width: w(c.noTerm) }} />
         </span>
         <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-micro text-ink-muted">
           {c.overdue > 0 ? <span className="text-rose">{money(c.overdue)} vencido</span> : null}
