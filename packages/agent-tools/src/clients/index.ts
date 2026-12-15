@@ -11,6 +11,35 @@ export { clientsOverview, resolveClientRef } from './overview';
 export { clientsRegister, domainWarning } from './register';
 export { clientsLink } from './link';
 export { clientsMerge } from './merge-tool';
+export { clientsArchive } from './archive-tool';
+export { clientsImport } from './import-tool';
+export {
+  CLIENT_DEPENDENT_TABLES,
+  archiveClient,
+  clientDependents,
+  deleteClientIfEmpty,
+  deleteRefusal,
+  unarchiveClient,
+} from './archive';
+export type { ClientDependents } from './archive';
+export {
+  IMPORT_FIELDS,
+  guessMapping,
+  planImport,
+  planImportFor,
+  rowValues,
+  runImport,
+} from './import';
+export type {
+  ExistingClient,
+  ImportField,
+  ImportMapping,
+  ImportPlan,
+  ImportPlanRow,
+  ClientImportResult,
+  ImportRowState,
+  ImportValues,
+} from './import';
 
 // 0179: identidad, barrido, unir/separar y la ficha/lista con plata.
 export {

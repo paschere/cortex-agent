@@ -232,11 +232,11 @@ export interface ClientListResult {
 
 export async function loadClientList(
   db: SupabaseClient,
-  opts: { today?: string } = {},
+  opts: { today?: string; archived?: 'exclude' | 'only' } = {},
 ): Promise<ClientListResult> {
   const today = opts.today ?? bogotaToday();
   const since = isoDaysBefore(today, 400);
-  const clients = await listClients(db, { limit: 2000 });
+  const clients = await listClients(db, { limit: 2000, archived: opts.archived ?? 'exclude' });
   const [acc, docs, pays, ledger, contacts, commitments, pending] = await Promise.all([
     settle(() => readAccountingInvoices(db, { since }), 'facturas del programa contable'),
     settle(() => readDocumentInvoices(db, {}), 'facturas confirmadas'),

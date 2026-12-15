@@ -85,6 +85,8 @@ export interface ListClientsOptions {
   ownerUserId?: string;
   service?: ClientService;
   limit?: number;
+  /** 0254. Por defecto los archivados no salen; `only` trae sólo ésos, `include` todos. */
+  archived?: 'exclude' | 'include' | 'only';
 }
 
 export async function listClients(
@@ -95,6 +97,8 @@ export async function listClients(
   if (opts.statuses?.length) q = q.in('status', opts.statuses);
   if (opts.ownerUserId) q = q.eq('owner_user_id', opts.ownerUserId);
   if (opts.service) q = q.contains('services', [opts.service]);
+  if (opts.archived === 'only') q = q.not('archived_at', 'is', null);
+  else if (opts.archived !== 'include') q = q.is('archived_at', null);
   const { data, error } = await q
     .order('updated_at', { ascending: false })
     .limit(opts.limit ?? 200);
@@ -362,6 +366,8 @@ export async function registerClient(
   if (existing) {
     // Never blank a field by omission. A partial update is the normal way
     // somebody adds a phone number six months later.
+    // Registrar de nuevo a un cliente archivado lo devuelve a la lista.
+    if (existing.archived_at) patch.archived_at = null;
     const { data, error } = await db
       .from('clients')
       .update(patch)
