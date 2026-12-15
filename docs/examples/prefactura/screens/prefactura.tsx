@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   ClipboardPaste,
   ExternalLink,
   Pencil,
@@ -13,7 +14,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type KeyboardEvent as TeclaReact,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   type Cliente,
   type Grupo,
@@ -60,6 +69,47 @@ const aNum = (s: string): number | '' => {
   return Number.isFinite(n) ? n : '';
 };
 const redondo = (n: number) => Math.round(n * 100) / 100;
+/** Sin mayúsculas ni tildes: así se compara lo que se busca. */
+const plano = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+/** Marca dentro de un texto lo que se escribió en el buscador. */
+function Resalta({ texto, fichas }: { texto: string; fichas: string[] }) {
+  const base = plano(texto);
+  if (!fichas.length || !texto || base.length !== texto.length) return <>{texto}</>;
+  const tramos: [number, number][] = [];
+  for (const f of fichas) {
+    let i = base.indexOf(f);
+    while (i >= 0) {
+      tramos.push([i, i + f.length]);
+      i = base.indexOf(f, i + f.length);
+    }
+  }
+  if (!tramos.length) return <>{texto}</>;
+  tramos.sort((a, b) => a[0] - b[0]);
+  const out: ReactNode[] = [];
+  let en = 0;
+  for (const [a, b] of tramos) {
+    if (b <= en) continue;
+    const desde = Math.max(a, en);
+    if (desde > en) out.push(texto.slice(en, desde));
+    out.push(<mark key={desde}>{texto.slice(desde, b)}</mark>);
+    en = b;
+  }
+  if (en < texto.length) out.push(texto.slice(en));
+  return <>{out}</>;
+}
+
+/** Recalcula los totales de una guía con un cambio que todavía va camino al servidor. */
+const conTotales = (x: Guia, p: Partial<Guia>): Partial<Guia> => {
+  const y = { ...x, ...p };
+  const totalUsd = y.kilos !== null && y.tarifaUsd !== null ? redondo(y.kilos * y.tarifaUsd) : null;
+  return {
+    ...p,
+    totalUsd,
+    totalCop: totalUsd !== null && y.trm !== null ? Math.round(totalUsd * y.trm) : null,
+  };
+};
+const TOPE = 25;
 
 function Plata({ texto }: { texto: string }) {
   const m = /^(\$|USD)\s(.+)$/.exec(texto);
@@ -88,17 +138,39 @@ const estadoDe = (x: Guia): { texto: string; tono?: Tono } => {
   return { texto: x.estado === 'OK' ? 'Aprobada' : x.estado, tono: TONO[x.estado] };
 };
 
+interface Accion {
+  texto: string;
+  hacer: () => void;
+}
+type Decir = (texto: string, mal?: boolean, accion?: Accion) => void;
+
 function useBrindis() {
-  const [b, setB] = useState<{ texto: string; mal: boolean } | null>(null);
+  const [b, setB] = useState<{ texto: string; mal: boolean; accion?: Accion } | null>(null);
   const reloj = useRef<number | null>(null);
-  const decir = useCallback((texto: string, mal = false) => {
-    setB({ texto, mal });
+  const decir: Decir = useCallback((texto, mal, accion) => {
+    setB({ texto, mal: !!mal, accion });
     if (reloj.current) window.clearTimeout(reloj.current);
-    reloj.current = window.setTimeout(() => setB(null), mal ? 6000 : 2400);
+    reloj.current = window.setTimeout(() => setB(null), mal || accion ? 7000 : 2400);
   }, []);
   return {
     decir,
-    vista: b ? <div className={`brindis ${b.mal ? 'mal' : ''}`}>{b.texto}</div> : null,
+    vista: b ? (
+      <output className={`brindis ${b.mal ? 'mal' : ''}`}>
+        {b.texto}
+        {b.accion && (
+          <button
+            type="button"
+            className="brindis-btn"
+            onClick={() => {
+              b.accion?.hacer();
+              setB(null);
+            }}
+          >
+            {b.accion.texto}
+          </button>
+        )}
+      </output>
+    ) : null,
   };
 }
 
@@ -114,18 +186,26 @@ interface Datos {
   pedidas: number;
   hayMas: boolean;
 }
-type Filtro = 'todo' | 'aprobar' | 'incompletas' | 'rechazadas';
+type Filtro = 'todo' | 'aprobar' | 'incompletas' | 'rechazadas' | 'aprobadas';
 type Panel =
-  | { tipo: 'guia'; guia: Guia | null; manifiestoId: string }
+  | { tipo: 'guia'; guia: Guia | null; manifiestoId: string; numero?: string }
   | { tipo: 'manifiesto'; grupo: Grupo | null }
   | null;
 type Correr = (fn: () => Promise<unknown>, listo: string) => Promise<boolean>;
+/** Cambia una guía al instante: lo que viaja, cómo queda aquí y cómo estaba. */
+type Editar = (
+  x: Guia,
+  campos: Record<string, unknown>,
+  local: Partial<Guia>,
+  previo: Record<string, unknown>,
+) => void;
 
 const pasa = (x: Guia, f: Filtro): boolean =>
   f === 'todo' ||
   (f === 'aprobar' && x.estado === 'Pendiente' && !faltas(x).length) ||
   (f === 'incompletas' && x.estado === 'Pendiente' && faltas(x).length > 0) ||
-  (f === 'rechazadas' && x.estado === 'Rechazado');
+  (f === 'rechazadas' && x.estado === 'Rechazado') ||
+  (f === 'aprobadas' && x.estado === 'OK');
 
 export default function Prefactura() {
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -141,18 +221,31 @@ export default function Prefactura() {
   const [panel, setPanel] = useState<Panel>(null);
   const [pegar, setPegar] = useState<Grupo | null>(null);
   const [motivoLote, setMotivoLote] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [completos, setCompletos] = useState<Set<string>>(new Set());
+  const [guardando, setGuardando] = useState<Set<string>>(new Set());
+  const [progreso, setProgreso] = useState<{ hecho: number; de: number } | null>(null);
   const caja = useRef<HTMLInputElement>(null);
+  const raiz = useRef<HTMLDivElement>(null);
+  const pegado = useRef<HTMLDivElement>(null);
+  // Cada escritura sube la versión: una lectura que empezó antes ya no se pinta.
+  const version = useRef(0);
+  const enCurso = useRef(0);
+  const relojRecarga = useRef<number | null>(null);
+  const ultima = useRef<string | null>(null);
   const brindis = useBrindis();
   const decir = brindis.decir;
 
   const cargar = useCallback(async (paginas = 2) => {
     setCargando(true);
+    const v0 = version.current;
     try {
       const [ms, cat, ...gs] = await Promise.all([
         todo(T_MANIFIESTOS, { order: { field: 'fecha_traslado', dir: 'desc' } }, 1500),
         catalogos(),
         ...Array.from({ length: paginas }, (_, i) => pagina(T_GUIAS, ORDEN_GUIAS, i * PAGINA)),
       ]);
+      if (v0 !== version.current || enCurso.current) return;
       setDatos({
         manifiestos: ms.map(aManifiesto),
         guias: gs.flat().map(aGuia),
@@ -186,9 +279,13 @@ export default function Prefactura() {
     [acciones],
   );
 
+  const recargarRef = useRef(recargar);
+  recargarRef.current = recargar;
+
   const correr: Correr = useCallback(
     async (fn, listo) => {
       setOcupado(true);
+      version.current++;
       try {
         await fn();
         await recargar();
@@ -205,6 +302,83 @@ export default function Prefactura() {
     [recargar, decir],
   );
 
+  // ---- Al vuelo: el cambio se ve ya, se guarda por detrás y se puede deshacer
+  const parchar = useCallback(
+    (id: string, p: Partial<Guia>) =>
+      setDatos((d) => d && { ...d, guias: d.guias.map((x) => (x.id === id ? { ...x, ...p } : x)) }),
+    [],
+  );
+  const alVuelo = useCallback(
+    async (
+      x: Guia,
+      local: Partial<Guia>,
+      escribir: () => Promise<unknown>,
+      listo: string,
+      deshacer?: () => void,
+    ) => {
+      version.current++;
+      enCurso.current++;
+      parchar(x.id, local);
+      setGuardando((s) => new Set(s).add(x.id));
+      try {
+        await escribir();
+        decir(listo, false, deshacer ? { texto: 'Deshacer', hacer: deshacer } : undefined);
+      } catch (e) {
+        parchar(x.id, x);
+        decir(mensaje(e), true);
+      } finally {
+        enCurso.current--;
+        setGuardando((s) => {
+          const n = new Set(s);
+          n.delete(x.id);
+          return n;
+        });
+        if (!enCurso.current) {
+          if (relojRecarga.current) window.clearTimeout(relojRecarga.current);
+          relojRecarga.current = window.setTimeout(() => void recargarRef.current(), 900);
+        }
+      }
+    },
+    [parchar, decir],
+  );
+  const editar: Editar = useCallback(
+    (x, campos, local, previo) => {
+      const nuevo = conTotales(x, local);
+      const viejo: Partial<Guia> = {
+        piezas: x.piezas,
+        kilos: x.kilos,
+        tarifa: x.tarifa,
+        tarifaUsd: x.tarifaUsd,
+        totalUsd: x.totalUsd,
+        totalCop: x.totalCop,
+      };
+      void alVuelo(
+        x,
+        nuevo,
+        () => cortex.tables.update(T_GUIAS, x.id, campos),
+        `Guía ${x.guia} guardada.`,
+        () =>
+          void alVuelo(
+            { ...x, ...nuevo },
+            viejo,
+            () => cortex.tables.update(T_GUIAS, x.id, previo),
+            `Guía ${x.guia} quedó como estaba.`,
+          ),
+      );
+    },
+    [alVuelo],
+  );
+  const aprobarUna = useCallback(
+    (x: Guia) =>
+      void alVuelo(
+        x,
+        { estado: 'OK' },
+        () => cortex.tables.action(T_GUIAS, x.id, 'aprobar'),
+        `Guía ${x.guia} aprobada.`,
+      ),
+    [alVuelo],
+  );
+
   const grupos = useMemo(
     () =>
       datos
@@ -215,22 +389,21 @@ export default function Prefactura() {
   const porId = useMemo(() => new Map((datos?.guias ?? []).map((x) => [x.id, x])), [datos]);
 
   // Lo que se ve: cada manifiesto con las guías que pasan la búsqueda y el filtro.
-  const q = buscar.trim().toLowerCase();
+  // Varias palabras afinan: «tranexco 729» encuentra la guía 729… de ese cliente.
+  const q = plano(buscar).trim().replace(/\s+/g, ' ');
+  const fichas = useMemo(() => (q ? q.split(' ') : []), [q]);
   const vista = useMemo(() => {
     const out: { g: Grupo; guias: Guia[]; porManifiesto: boolean }[] = [];
     for (const g of grupos) {
       const m = g.m;
-      const delManifiesto =
-        !!q && [m.nombre, m.numero, m.fva, m.factura].some((t) => t.toLowerCase().includes(q));
-      const guias = g.guias.filter(
-        (x) =>
-          pasa(x, filtro) &&
-          (!q ||
-            delManifiesto ||
-            x.guia.toLowerCase().includes(q) ||
-            (x.cliente?.label ?? '').toLowerCase().includes(q) ||
-            x.aliado.toLowerCase().includes(q)),
-      );
+      const tm = plano([m.nombre, m.numero, m.fva, m.factura].join(' '));
+      const delManifiesto = fichas.length > 0 && fichas.every((t) => tm.includes(t));
+      const guias = g.guias.filter((x) => {
+        if (!pasa(x, filtro)) return false;
+        if (!fichas.length || delManifiesto) return true;
+        const tx = plano(`${x.guia} ${x.cliente?.label ?? ''} ${x.aliado} ${x.vuelo}`);
+        return fichas.every((t) => tx.includes(t) || tm.includes(t));
+      });
       if (
         guias.length ||
         (delManifiesto && filtro === 'todo') ||
@@ -239,7 +412,7 @@ export default function Prefactura() {
         out.push({ g, guias, porManifiesto: delManifiesto });
     }
     return out;
-  }, [grupos, q, filtro]);
+  }, [grupos, q, fichas, filtro]);
   const activo = !!q || filtro !== 'todo';
   const visibles = activo ? vista.slice(0, 40) : vista.slice(0, cuantos);
   const estaAbierto = (id: string, i: number) =>
@@ -256,8 +429,39 @@ export default function Prefactura() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: sólo al cambiar q o filtro
   useEffect(() => setAbiertos(null), [q, filtro]);
 
+  // Las guías que se ven, en el orden de la pantalla: por ahí camina el teclado.
+  const orden: Guia[] = [];
+  visibles.forEach((v, i) => {
+    if (estaAbierto(v.g.m.id, i))
+      orden.push(...(completos.has(v.g.m.id) ? v.guias : v.guias.slice(0, TOPE)));
+  });
+  const irA = (id: string | null) => {
+    setCursor(id);
+    if (id)
+      requestAnimationFrame(() =>
+        raiz.current?.querySelector(`[data-fila="${id}"]`)?.scrollIntoView({ block: 'nearest' }),
+      );
+  };
+  const mover = (paso: number) => {
+    if (!orden.length) return;
+    const i = orden.findIndex((x) => x.id === cursor);
+    const n = i < 0 ? (paso > 0 ? 0 : orden.length - 1) : i + paso;
+    irA(orden[Math.max(0, Math.min(orden.length - 1, n))]?.id ?? null);
+  };
+
+  // La barra de búsqueda se queda arriba; los títulos de manifiesto se pegan debajo.
+  useEffect(() => {
+    const el = pegado.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() =>
+      raiz.current?.style.setProperty('--alto-pegado', `${el.offsetHeight}px`),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const cuenta = useMemo(() => {
-    const c = { aprobar: 0, incompletas: 0, rechazadas: 0, copAprobar: 0 };
+    const c = { aprobar: 0, incompletas: 0, rechazadas: 0, aprobadas: 0, copAprobar: 0 };
     for (const g of grupos)
       for (const x of g.guias) {
         if (pasa(x, 'aprobar')) {
@@ -265,6 +469,7 @@ export default function Prefactura() {
           c.copAprobar += x.totalCop ?? 0;
         } else if (pasa(x, 'incompletas')) c.incompletas++;
         else if (pasa(x, 'rechazadas')) c.rechazadas++;
+        else if (pasa(x, 'aprobadas')) c.aprobadas++;
       }
     return c;
   }, [grupos]);
@@ -280,31 +485,71 @@ export default function Prefactura() {
       for (const id of ids) on ? n.add(id) : n.delete(id);
       return n;
     });
+  /** Una casilla: con Mayús se eligen todas las que hay entre ésta y la anterior. */
+  const elegir = (id: string, on: boolean, rango: boolean) => {
+    const a = orden.findIndex((x) => x.id === ultima.current);
+    const b = orden.findIndex((x) => x.id === id);
+    if (rango && a >= 0 && b >= 0)
+      marcar(
+        orden.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id),
+        on,
+      );
+    else marcar([id], on);
+    ultima.current = id;
+  };
   const listasSel = sel.filter((x) => x.estado === 'Pendiente' && !faltas(x).length);
+  const incompletasSel = sel.filter((x) => x.estado === 'Pendiente' && faltas(x).length).length;
   const editables = sel.filter((x) => x.estado !== 'Enviado a Siigo');
 
   const enLote = async (
     lista: Guia[],
     fn: (x: Guia) => Promise<unknown>,
     hecho: (n: number) => string,
+    /** Cómo devolver una guía a como estaba; si se da, el aviso ofrece «Deshacer». */
+    volver?: (x: Guia) => Promise<unknown>,
   ) => {
     if (!lista.length) return;
-    let ok = 0;
     let falla = '';
+    let i = 0;
+    let n = 0;
+    const hechas: Guia[] = [];
     setOcupado(true);
-    for (const x of lista) {
-      try {
-        await fn(x);
-        ok++;
-      } catch (e) {
-        falla = `${x.guia}: ${mensaje(e)}`;
+    setProgreso({ hecho: 0, de: lista.length });
+    version.current++;
+    // De a tres a la vez: rápido sin atropellar al servidor.
+    const obrero = async () => {
+      while (i < lista.length) {
+        const x = lista[i++] as Guia;
+        try {
+          await fn(x);
+          hechas.push(x);
+        } catch (e) {
+          falla = `${x.guia}: ${mensaje(e)}`;
+        }
+        setProgreso({ hecho: ++n, de: lista.length });
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, lista.length) }, obrero));
     await recargar().catch(() => undefined);
     setOcupado(false);
+    setProgreso(null);
     setElegidas(new Set());
+    const ok = hechas.length;
     if (falla) decir(`${hecho(ok)} ${lista.length - ok} no se pudieron. ${falla}`, true);
-    else decir(hecho(ok));
+    else
+      decir(
+        hecho(ok),
+        false,
+        volver && {
+          texto: 'Deshacer',
+          hacer: () =>
+            void enLote(
+              hechas,
+              volver,
+              (k) => `${k} ${k === 1 ? 'guía quedó' : 'guías quedaron'} como antes.`,
+            ),
+        },
+      );
   };
   const aprobarVarias = (lista: Guia[]) =>
     enLote(
@@ -326,12 +571,18 @@ export default function Prefactura() {
       editables,
       (x) => cortex.tables.update(T_GUIAS, x.id, { tarifa: t.id, tarifa_usd: t.usd }),
       (n) => `Tarifa ${tarifaTxt(t.usd)} en ${n} ${n === 1 ? 'guía' : 'guías'}.`,
+      (x) =>
+        cortex.tables.update(T_GUIAS, x.id, {
+          tarifa: x.tarifa?.id ?? '',
+          tarifa_usd: x.tarifaUsd ?? '',
+        }),
     );
   const moverVarias = (id: string) =>
     enLote(
       editables,
       (x) => cortex.tables.update(T_GUIAS, x.id, { manifiesto: id }),
       (n) => `${n} ${n === 1 ? 'guía movida' : 'guías movidas'}.`,
+      (x) => cortex.tables.update(T_GUIAS, x.id, { manifiesto: x.manifiestoId }),
     );
   const borrarVarias = async () => {
     if (!borrarFila) return;
@@ -351,31 +602,60 @@ export default function Prefactura() {
       );
   };
 
-  // ---- Teclado: «/» busca, Esc suelta, A aprueba lo elegido, R rechaza
+  // ---- Teclado: «/» busca, ↑↓ recorre, X elige, Enter abre, E kilos, A aprueba, R rechaza
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      const casilla = t?.tagName === 'INPUT' && (t as HTMLInputElement).type === 'checkbox';
       const escribiendo =
-        !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+        !!t &&
+        !casilla &&
+        (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+      const enBoton = casilla || t?.tagName === 'BUTTON' || t?.tagName === 'A';
+      if (panel || pegar) return;
       if (e.key === '/' && !escribiendo) {
         e.preventDefault();
         caja.current?.focus();
         caja.current?.select();
-      } else if (e.key === 'Escape' && !panel && !pegar) {
+        return;
+      }
+      if (e.key === 'Escape') {
         if (escribiendo) (t as HTMLElement).blur();
         else if (elegidas.size) setElegidas(new Set());
+        else if (cursor) setCursor(null);
         else setBuscar('');
-      } else if (
-        !escribiendo &&
-        !panel &&
-        !pegar &&
-        !ocupado &&
-        elegidas.size &&
-        !e.metaKey &&
-        !e.ctrlKey
-      ) {
-        if (e.key.toLowerCase() === 'a' && puede('aprobar')) void aprobarVarias(listasSel);
-        if (e.key.toLowerCase() === 'r' && puede('rechazar')) {
+        return;
+      }
+      if (escribiendo || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      const actual = orden.find((x) => x.id === cursor) ?? null;
+      if (k === 'arrowdown' || k === 'j') {
+        e.preventDefault();
+        mover(1);
+      } else if (k === 'arrowup' || k === 'k') {
+        e.preventDefault();
+        mover(-1);
+      } else if ((k === 'x' || (k === ' ' && !enBoton)) && actual) {
+        e.preventDefault();
+        elegir(actual.id, !elegidas.has(actual.id), e.shiftKey);
+      } else if (k === 'enter' && !enBoton && actual) {
+        e.preventDefault();
+        setPanel({ tipo: 'guia', guia: actual, manifiestoId: actual.manifiestoId });
+      } else if (k === 'e' && actual) {
+        e.preventDefault();
+        raiz.current
+          ?.querySelector<HTMLElement>(`[data-fila="${actual.id}"] [data-celda="kilos"]`)
+          ?.click();
+      } else if (k === 'a' && puede('aprobar') && !ocupado) {
+        if (elegidas.size) void aprobarVarias(listasSel);
+        else if (actual && actual.estado === 'Pendiente' && !faltas(actual).length) {
+          const i = orden.indexOf(actual);
+          aprobarUna(actual);
+          irA((orden[i + 1] ?? orden[i - 1] ?? actual).id);
+        } else if (actual) decir('Esa guía no se puede aprobar todavía.', true);
+      } else if (k === 'r' && puede('rechazar') && !ocupado) {
+        if (!elegidas.size && actual?.estado === 'Pendiente') marcar([actual.id], true);
+        if (elegidas.size || actual?.estado === 'Pendiente') {
           e.preventDefault();
           setMotivoLote('');
         }
@@ -390,7 +670,14 @@ export default function Prefactura() {
     { id: 'aprobar', texto: 'Por aprobar', n: cuenta.aprobar },
     { id: 'incompletas', texto: 'Incompletas', n: cuenta.incompletas },
     { id: 'rechazadas', texto: 'Rechazadas', n: cuenta.rechazadas },
+    { id: 'aprobadas', texto: 'Aprobadas', n: cuenta.aprobadas },
   ];
+  // Para pasar de una guía a otra sin cerrar el panel.
+  const enPanel = panel?.tipo === 'guia' && panel.guia ? panel.guia.id : null;
+  const iPanel = enPanel ? orden.findIndex((x) => x.id === enPanel) : -1;
+  const abrir = (x: Guia) => setPanel({ tipo: 'guia', guia: x, manifiestoId: x.manifiestoId });
+  const sigPendiente =
+    iPanel >= 0 ? orden.slice(iPanel + 1).find((x) => x.estado === 'Pendiente') : undefined;
   const nGuias = visibles.reduce((t, v) => t + v.guias.length, 0);
   const rechazarLote = () => {
     if (motivoLote?.trim()) void rechazarVarias(motivoLote.trim());
@@ -398,7 +685,7 @@ export default function Prefactura() {
   };
 
   return (
-    <div className="pf" style={{ paddingBottom: sel.length ? 150 : 80 }}>
+    <div className="pf" ref={raiz} style={{ paddingBottom: sel.length ? 150 : 80 }}>
       <header className="cab entra">
         <div>
           <h1 className="titulo">Prefacturación</h1>
@@ -441,54 +728,67 @@ export default function Prefactura() {
         </div>
       </header>
 
-      <label className="buscon entra">
-        <Search size={20} aria-hidden />
-        {/* biome-ignore lint/a11y/noAutofocus: la pantalla abre lista para buscar */}
-        <input
-          ref={caja}
-          autoFocus
-          value={buscar}
-          onChange={(e) => setBuscar(e.target.value)}
-          placeholder="Busca una guía, manifiesto, FVA, factura o cliente"
-          aria-label="Buscar"
-        />
-        {activo && (
-          <span className="tenue num" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-            {entero(nGuias)} {nGuias === 1 ? 'guía' : 'guías'} en {visibles.length}{' '}
-            {visibles.length === 1 ? 'manifiesto' : 'manifiestos'}
-          </span>
-        )}
-        {buscar ? (
-          <button
-            type="button"
-            className="btn plano icono chico"
-            onClick={() => setBuscar('')}
-            aria-label="Limpiar búsqueda"
-          >
-            <X size={16} />
-          </button>
-        ) : (
-          <kbd className="tecla">/</kbd>
-        )}
-      </label>
+      <div className="pegado" ref={pegado}>
+        <label className="buscon entra">
+          <Search size={20} aria-hidden />
+          <input
+            ref={caja}
+            // biome-ignore lint/a11y/noAutofocus: la pantalla abre lista para buscar
+            autoFocus
+            value={buscar}
+            onChange={(e) => setBuscar(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter abre si quedó una sola; si no, baja a la lista para seguir con el teclado.
+              if (e.key !== 'Enter' && e.key !== 'ArrowDown') return;
+              const primera = orden[0];
+              if (!primera) return;
+              e.preventDefault();
+              if (e.key === 'Enter' && orden.length === 1 && q) return abrir(primera);
+              e.currentTarget.blur();
+              irA(primera.id);
+            }}
+            placeholder="Busca una guía, manifiesto, FVA, factura o cliente"
+            aria-label="Buscar"
+          />
+          {activo && (
+            <span className="tenue num" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+              {entero(nGuias)} {nGuias === 1 ? 'guía' : 'guías'} en {visibles.length}{' '}
+              {visibles.length === 1 ? 'manifiesto' : 'manifiestos'}
+            </span>
+          )}
+          {buscar ? (
+            <button
+              type="button"
+              className="btn plano icono chico"
+              onClick={() => setBuscar('')}
+              aria-label="Limpiar búsqueda"
+            >
+              <X size={16} />
+            </button>
+          ) : (
+            <kbd className="tecla">/</kbd>
+          )}
+        </label>
 
-      <div className="filtros">
-        {filtros.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            className={`seg ${filtro === f.id ? 'on' : ''}`}
-            onClick={() => setFiltro(f.id)}
-            aria-pressed={filtro === f.id}
-          >
-            {f.texto}
-            {f.n ? <span className="num"> · {entero(f.n)}</span> : null}
-          </button>
-        ))}
-        <span className="atajos muy-tenue">
-          <kbd className="tecla">Enter</kbd> guarda la celda <kbd className="tecla">A</kbd> aprueba
-          lo elegido <kbd className="tecla">R</kbd> rechaza <kbd className="tecla">Esc</kbd> suelta
-        </span>
+        <div className="filtros">
+          {filtros.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`seg ${filtro === f.id ? 'on' : ''}`}
+              onClick={() => setFiltro(f.id)}
+              aria-pressed={filtro === f.id}
+            >
+              {f.texto}
+              {f.n ? <span className="num"> · {entero(f.n)}</span> : null}
+            </button>
+          ))}
+          <span className="atajos muy-tenue">
+            <kbd className="tecla">↑↓</kbd> recorre <kbd className="tecla">X</kbd> elige{' '}
+            <kbd className="tecla">Enter</kbd> abre <kbd className="tecla">E</kbd> kilos{' '}
+            <kbd className="tecla">A</kbd> aprueba <kbd className="tecla">R</kbd> rechaza
+          </span>
+        </div>
       </div>
 
       {error && (
@@ -513,13 +813,21 @@ export default function Prefactura() {
               alternar={() => alternar(v.g.m.id, i)}
               completo={!activo || v.porManifiesto}
               tarifas={datos?.tarifas ?? []}
+              fichas={fichas}
               elegidas={elegidas}
               marcar={marcar}
+              elegir={elegir}
+              cursor={cursor}
+              ponCursor={setCursor}
+              guardando={guardando}
+              todas={completos.has(v.g.m.id)}
+              verTodas={() => setCompletos((s) => new Set(s).add(v.g.m.id))}
               puede={puede}
               ocupado={ocupado}
-              correr={correr}
+              editar={editar}
+              aprobarUna={aprobarUna}
               aprobar={aprobarVarias}
-              abrirGuia={(x) => setPanel({ tipo: 'guia', guia: x, manifiestoId: v.g.m.id })}
+              abrirGuia={abrir}
               nuevaGuia={() => setPanel({ tipo: 'guia', guia: null, manifiestoId: v.g.m.id })}
               detalles={() => setPanel({ tipo: 'manifiesto', grupo: v.g })}
               pegar={() => setPegar(v.g)}
@@ -530,6 +838,29 @@ export default function Prefactura() {
               {activo
                 ? 'Nada coincide. Prueba con menos letras o quita el filtro.'
                 : 'Todavía no hay manifiestos. Crea el primero.'}
+              {q && (
+                <div className="acciones" style={{ justifyContent: 'center', marginTop: 12 }}>
+                  {filtro !== 'todo' && (
+                    <button type="button" className="btn chico" onClick={() => setFiltro('todo')}>
+                      Buscar en todo
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn chico tinta"
+                    onClick={() =>
+                      setPanel({
+                        tipo: 'guia',
+                        guia: null,
+                        manifiestoId: grupos.find((g) => g.etapa !== 'facturado')?.m.id ?? '',
+                        numero: buscar.trim(),
+                      })
+                    }
+                  >
+                    <Plus size={14} /> Crear la guía «{buscar.trim()}»
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -599,10 +930,18 @@ export default function Prefactura() {
                 <b>
                   {sel.length} {sel.length === 1 ? 'guía elegida' : 'guías elegidas'}
                 </b>
-                <div className="num" style={{ fontSize: 12, opacity: 0.7 }}>
-                  {kg(sel.reduce((t, x) => t + (x.kilos ?? 0), 0))} kg ·{' '}
-                  {usd(redondo(sel.reduce((t, x) => t + (x.totalUsd ?? 0), 0)))} ·{' '}
-                  {cop(sel.reduce((t, x) => t + (x.totalCop ?? 0), 0))}
+                <div className="num" style={{ fontSize: 12, opacity: 0.7 }} aria-live="polite">
+                  {progreso ? (
+                    `Trabajando… ${progreso.hecho} de ${progreso.de}`
+                  ) : (
+                    <>
+                      {kg(sel.reduce((t, x) => t + (x.kilos ?? 0), 0))} kg ·{' '}
+                      {usd(redondo(sel.reduce((t, x) => t + (x.totalUsd ?? 0), 0)))} ·{' '}
+                      {cop(sel.reduce((t, x) => t + (x.totalCop ?? 0), 0))}
+                      {incompletasSel > 0 &&
+                        ` · ${incompletasSel} ${incompletasSel === 1 ? 'incompleta no se aprueba' : 'incompletas no se aprueban'}`}
+                    </>
+                  )}
                 </div>
               </div>
               <div className="lote-acciones">
@@ -693,8 +1032,21 @@ export default function Prefactura() {
       {panel?.tipo === 'guia' && datos && (
         <PanelGuia
           key={panel.guia?.id ?? 'nueva'}
-          guia={panel.guia}
+          guia={panel.guia ? (porId.get(panel.guia.id) ?? panel.guia) : null}
           manifiestoId={panel.manifiestoId}
+          numero={panel.numero}
+          nav={
+            iPanel >= 0
+              ? {
+                  pos: iPanel + 1,
+                  de: orden.length,
+                  ant: orden[iPanel - 1] ? () => abrir(orden[iPanel - 1] as Guia) : undefined,
+                  sig: orden[iPanel + 1] ? () => abrir(orden[iPanel + 1] as Guia) : undefined,
+                }
+              : undefined
+          }
+          tras={() => (sigPendiente ? abrir(sigPendiente) : setPanel(null))}
+          haySiguiente={!!sigPendiente}
           grupos={grupos}
           clientes={datos.clientes}
           tarifas={datos.tarifas}
@@ -742,11 +1094,19 @@ interface BloqueProps {
   /** Se ven todas sus guías (no sólo las que coinciden con la búsqueda). */
   completo: boolean;
   tarifas: Tarifa[];
+  fichas: string[];
   elegidas: Set<string>;
   marcar: (ids: string[], on: boolean) => void;
+  elegir: (id: string, on: boolean, rango: boolean) => void;
+  cursor: string | null;
+  ponCursor: (id: string) => void;
+  guardando: Set<string>;
+  todas: boolean;
+  verTodas: () => void;
   puede: (clave: string) => boolean;
   ocupado: boolean;
-  correr: Correr;
+  editar: Editar;
+  aprobarUna: (x: Guia) => void;
   aprobar: (lista: Guia[]) => Promise<void>;
   abrirGuia: (x: Guia) => void;
   nuevaGuia: () => void;
@@ -760,11 +1120,19 @@ function Bloque({
   alternar,
   completo,
   tarifas,
+  fichas,
   elegidas,
   marcar,
+  elegir,
+  cursor,
+  ponCursor,
+  guardando,
+  todas,
+  verTodas,
   puede,
   ocupado,
-  correr,
+  editar,
+  aprobarUna,
   aprobar,
   abrirGuia,
   nuevaGuia,
@@ -773,8 +1141,7 @@ function Bloque({
 }: BloqueProps) {
   const { g, guias } = v;
   const m = g.m;
-  const [todas, setTodas] = useState(false);
-  const tope = todas ? guias.length : 25;
+  const tope = todas ? guias.length : TOPE;
   const ids = guias.map((x) => x.id);
   const todasElegidas = ids.length > 0 && ids.every((id) => elegidas.has(id));
   const listas = g.guias.filter((x) => x.estado === 'Pendiente' && !faltas(x).length);
@@ -786,7 +1153,7 @@ function Bloque({
         <button type="button" className="bloque-titulo" onClick={alternar} aria-expanded={abierto}>
           {abierto ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
           <span className="titulo" style={{ fontSize: 19 }}>
-            {m.numero || m.nombre}
+            <Resalta texto={m.numero || m.nombre} fichas={fichas} />
           </span>
           <span className="tenue num" style={{ fontSize: 12 }}>
             {dia(g.fecha)} · {entero(g.guias.length)} {g.guias.length === 1 ? 'guía' : 'guías'} ·{' '}
@@ -881,11 +1248,16 @@ function Bloque({
               key={x.id}
               x={x}
               tarifas={tarifas}
+              fichas={fichas}
               elegida={elegidas.has(x.id)}
-              marcar={(on) => marcar([x.id], on)}
+              elegir={(on, rango) => elegir(x.id, on, rango)}
+              enCursor={cursor === x.id}
+              ponCursor={() => ponCursor(x.id)}
+              guardando={guardando.has(x.id)}
               puede={puede}
               ocupado={ocupado}
-              correr={correr}
+              editar={editar}
+              aprobar={() => aprobarUna(x)}
               abrir={() => abrirGuia(x)}
             />
           ))}
@@ -894,7 +1266,7 @@ function Bloque({
               type="button"
               className="btn plano chico"
               style={{ margin: '6px 8px' }}
-              onClick={() => setTodas(true)}
+              onClick={verTodas}
             >
               Ver las otras {guias.length - tope} guías
             </button>
@@ -922,18 +1294,21 @@ function Celda({
   bloqueada,
   guardar,
   etiqueta,
+  nombre,
 }: {
   valor: string;
   vacio: string;
   bloqueada: boolean;
   guardar: (v: number | '') => void;
   etiqueta: string;
+  nombre: string;
 }) {
   const [texto, setTexto] = useState<string | null>(null);
   if (texto === null)
     return (
       <button
         type="button"
+        data-celda={nombre}
         className={`celda num ${valor ? '' : 'falta'}`}
         disabled={bloqueada}
         onClick={() => setTexto(valor)}
@@ -958,7 +1333,14 @@ function Celda({
       onChange={(e) => setTexto(e.target.value)}
       onBlur={() => cerrar(true)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') cerrar(true);
+        if (e.key === 'Enter') {
+          // Como en una hoja: guarda y sigue con la misma columna del renglón de abajo.
+          let fila = e.currentTarget.closest('[data-fila]')?.nextElementSibling;
+          while (fila && !fila.matches('[data-fila]')) fila = fila.nextElementSibling;
+          const abajo = fila?.querySelector<HTMLButtonElement>(`[data-celda="${nombre}"]`);
+          cerrar(true);
+          if (abajo && !abajo.disabled) abajo.click();
+        }
         if (e.key === 'Escape') cerrar(false);
         e.stopPropagation();
       }}
@@ -969,55 +1351,69 @@ function Celda({
 function Fila({
   x,
   tarifas,
+  fichas,
   elegida,
-  marcar,
+  elegir,
+  enCursor,
+  ponCursor,
+  guardando,
   puede,
   ocupado,
-  correr,
+  editar,
+  aprobar,
   abrir,
 }: {
   x: Guia;
   tarifas: Tarifa[];
+  fichas: string[];
   elegida: boolean;
-  marcar: (on: boolean) => void;
+  elegir: (on: boolean, rango: boolean) => void;
+  enCursor: boolean;
+  ponCursor: () => void;
+  guardando: boolean;
   puede: (c: string) => boolean;
   ocupado: boolean;
-  correr: Correr;
+  editar: Editar;
+  aprobar: () => void;
   abrir: () => void;
 }) {
   const bloqueada = x.estado === 'Enviado a Siigo' || ocupado;
   const e = estadoDe(x);
-  const guardar = (campo: string, v: unknown, extra: Record<string, unknown> = {}) =>
-    void correr(
-      () => cortex.tables.update(T_GUIAS, x.id, { [campo]: v, ...extra }),
-      `Guía ${x.guia} guardada.`,
-    );
+  const cifra = (campo: 'piezas' | 'kilos', v: number | '') =>
+    editar(x, { [campo]: v }, { [campo]: v === '' ? null : v }, { [campo]: x[campo] ?? '' });
   const dec = (n: number | null) => (n === null ? '' : String(n).replace('.', ','));
   return (
     <div
-      className={`g-fila ${elegida ? 'elegida' : ''} ${x.estado === 'Rechazado' ? 'rechazada' : ''}`}
+      data-fila={x.id}
+      onPointerDown={ponCursor}
+      className={`g-fila ${elegida ? 'elegida' : ''} ${x.estado === 'Rechazado' ? 'rechazada' : ''} ${enCursor ? 'cursor' : ''} ${guardando ? 'guardando' : ''}`}
     >
       <label className="marca">
         <input
           type="checkbox"
           checked={elegida}
-          onChange={(ev) => marcar(ev.target.checked)}
+          onChange={() => undefined}
+          onClick={(ev) => elegir(!elegida, ev.shiftKey)}
           aria-label={`Elegir la guía ${x.guia}`}
         />
       </label>
       <button type="button" className="g-nombre" onClick={abrir} title="Abrir la guía">
         <span className="g num">
-          {x.guia} {x.parcial !== 'No' && <Chip tono="rosa">{x.parcial}</Chip>}{' '}
+          <Resalta texto={x.guia} fichas={fichas} />{' '}
+          {x.parcial !== 'No' && <Chip tono="rosa">{x.parcial}</Chip>}{' '}
           {x.alerta && <Chip tono="rosa">Repetida</Chip>}
         </span>
         <span className="d">
-          {[
-            x.cliente?.label ?? 'Sin cliente',
-            x.aliado && `aliado ${x.aliado}`,
-            x.estado === 'Rechazado' && x.motivo ? `Rechazada: ${x.motivo}` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          <Resalta
+            texto={[
+              x.cliente?.label ?? 'Sin cliente',
+              x.aliado && `aliado ${x.aliado}`,
+              x.estado === 'Rechazado' && x.motivo ? `Rechazada: ${x.motivo}` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            fichas={fichas}
+          />
         </span>
       </button>
       <span className="der oc">
@@ -1026,7 +1422,8 @@ function Fila({
           vacio="—"
           bloqueada={bloqueada}
           etiqueta={`Piezas de ${x.guia}`}
-          guardar={(v) => guardar('piezas', v)}
+          nombre="piezas"
+          guardar={(v) => cifra('piezas', v)}
         />
       </span>
       <span className="der">
@@ -1035,7 +1432,8 @@ function Fila({
           vacio="Falta"
           bloqueada={bloqueada}
           etiqueta={`Kilos de ${x.guia}`}
-          guardar={(v) => guardar('kilos', v)}
+          nombre="kilos"
+          guardar={(v) => cifra('kilos', v)}
         />
       </span>
       <span className="der">
@@ -1046,7 +1444,13 @@ function Fila({
           aria-label={`Tarifa de ${x.guia}`}
           onChange={(ev) => {
             const t = tarifas.find((z) => z.id === ev.target.value);
-            if (t) guardar('tarifa', t.id, { tarifa_usd: t.usd });
+            if (t)
+              editar(
+                x,
+                { tarifa: t.id, tarifa_usd: t.usd },
+                { tarifa: { id: t.id, label: t.nombre }, tarifaUsd: t.usd },
+                { tarifa: x.tarifa?.id ?? '', tarifa_usd: x.tarifaUsd ?? '' },
+              );
           }}
         >
           {!x.tarifa && <option value="">Elegir</option>}
@@ -1069,13 +1473,8 @@ function Fila({
           <button
             type="button"
             className="btn verde chico icono"
-            disabled={ocupado}
-            onClick={() =>
-              void correr(
-                () => cortex.tables.action(T_GUIAS, x.id, 'aprobar'),
-                `Guía ${x.guia} aprobada.`,
-              )
-            }
+            disabled={ocupado || guardando}
+            onClick={aprobar}
             aria-label={`Aprobar la guía ${x.guia}`}
             title="Aprobar"
           >
@@ -1106,18 +1505,40 @@ function Lateral({
   cerrar,
   children,
   pie,
-}: { titulo: string; sub?: ReactNode; cerrar: () => void; children: ReactNode; pie: ReactNode }) {
+  extra,
+  enviar,
+}: {
+  titulo: string;
+  sub?: ReactNode;
+  cerrar: () => void;
+  children: ReactNode;
+  pie: ReactNode;
+  /** Botones junto a la X (pasar a la guía anterior o siguiente). */
+  extra?: ReactNode;
+  /** Lo que hace ⌘/Ctrl + Enter. */
+  enviar?: () => void;
+}) {
+  const teclas = (e: TeclaReact) => {
+    if (e.key === 'Escape') cerrar();
+    else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && enviar) {
+      e.preventDefault();
+      enviar();
+    }
+    e.stopPropagation();
+  };
+  // Con el panel abierto, las teclas llegan aunque el foco esté fuera de un campo.
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!caja.current?.contains(document.activeElement)) caja.current?.focus();
+  }, []);
   return (
-    <div
-      className="lateral-fondo"
-      onClick={cerrar}
-      onKeyDown={(e) => (e.key === 'Escape' ? cerrar() : undefined)}
-      role="presentation"
-    >
+    <div className="lateral-fondo" onClick={cerrar} onKeyDown={teclas} role="presentation">
       <div
+        ref={caja}
+        tabIndex={-1}
         className="lateral"
         onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => (e.key === 'Escape' ? cerrar() : e.stopPropagation())}
+        onKeyDown={teclas}
         role="dialog"
         aria-modal="true"
         aria-label={titulo}
@@ -1133,9 +1554,12 @@ function Lateral({
               </div>
             )}
           </div>
-          <button type="button" className="btn plano icono" onClick={cerrar} aria-label="Cerrar">
-            <X size={18} />
-          </button>
+          <div className="acciones" style={{ flexWrap: 'nowrap', gap: 2 }}>
+            {extra}
+            <button type="button" className="btn plano icono" onClick={cerrar} aria-label="Cerrar">
+              <X size={18} />
+            </button>
+          </div>
         </div>
         <div className="lateral-cuerpo">{children}</div>
         <div className="lateral-pie">{pie}</div>
@@ -1184,6 +1608,13 @@ interface PanelGuiaProps {
   correr: Correr;
   cerrar: () => void;
   decir: (t: string, mal?: boolean) => void;
+  /** Número con el que nace (cuando se crea desde una búsqueda sin resultados). */
+  numero?: string;
+  /** En qué puesto de la lista va y cómo pasar a la de al lado. */
+  nav?: { pos: number; de: number; ant?: () => void; sig?: () => void };
+  /** Después de aprobar o rechazar: a la siguiente pendiente, o cerrar. */
+  tras: () => void;
+  haySiguiente: boolean;
 }
 
 function PanelGuia({
@@ -1195,16 +1626,20 @@ function PanelGuia({
   puede,
   ocupado,
   correr,
-  cerrar,
+  cerrar: cerrarYa,
   decir,
+  numero,
+  nav,
+  tras,
+  haySiguiente,
 }: PanelGuiaProps) {
   const txt = (n: number | null) => (n === null ? '' : String(n).replace('.', ','));
   const grupoDe = (id: string) => grupos.find((g) => g.m.id === id);
-  const [inicial] = useState(() => ({
+  const [inicial, setInicial] = useState(() => ({
     manifiesto: guia?.manifiestoId || manifiestoId,
     cliente: guia?.cliente?.label ?? '',
     aliado: guia?.aliado ?? '',
-    guia: guia?.guia ?? '',
+    guia: guia?.guia ?? numero ?? '',
     parciales: guia?.parcial ?? 'No',
     piezas: txt(guia?.piezas ?? null),
     kilos: txt(guia?.kilos ?? null),
@@ -1221,8 +1656,34 @@ function PanelGuia({
   const pon = (k: keyof typeof v) => (e: { target: { value: string } }) =>
     setV((a) => ({ ...a, [k]: e.target.value }));
   const bloqueada = guia?.estado === 'Enviado a Siigo';
+  // Con cambios sin guardar no se sale (ni se pasa a otra guía) sin preguntar.
+  const sucio = (Object.keys(inicial) as (keyof typeof inicial)[]).some(
+    (k) => v[k] !== inicial[k] && !(k === 'guia' && !guia && v.guia === (numero ?? '')),
+  );
+  const salir = async (sigue: () => void) => {
+    if (sucio && !bloqueada) {
+      const ok = await cortex.ui
+        .confirm('Hay cambios sin guardar. ¿Los descartas?', { confirmLabel: 'Descartar' })
+        .catch(() => true);
+      if (!ok) return;
+    }
+    sigue();
+  };
+  const cerrar = () => void salir(cerrarYa);
 
-  const cli = clientes.find((c) => c.nombre.toLowerCase() === v.cliente.trim().toLowerCase());
+  const cli = clientes.find((c) => plano(c.nombre) === plano(v.cliente.trim()));
+  /** Al salir del campo: si lo escrito sólo puede ser un cliente, se completa. */
+  const completarCliente = () => {
+    const t = plano(v.cliente.trim());
+    if (!t || cli) return;
+    const cand = clientes.filter((c) => plano(c.nombre).includes(t));
+    const uno = cand.length === 1 ? cand[0] : cand.find((c) => plano(c.nombre).startsWith(t));
+    if (
+      uno &&
+      (cand.length === 1 || cand.filter((c) => plano(c.nombre).startsWith(t)).length === 1)
+    )
+      setV((a) => ({ ...a, cliente: uno.nombre }));
+  };
   const tar = tarifas.find((t) => t.id === v.tarifa);
   const kilos = aNum(v.kilos);
   const g = grupoDe(v.manifiesto);
@@ -1254,7 +1715,8 @@ function PanelGuia({
         ? ''
         : 'Ese cliente no está en la lista.',
     guia: v.guia.trim() ? '' : 'Escribe el número de la guía.',
-    tarifa: v.tarifa ? '' : 'Elige la tarifa.',
+    // Una guía que ya existe puede guardarse sin tarifa: queda incompleta, como estaba.
+    tarifa: v.tarifa || (guia && !inicial.tarifa) ? '' : 'Elige la tarifa.',
   };
   const valido = !err.manifiesto && !err.cliente && !err.guia && !err.tarifa;
 
@@ -1284,14 +1746,14 @@ function PanelGuia({
       for (const k of Object.keys(inicial) as (keyof typeof inicial)[])
         if (v[k] !== inicial[k]) cambios[k] = todos[k] ?? '';
       if ('tarifa' in cambios) cambios.tarifa_usd = todos.tarifa_usd;
-      if (!Object.keys(cambios).length) return cerrar();
+      if (!Object.keys(cambios).length) return cerrarYa();
       if (
         await correr(
           () => cortex.tables.update(T_GUIAS, guia.id, cambios),
           `Guía ${v.guia.trim()} guardada.`,
         )
       )
-        cerrar();
+        cerrarYa();
       return;
     }
     const ok = await correr(
@@ -1299,9 +1761,11 @@ function PanelGuia({
       `Guía ${v.guia.trim()} creada.`,
     );
     if (!ok) return;
-    if (!otra) return cerrar();
+    if (!otra) return cerrarYa();
     // Queda listo para la siguiente del mismo cliente y manifiesto.
-    setV((a) => ({ ...a, guia: '', piezas: '', kilos: '', parciales: 'No' }));
+    const limpio = { ...v, guia: '', piezas: '', kilos: '', parciales: 'No' };
+    setV(limpio);
+    setInicial(limpio);
     setTocado(false);
     primero.current?.focus();
   };
@@ -1311,7 +1775,7 @@ function PanelGuia({
       .confirm(`Borrar la guía ${guia.guia}. No se puede deshacer.`, { confirmLabel: 'Borrar' })
       .catch(() => false);
     if (ok && (await correr(() => borrarFila(T_GUIAS, guia.id), `Guía ${guia.guia} borrada.`)))
-      cerrar();
+      cerrarYa();
   };
   const rechazar = async () => {
     if (!guia) return;
@@ -1319,10 +1783,10 @@ function PanelGuia({
       await cortex.tables.update(T_GUIAS, guia.id, { motivo_rechazo: motivo.trim() });
       await cortex.tables.action(T_GUIAS, guia.id, 'rechazar', { reason: motivo.trim() });
     }, `Guía ${guia.guia} rechazada.`);
-    if (ok) cerrar();
+    if (ok) tras();
   };
-  const hacer = async (fn: () => Promise<unknown>, listo: string) => {
-    if (await correr(fn, listo)) cerrar();
+  const hacer = async (fn: () => Promise<unknown>, listo: string, luego = cerrarYa) => {
+    if (await correr(fn, listo)) luego();
   };
 
   const m = g?.m;
@@ -1337,6 +1801,36 @@ function PanelGuia({
         ) : undefined
       }
       cerrar={cerrar}
+      enviar={bloqueada ? undefined : () => void guardar(!guia)}
+      extra={
+        nav && (
+          <>
+            <span className="tenue num" style={{ fontSize: 12, marginRight: 6 }}>
+              {nav.pos} de {nav.de}
+            </span>
+            <button
+              type="button"
+              className="btn plano icono"
+              disabled={!nav.ant}
+              onClick={() => nav.ant && void salir(nav.ant)}
+              aria-label="Guía anterior"
+              title="Guía anterior"
+            >
+              <ChevronUp size={18} />
+            </button>
+            <button
+              type="button"
+              className="btn plano icono"
+              disabled={!nav.sig}
+              onClick={() => nav.sig && void salir(nav.sig)}
+              aria-label="Guía siguiente"
+              title="Guía siguiente"
+            >
+              <ChevronDown size={18} />
+            </button>
+          </>
+        )
+      }
       pie={
         bloqueada ? (
           <span className="tenue">Esta guía ya se envió a Siigo: no se edita desde aquí.</span>
@@ -1360,7 +1854,7 @@ function PanelGuia({
                 disabled={ocupado}
                 onClick={() => void guardar(true)}
               >
-                Guardar y crear otra
+                Guardar y crear otra <kbd className="tecla">⌘↵</kbd>
               </button>
             )}
             <button
@@ -1370,6 +1864,7 @@ function PanelGuia({
               onClick={() => void guardar(false)}
             >
               {guia ? 'Guardar cambios' : 'Crear guía'}
+              {guia && <kbd className="tecla">⌘↵</kbd>}
             </button>
           </>
         )
@@ -1436,8 +1931,11 @@ function PanelGuia({
               <input
                 className={`campo ${tocado && err.cliente ? 'falta' : ''}`}
                 list="pf-clientes"
+                // biome-ignore lint/a11y/noAutofocus: una guía nueva empieza por el cliente
+                autoFocus={!guia}
                 value={v.cliente}
                 onChange={pon('cliente')}
+                onBlur={completarCliente}
                 placeholder="Empieza a escribir…"
               />
               <datalist id="pf-clientes">
@@ -1604,7 +2102,7 @@ function PanelGuia({
                 disabled={ocupado || !motivo.trim()}
                 onClick={() => void rechazar()}
               >
-                <X size={15} /> Rechazar
+                <X size={15} /> {haySiguiente ? 'Rechazar y seguir' : 'Rechazar'}
               </button>
             )}
             {puede('aprobar') && (
@@ -1616,10 +2114,11 @@ function PanelGuia({
                   void hacer(
                     () => cortex.tables.action(T_GUIAS, guia.id, 'aprobar'),
                     `Guía ${guia.guia} aprobada.`,
+                    tras,
                   )
                 }
               >
-                <Check size={15} /> Aprobar
+                <Check size={15} /> {haySiguiente ? 'Aprobar y seguir' : 'Aprobar'}
               </button>
             )}
           </div>
@@ -1706,6 +2205,7 @@ function PanelManifiesto({ grupo, ocupado, correr, cerrar, decir, creado }: Pane
           : 'Después de crearlo agregas sus guías.'
       }
       cerrar={cerrar}
+      enviar={() => void guardar()}
       pie={
         <>
           {m && borrarFila && grupo && grupo.guias.length === 0 && !m.factura && (

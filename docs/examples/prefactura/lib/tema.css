@@ -835,7 +835,7 @@ textarea.campo {
   background: var(--ficha);
   border-radius: 22px;
   box-shadow: var(--sombra);
-  overflow: hidden;
+  overflow: clip;
 }
 .bloque-cab {
   display: flex;
@@ -1263,4 +1263,103 @@ select.celda {
 .cuenta .grande b {
   font-size: 26px;
   letter-spacing: -0.03em;
+}
+
+/* Mesa rápida, segunda vuelta: buscador fijo, cursor de teclado, guardado al vuelo */
+.pegado {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: var(--piso);
+  margin: 0 -6px;
+  padding: 8px 6px 10px;
+}
+@media (min-width: 861px) {
+  .bloque-cab {
+    position: sticky;
+    top: var(--alto-pegado, 128px);
+    z-index: 6;
+    background: var(--ficha);
+    box-shadow: 0 1px 0 var(--linea);
+  }
+}
+@media (max-width: 860px) {
+  .pegado .filtros,
+  .lote-acciones {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pegado .filtros .seg {
+    flex: none;
+  }
+  .lote-acciones {
+    width: 100%;
+    margin-left: 0;
+  }
+  .btn-lote {
+    flex: none;
+  }
+}
+.g-fila {
+  scroll-margin-top: calc(var(--alto-pegado, 128px) + 110px);
+  scroll-margin-bottom: 130px;
+}
+.g-fila.cursor {
+  background: var(--ficha-2);
+  box-shadow: inset 3px 0 0 var(--tinta);
+}
+.g-fila.cursor.elegida {
+  background: var(--azul-suave);
+}
+.g-fila.guardando .g-nombre .g::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--tinta-3);
+  animation: latir 0.8s ease-in-out infinite;
+}
+@keyframes latir {
+  50% {
+    opacity: 0.25;
+  }
+}
+.pf mark {
+  background: #ffe27a;
+  color: #0a0a0b;
+  border-radius: 4px;
+  padding: 0 1px;
+}
+.brindis {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brindis-btn {
+  border: 0;
+  background: rgb(127 127 127 / 0.3);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.btn .tecla {
+  margin-left: 6px;
+  font-size: 10px;
+  padding: 1px 5px;
+  opacity: 0.75;
+}
+.lateral:focus {
+  outline: none;
+}
+.lateral-fondo ~ .brindis {
+  bottom: 84px;
+}
+.barra-lote ~ .brindis {
+  bottom: 108px;
 }
