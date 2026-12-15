@@ -34,6 +34,7 @@ export const ROUTE_LABEL: Record<string, string> = {
   '/ventas': 'Ventas',
   '/inventario': 'Inventario y compras',
   '/impuestos': 'Impuestos',
+  '/al-dia': 'Contabilidad al día',
   '/cierre': 'Cierre del mes',
   '/estados': 'Estados financieros',
   '/presupuesto': 'Presupuesto',

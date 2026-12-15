@@ -169,6 +169,10 @@ export interface AutopilotSnapshot {
   duplicates?: { open: number; countingTwice: number };
   /** Lo que el revisor contable encontró y nadie ha silenciado: cuántos, cuántos graves y la plata en juego (COP). */
   review?: { open: number; high: number; money: number };
+  /** Cortex contra el programa contable por totales (0255): lo que pasa la tolerancia. */
+  crosscheck?: { programName: string; runOn: string; over: number; worst: string[] };
+  /** «Poner la contabilidad al día»: el resumen del plan, sin los detalles. */
+  catchup?: { percent: number; steps: number; money: number; first: string[]; closedThrough: string | null };
   syncs?: SnapshotSync[];
   commitments?: SnapshotCommitment[];
   taxObligations?: SnapshotTaxObligation[];
@@ -486,6 +490,31 @@ export function collectFinanzas(s: AutopilotSnapshot): PlanItem[] {
       // Con la cuenta en la llave: vuelve a salir cuando cambia lo pendiente, no cada día.
       dedupeKey: `revision:${r.open}:${r.high}`,
       href: '/payments#revision',
+    });
+  const cc = s.crosscheck;
+  if (cc && cc.over > 0)
+    out.push({
+      area: 'finanzas',
+      title: `Los totales de Cortex no cuadran con ${cc.programName} en ${plural(cc.over, 'punto', 'puntos')}`,
+      why: `${cc.worst.slice(0, 2).join('; ')}${cc.over > 2 ? `; y ${cc.over - 2} más` : ''}. Lo comparé hoy contra lo que reporta el programa: la diferencia pasa lo que tolero por retenciones y redondeos.`,
+      proposedAction: null,
+      effect: null,
+      risk: 'medium',
+      dedupeKey: `cuadre:${cc.runOn}:${cc.over}`,
+      href: '/al-dia#cuadre',
+    });
+  const c = s.catchup;
+  if (c && c.steps > 0)
+    out.push({
+      area: 'finanzas',
+      title: `Contabilidad al día en ${c.percent} %: ${plural(c.steps, 'paso pendiente', 'pasos pendientes')}`,
+      why: `${c.first.slice(0, 3).join('; ')}${c.steps > 3 ? `; y ${c.steps - 3} más` : ''}.${c.money > 0 ? ` Hay ${money(c.money)} en juego.` : ''} En «Al día» está cada paso, en orden, con qué hacer.`,
+      proposedAction: null,
+      effect: null,
+      risk: c.percent < 50 ? 'medium' : 'low',
+      // Con el avance en la llave: vuelve a salir cuando cambia, no cada día.
+      dedupeKey: `aldia:${c.percent}:${c.steps}`,
+      href: '/al-dia',
     });
   const cash = s.cash;
   for (const a of (cash?.alerts ?? []).filter(

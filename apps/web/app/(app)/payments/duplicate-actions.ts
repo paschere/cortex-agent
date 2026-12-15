@@ -79,8 +79,8 @@ export async function rescanDuplicates(): Promise<ActionResult> {
       ok: true,
       note:
         result.added > 0
-          ? `Comparé ${result.scanned.toLocaleString('es-CO')} facturas y encontré ${result.added} ${result.added === 1 ? 'par nuevo' : 'pares nuevos'} por revisar.`
-          : `Comparé ${result.scanned.toLocaleString('es-CO')} facturas de todas las fuentes: nada nuevo por revisar.`,
+          ? `Comparé ${result.scanned.toLocaleString('es-CO')} documentos y encontré ${result.added} ${result.added === 1 ? 'par nuevo' : 'pares nuevos'} por revisar.`
+          : `Comparé ${result.scanned.toLocaleString('es-CO')} facturas, facturas de proveedor y notas crédito de todas las fuentes: nada nuevo por revisar.`,
     };
   } catch (err) {
     return { ok: false, error: describe(err, 'No se pudo volver a buscar.') };

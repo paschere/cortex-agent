@@ -123,3 +123,37 @@ describe('la cartera lee la regla y las decisiones', () => {
     expect(dedupeAccountingInvoices([row], [legacy])).toEqual([]);
   });
 });
+
+describe('facturas de proveedor y notas crédito', () => {
+  const payable = (over: Partial<SourceRecord> & { id: string }): SourceRecord =>
+    rec({ table: 'payable_invoices', system: 'correo:', origin: 'Por pagar · Correo', ...over });
+
+  it('la misma factura de proveedor por correo y por el programa, sin NIT en una, queda en la cola', () => {
+    const out = findInvoiceCandidates([
+      payable({ id: 'p1', docNumber: 'FE-3300' }),
+      payable({ id: 'p2', docNumber: 'FE-3300', system: 'contable:siigo', party: {}, origin: 'Por pagar · Programa contable' }),
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ domain: 'invoice', reason: 'numero_sin_tercero' });
+    expect(out[0]?.left.origin).toContain('Por pagar');
+  });
+
+  it('dos facturas de proveedor por la misma vía no se comparan', () => {
+    expect(
+      findInvoiceCandidates([
+        payable({ id: 'p1', docNumber: 'FE-1-68' }),
+        payable({ id: 'p2', docNumber: 'FE-16-8' }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('una nota crédito del programa y la misma leída de un documento con otro valor: a la cola', () => {
+    const nc = (over: Partial<SourceRecord> & { id: string; table?: string }) =>
+      rec({ table: 'tracker_rows', origin: 'Nota crédito · Siigo', docNumber: 'NC-1-68', ...over });
+    const out = findInvoiceCandidates([
+      nc({ id: 'n1' }),
+      nc({ id: 'n2', table: 'document_extractions', system: 'documento', origin: 'Nota crédito · Documento leído', docNumber: 'NC-16-8', total: 900_000 }),
+    ]);
+    expect(out[0]).toMatchObject({ reason: 'numero_parecido', autoMerged: false });
+  });
+});

@@ -381,23 +381,145 @@ export async function loadReceivableRecords(db: SupabaseClient): Promise<SourceR
 }
 
 export interface ScanResult {
-  /** Registros comparados. */
+  /** Registros comparados (por cobrar + por pagar + notas crédito). */
   scanned: number;
   /** Pares dudosos que la regla encontró en este barrido. */
   found: number;
   /** De ésos, cuántos son nuevos en la cola. */
   added: number;
+  /** Lo mismo por clase de documento. */
+  byKind?: Record<'receivable' | 'payable' | 'credit_note', { scanned: number; found: number; added: number }>;
 }
 
+/** Las facturas de proveedor (por pagar) de todas las vías: correo, documento, programa, a mano. */
+export async function loadPayableRecords(db: SupabaseClient): Promise<SourceRecord[]> {
+  const rows = await pages(
+    db,
+    'payable_invoices',
+    'id, source, source_system, cufe, doc_number, supplier_nit, supplier_name, currency, total, issue_date',
+    (q) => q.neq('status', 'rechazada'),
+  );
+  return rows.map((r) => {
+    const source = strOf(r.source) ?? 'manual';
+    const detail = strOf(r.source_system);
+    return {
+      ref: { table: 'payable_invoices', id: String(r.id) },
+      // Dentro de una misma vía la base ya impide repetidas (dedupe_key): sólo se comparan vías distintas.
+      system: `${source}:${detail ?? ''}`,
+      origin: `Por pagar · ${PAYABLE_SOURCE_LABEL[source] ?? source}`,
+      cufe: strOf(r.cufe),
+      docNumber: strOf(r.doc_number),
+      party: { taxId: strOf(r.supplier_nit), name: strOf(r.supplier_name) },
+      partyName: strOf(r.supplier_name),
+      currency: strOf(r.currency),
+      total: numOf(r.total),
+      date: strOf(r.issue_date)?.slice(0, 10) ?? null,
+    };
+  });
+}
+
+const PAYABLE_SOURCE_LABEL: Record<string, string> = {
+  correo: 'Correo',
+  documento: 'Documento leído',
+  contable: 'Programa contable',
+  manual: 'A mano',
+  chat: 'Chat',
+};
+
 /**
- * Compara las facturas por cobrar de todas las fuentes y deja en la cola los
- * pares que la regla no resolvió con certeza. Barato y repetible: no cambia
- * ninguna cifra, sólo llena la cola.
+ * Las notas crédito de venta: las del programa contable (cada programa guarda las suyas en la
+ * tabla `<programa>_notas_credito`) y las que llegaron como documento leído.
+ */
+export async function loadCreditNoteRecords(db: SupabaseClient): Promise<SourceRecord[]> {
+  const out: SourceRecord[] = [];
+  const trackers = await db
+    .from('trackers')
+    .select('id, slug')
+    .like('slug', '%\\_notas\\_credito')
+    .limit(10);
+  if (trackers.error) throw trackers.error;
+  for (const t of (trackers.data ?? []) as Array<{ id: string; slug: string }>) {
+    const system = t.slug.replace(/_notas_credito$/, '');
+    const rows = await pages(db, 'tracker_rows', 'id, values', (q) => q.eq('tracker_id', t.id));
+    for (const r of rows) {
+      const v = (r.values ?? {}) as Record<string, unknown>;
+      out.push({
+        ref: { table: 'tracker_rows', id: String(r.id) },
+        system,
+        origin: `Nota crédito · ${SYSTEM_LABEL[system] ?? system}`,
+        docNumber: strOf(v.numero),
+        party: { taxId: strOf(v.nit), name: strOf(v.cliente) },
+        partyName: strOf(v.cliente),
+        currency: strOf(v.moneda),
+        total: numOf(v.valor),
+        date: strOf(v.fecha)?.slice(0, 10) ?? null,
+      });
+    }
+  }
+  let documents: Array<Record<string, unknown>> = [];
+  try {
+    documents = await pages(
+      db,
+      'document_extractions',
+      'id, doc_number, client_id, counterparty_nit, counterparty_name, total_amount, currency, issued_on',
+      (q) => q.eq('review_state', 'confirmed').in('doc_type', ['credit_note', 'nota_credito']),
+    );
+  } catch {
+    documents = [];
+  }
+  for (const r of documents)
+    out.push({
+      ref: { table: 'document_extractions', id: String(r.id) },
+      system: 'documento',
+      origin: 'Nota crédito · Documento leído',
+      docNumber: strOf(r.doc_number),
+      party: {
+        id: strOf(r.client_id),
+        taxId: strOf(r.counterparty_nit),
+        name: strOf(r.counterparty_name),
+      },
+      partyName: strOf(r.counterparty_name),
+      currency: strOf(r.currency),
+      total: numOf(r.total_amount),
+      date: strOf(r.issued_on),
+    });
+  return out;
+}
+
+type Kind = 'receivable' | 'payable' | 'credit_note';
+const LOADERS: Record<Kind, (db: SupabaseClient) => Promise<SourceRecord[]>> = {
+  receivable: loadReceivableRecords,
+  payable: loadPayableRecords,
+  credit_note: loadCreditNoteRecords,
+};
+
+/**
+ * Compara las facturas por cobrar, las facturas de proveedor y las notas
+ * crédito de todas las fuentes —cada clase por separado, con la MISMA regla de
+ * identidad— y deja en la cola los pares que la regla no resolvió con certeza.
+ * Barato y repetible: no cambia ninguna cifra, sólo llena la cola. Si las
+ * facturas de proveedor o las notas crédito no se pueden leer, lo demás sigue.
  */
 export async function scanInvoiceDuplicates(db: SupabaseClient): Promise<ScanResult> {
-  const records = await loadReceivableRecords(db);
   const decisions = await loadDecisions(db, 'invoice');
-  const candidates = findInvoiceCandidates(records, decisions);
-  const added = await recordCandidates(db, candidates);
-  return { scanned: records.length, found: candidates.length, added };
+  const byKind = {} as NonNullable<ScanResult['byKind']>;
+  for (const kind of ['receivable', 'payable', 'credit_note'] as const) {
+    try {
+      const records = await LOADERS[kind](db);
+      const candidates = findInvoiceCandidates(records, decisions);
+      const added = await recordCandidates(db, candidates);
+      byKind[kind] = { scanned: records.length, found: candidates.length, added };
+    } catch (error) {
+      // Las facturas por cobrar mandan: si ESA falla se avisa; las otras son un complemento.
+      if (kind === 'receivable') throw error;
+      byKind[kind] = { scanned: 0, found: 0, added: 0 };
+    }
+  }
+  const all = Object.values(byKind);
+  return {
+    scanned: all.reduce((s, k) => s + k.scanned, 0),
+    found: all.reduce((s, k) => s + k.found, 0),
+    added: all.reduce((s, k) => s + k.added, 0),
+    byKind,
+  };
 }

@@ -8,6 +8,17 @@ import './live/tools';
 import './sources/tools';
 
 export * from './review';
+export * from './catchup';
+export {
+  type CrosscheckKind,
+  type CrosscheckRow,
+  type CrosscheckStatus,
+  type CrosscheckSummary,
+  type StoredCrosscheck,
+  CROSSCHECK_LABEL,
+  listCrosschecks,
+  runCrosscheck,
+} from './crosscheck';
 export * from './promised';
 export * from './package';
 export * from './reports';

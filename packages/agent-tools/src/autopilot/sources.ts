@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAccountingProvider } from '../accounting/providers/index';
+import { readCatchup } from '../accounting/catchup/read';
+import { describeRow } from '../accounting/crosscheck/compare';
+import { listCrosschecks } from '../accounting/crosscheck/store';
+import { providerName } from '../accounting/providers';
 import { reviewAccounting } from '../accounting/review/store';
 import { listAccountingConnections } from '../accounting/store';
 import { KIND_LABEL as ACTION_KIND_LABEL, type ActionKind } from '../actions/shape';
@@ -169,6 +173,33 @@ async function openReview(db: SupabaseClient, today: string) {
         (f.currency ?? 'COP').toUpperCase() === 'COP' ? sum + Math.abs(f.amount ?? 0) : sum,
       0,
     ),
+  };
+}
+
+/** El último chequeo diario de totales contra el programa contable (0255). */
+async function lastCrosscheck(db: SupabaseClient) {
+  const stored = await listCrosschecks(db);
+  if (!stored.length) return undefined;
+  const worst = stored.flatMap((s) => s.summary.worst.map((r) => ({ r, name: providerName(s.provider) })));
+  return {
+    programName: stored.map((s) => providerName(s.provider)).join(' y '),
+    runOn: stored.map((s) => s.runOn).sort().at(-1) ?? '',
+    over: stored.reduce((n, s) => n + s.summary.over, 0),
+    worst: worst
+      .sort((a, b) => Math.abs(b.r.diff ?? 0) - Math.abs(a.r.diff ?? 0))
+      .map((w) => describeRow(w.r, w.name)),
+  };
+}
+
+/** El resumen de «poner la contabilidad al día» para «Hoy». */
+async function catchupSummary(db: SupabaseClient, today: string) {
+  const { plan } = await readCatchup(db, { today });
+  return {
+    percent: plan.percent,
+    steps: plan.steps.length,
+    money: plan.moneyAtStake,
+    first: plan.steps.map((s) => s.title),
+    closedThrough: plan.closedThrough,
   };
 }
 
@@ -374,6 +405,12 @@ export async function loadSnapshot(
   const reviewRead = modulesOn.has('finance')
     ? openReview(db, today).catch(() => undefined)
     : Promise.resolve(undefined);
+  const crosscheckRead = modulesOn.has('finance')
+    ? lastCrosscheck(db).catch(() => undefined)
+    : Promise.resolve(undefined);
+  const catchupRead = modulesOn.has('finance')
+    ? catchupSummary(db, today).catch(() => undefined)
+    : Promise.resolve(undefined);
   const [overdueInvoices, risk, recon, ledger, syncs, commitments, team, approvals, forecast] =
     await Promise.all([
       attempt('cartera', () => overdueWithContacts(db, today)),
@@ -441,6 +478,8 @@ export async function loadSnapshot(
     uncategorized: ledger,
     duplicates: await duplicatesRead,
     review: await reviewRead,
+    crosscheck: await crosscheckRead,
+    catchup: await catchupRead,
     syncs,
     anomalySources,
     commitments: commitments?.map((c) => ({
