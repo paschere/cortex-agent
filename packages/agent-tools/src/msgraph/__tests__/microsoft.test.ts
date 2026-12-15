@@ -103,8 +103,18 @@ function tokenDb(row: Record<string, unknown>) {
     from: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
+          // Desde la 0252 la fila se lee como lista ordenada (puede haber varias cuentas).
           eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
+            order: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  user_id: '00000000-0000-0000-0000-000000000001',
+                  created_at: '2026-01-01',
+                  ...row,
+                },
+              ],
+              error: null,
+            }),
           }),
         }),
       }),

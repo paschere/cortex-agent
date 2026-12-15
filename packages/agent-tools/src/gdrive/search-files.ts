@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { driveGet } from './client';
 
 const DRIVE_READONLY = 'https://www.googleapis.com/auth/drive.readonly';
@@ -17,6 +19,7 @@ export const gdriveSearchFiles = registerTool({
         'e.g. application/vnd.google-apps.document for Docs, application/vnd.google-apps.spreadsheet for Sheets',
       ),
     limit: z.number().int().min(1).max(30).default(10),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     files: z.array(
@@ -31,7 +34,8 @@ export const gdriveSearchFiles = registerTool({
   }),
   requiredScopes: [{ provider: 'google', scopes: [DRIVE_READONLY] }],
   rateLimit: { perMinute: 20 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account);
     type DriveFile = {
       id: string;
       name: string;

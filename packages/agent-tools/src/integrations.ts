@@ -8,7 +8,8 @@ import {
 } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { microsoftTokenUrl, normalizeGraphScopes } from './msgraph/client';
-import type { IntegrationsClient } from './types';
+import { organizationIdOf } from './tenancy/scoped-client';
+import type { IntegrationsClient, ToolContext } from './types';
 
 type RefreshFn = (refreshToken: string) => Promise<{
   access_token: string;
@@ -130,10 +131,9 @@ function privateAppToken(provider: IntegrationProvider): string | null {
 export async function fetchGoogleAccountEmail(token: string): Promise<string | null> {
   const headers = { Authorization: `Bearer ${token}` };
   try {
-    const r = await fetch(
-      'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',
-      { headers },
-    );
+    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+      headers,
+    });
     if (r.ok) {
       const j = (await r.json()) as { user?: { emailAddress?: string } };
       if (j.user?.emailAddress) return j.user.emailAddress;
@@ -151,23 +151,132 @@ export async function fetchGoogleAccountEmail(token: string): Promise<string | n
   return null;
 }
 
+/** Una fila de `integrations` tal como la leen la resolución y el listado (sin tokens). */
+export interface IntegrationAccountRow {
+  id: string;
+  user_id: string;
+  organization_id?: string | null;
+  account_email: string | null;
+  label: string | null;
+  is_primary: boolean;
+  shared: boolean;
+  scopes: string[] | null;
+  created_at: string;
+}
+
+/**
+ * La cuenta que se usa cuando nadie pide una en concreto: la principal de la
+ * persona; si ninguna está marcada, la más antigua. Nunca una ajena.
+ */
+export function pickDefaultAccount<T extends IntegrationAccountRow>(
+  rows: T[],
+  userId: string,
+): T | null {
+  const own = rows.filter((r) => r.user_id === userId);
+  if (own.length === 0) return null;
+  const primary = own.find((r) => r.is_primary);
+  if (primary) return primary;
+  return [...own].sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
+}
+
+/**
+ * Una cuenta pedida por id o por correo (sin importar mayúsculas). Sirve una
+ * fila PROPIA, o una de la misma empresa que esté compartida. Nunca la fila
+ * privada de otra persona ni la de otra empresa, aunque se conozca su id.
+ */
+export function pickRequestedAccount<T extends IntegrationAccountRow>(
+  rows: T[],
+  userId: string,
+  organizationId: string | null,
+  account: string,
+): T | null {
+  const wanted = account.trim().toLowerCase();
+  if (!wanted) return null;
+  const visible = rows.filter((r) => {
+    if (organizationId && r.organization_id && r.organization_id !== organizationId) return false;
+    return r.user_id === userId || r.shared;
+  });
+  const matches = visible.filter(
+    (r) => r.id.toLowerCase() === wanted || (r.account_email ?? '').toLowerCase() === wanted,
+  );
+  // Si el mismo correo está conectado por la persona y compartido por otra, gana la propia.
+  return matches.find((r) => r.user_id === userId) ?? matches[0] ?? null;
+}
+
+const ACCOUNT_COLUMNS =
+  'id, user_id, organization_id, account_email, label, is_primary, shared, scopes, created_at';
+
+/**
+ * Envuelve las integraciones de un contexto para que TODO lo que se llame
+ * después (los clientes de Gmail, Calendar, Drive, Sheets, People) use la
+ * cuenta de Google pedida en lugar de la principal. Sin `account` devuelve el
+ * contexto tal cual.
+ */
+export function withGoogleAccount<C extends Pick<ToolContext, 'integrations'>>(
+  ctx: C,
+  account?: string | null,
+): C {
+  const wanted = account?.trim();
+  if (!wanted) return ctx;
+  const base = ctx.integrations;
+  const integrations: IntegrationsClient = {
+    ...base,
+    getAccessToken: (provider, opts) =>
+      base.getAccessToken(provider, provider === 'google' ? { account: wanted, ...opts } : opts),
+    hasScopes: (provider, scopes, opts) =>
+      base.hasScopes(provider, scopes, provider === 'google' ? { account: wanted, ...opts } : opts),
+    accountEmail: base.accountEmail
+      ? (provider, opts) =>
+          (base.accountEmail as NonNullable<typeof base.accountEmail>)(provider, {
+            account: wanted,
+            ...opts,
+          })
+      : undefined,
+  };
+  return { ...ctx, integrations };
+}
+
 export function createIntegrationsClient(
   db: SupabaseClient,
   userId: UUID,
   logger: Logger,
 ): IntegrationsClient {
+  const orgId = organizationIdOf(db);
+
+  /** La fila a usar: la pedida (propia o compartida de la empresa) o la principal. */
+  async function resolveRow(
+    provider: IntegrationProvider,
+    account: string | undefined,
+    columns: string,
+  ): Promise<Record<string, unknown> | null> {
+    const wanted = account?.trim();
+    // `db` ya está fijado a la empresa (tenancy/scoped-client); `orgId` se vuelve a
+    // comprobar en la selección por si alguien pasa un cliente sin fijar.
+    let q = db.from('integrations').select(columns).eq('provider', provider);
+    q = wanted ? q.or(`user_id.eq.${userId},shared.eq.true`) : q.eq('user_id', userId);
+    if (orgId) q = q.eq('organization_id', orgId);
+    const { data, error } = await q.order('created_at', { ascending: true });
+    if (error || !data) return null;
+    const rows = data as unknown as Array<IntegrationAccountRow & Record<string, unknown>>;
+    return wanted
+      ? pickRequestedAccount(rows, userId, orgId, wanted)
+      : pickDefaultAccount(rows, userId);
+  }
+
+  const withCols = `${ACCOUNT_COLUMNS}, access_token_enc, refresh_token_enc, expires_at`;
+
   return {
-    async getAccessToken(provider) {
+    async getAccessToken(provider, opts) {
       const serviceToken = privateAppToken(provider);
       if (serviceToken) return { token: serviceToken, scopes: ['*'] };
-      const { data, error } = await db
-        .from('integrations')
-        .select('id, access_token_enc, refresh_token_enc, scopes, expires_at')
-        .eq('user_id', userId)
-        .eq('provider', provider)
-        .maybeSingle();
-      if (error || !data)
-        throw new IntegrationError(`No ${provider} integration for user`, provider);
+      const data = await resolveRow(provider, opts?.account, withCols);
+      if (!data)
+        throw new IntegrationError(
+          opts?.account
+            ? `No ${provider} account "${opts.account}" is available to this user`
+            : `No ${provider} integration for user`,
+          provider,
+        );
 
       const expired = data.expires_at
         ? new Date(data.expires_at as string).getTime() - 60_000 < Date.now()
@@ -198,42 +307,53 @@ export function createIntegrationsClient(
       logger.info({ provider, userId }, 'refreshed integration token');
       return { token: refreshed.access_token, scopes: newScopes };
     },
-    async accountEmail(provider) {
+    async accountEmail(provider, opts) {
       if (provider !== 'google') return null;
-      const { data } = await db
-        .from('integrations')
-        .select('account_email')
-        .eq('user_id', userId)
-        .eq('provider', 'google')
-        .maybeSingle();
-      const saved = (data as { account_email?: string | null } | null)?.account_email;
+      const row = await resolveRow('google', opts?.account, ACCOUNT_COLUMNS);
+      const saved = (row as { account_email?: string | null } | null)?.account_email;
       if (saved) return saved;
+      if (!row) return null;
       try {
-        const { token } = await this.getAccessToken('google');
+        const { token } = await this.getAccessToken('google', { account: row.id as string });
         const email = await fetchGoogleAccountEmail(token);
         if (email)
           await db
             .from('integrations')
             .update({ account_email: email })
-            .eq('user_id', userId)
-            .eq('provider', 'google');
+            .eq('id', row.id as string);
         return email;
       } catch (err) {
         logger.warn({ err }, 'could not resolve the connected Google account email');
         return null;
       }
     },
-    async hasScopes(provider, scopes) {
+    async hasScopes(provider, scopes, opts) {
       if (privateAppToken(provider)) return true;
-      const { data } = await db
-        .from('integrations')
-        .select('scopes')
-        .eq('user_id', userId)
-        .eq('provider', provider)
-        .maybeSingle();
+      const data = await resolveRow(provider, opts?.account, ACCOUNT_COLUMNS);
       if (!data) return false;
-      const have = new Set(data.scopes as string[]);
+      const have = new Set((data.scopes as string[] | null) ?? []);
       return scopes.every((s) => have.has(s));
+    },
+    async listAccounts(provider) {
+      let q = db
+        .from('integrations')
+        .select(ACCOUNT_COLUMNS)
+        .eq('provider', provider)
+        .or(`user_id.eq.${userId},shared.eq.true`);
+      if (orgId) q = q.eq('organization_id', orgId);
+      const { data } = await q.order('created_at', { ascending: true });
+      const rows = ((data ?? []) as unknown as IntegrationAccountRow[]).filter(
+        (r) => !orgId || !r.organization_id || r.organization_id === orgId,
+      );
+      return rows.map((r) => ({
+        id: r.id,
+        email: r.account_email,
+        label: r.label,
+        isPrimary: r.is_primary && r.user_id === userId,
+        shared: r.shared,
+        scopes: r.scopes ?? [],
+        mine: r.user_id === userId,
+      }));
     },
   };
 }

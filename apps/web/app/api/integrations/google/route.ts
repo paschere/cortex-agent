@@ -73,7 +73,9 @@ export async function GET(req: NextRequest) {
   auth.searchParams.set('response_type', 'code');
   auth.searchParams.set('access_type', 'offline');
   auth.searchParams.set('include_granted_scopes', 'true');
-  auth.searchParams.set('prompt', 'consent');
+  // «select_account»: deja elegir OTRA cuenta de Google al agregar una más
+  // (`?add=1` sólo describe la intención; el flujo es el mismo).
+  auth.searchParams.set('prompt', 'consent select_account');
   auth.searchParams.set('state', state);
   auth.searchParams.set('scope', requested.join(' '));
   return NextResponse.redirect(auth);

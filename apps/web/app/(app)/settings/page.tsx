@@ -102,6 +102,7 @@ export default async function SettingsPage({
         .select('provider')
         .eq('user_id', user.id)
         .eq('provider', 'google')
+        .limit(1)
         .maybeSingle()
         .then((r) => !r.error && Boolean(r.data))
         .then(

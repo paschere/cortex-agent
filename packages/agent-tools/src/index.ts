@@ -29,9 +29,16 @@ export * from './model-experiment';
 export * from './structured';
 export { writeAuditEvent } from './audit';
 export { consumeToken } from './rate-limit';
-export { createIntegrationsClient } from './integrations';
+export {
+  createIntegrationsClient,
+  pickDefaultAccount,
+  pickRequestedAccount,
+  withGoogleAccount,
+} from './integrations';
+export type { IntegrationAccountInfo, IntegrationAccountOpts } from './types';
 export * from './gmail';
 export * from './gcal';
+export * from './google';
 // Microsoft 365 through Graph: the same mail and calendar surface as the two
 // above, for the customers who run Outlook instead. `./msgraph` is the shared
 // client and registers nothing.

@@ -21,6 +21,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
+import { GoogleAccounts } from './GoogleAccounts';
 import { IconTile, KIND_ICON, KIND_TONE, STATUS_DOT, STATUS_PILL } from './visuals';
 
 /**
@@ -319,6 +320,10 @@ export function SourceStatusCard({
       </header>
 
       <p className="text-xs leading-relaxed text-ink-muted">{source.brings}</p>
+
+      {source.accounts && source.accounts.length > 0 && (
+        <GoogleAccounts accounts={source.accounts} />
+      )}
 
       {problem && (
         <div

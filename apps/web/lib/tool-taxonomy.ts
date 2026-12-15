@@ -321,6 +321,13 @@ export const FAMILY_META: Record<string, FamilyMeta> = {
     tone: 'rose',
     icon: 'Mail',
   },
+  google: {
+    name: 'Cuentas de Google',
+    blurb:
+      'Qué cuentas de Google tienes conectadas y cuáles compartió la empresa, para pedirle al chat que busque en una en concreto.',
+    tone: 'rose',
+    icon: 'Mail',
+  },
   gcal: {
     name: 'Google Calendar',
     blurb: 'Lo que viene en la agenda, disponibilidad, y crear eventos con invitación.',
@@ -745,6 +752,7 @@ const FAMILY_GROUP: Record<string, string> = {
   // las dos mitades obligaría a buscar en dos sitios la misma conversación.
   documents: 'billing',
   gmail: 'comms',
+  google: 'comms',
   actions: 'comms',
   outlook: 'comms',
   slack: 'comms',

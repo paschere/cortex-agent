@@ -174,24 +174,59 @@ async function syncGoogleIntegration(account: {
 
     // Google only re-issues the refresh token on full consent; keep the
     // stored one when the new login didn't include it.
-    await pool.query(
-      `insert into public.integrations
-         (user_id, provider, access_token_enc, refresh_token_enc, scopes, expires_at, updated_at)
-       values ($1, 'google', $2, $3, $4, $5, now())
-       on conflict (user_id, provider) do update set
-         access_token_enc  = excluded.access_token_enc,
-         refresh_token_enc = coalesce(excluded.refresh_token_enc, public.integrations.refresh_token_enc),
-         scopes            = excluded.scopes,
-         expires_at        = excluded.expires_at,
-         updated_at        = now()`,
-      [
-        userId,
-        encryptToken(account.accessToken),
-        account.refreshToken ? encryptToken(account.refreshToken) : null,
-        scopes,
-        expiresAt,
-      ],
+    //
+    // Desde la 0252 una persona puede tener varias cuentas de Google, así que ya
+    // no hay un «on conflict (user_id, provider)»: se actualiza la fila de la
+    // cuenta con la que se inició sesión (mismo correo), o la principal si esa
+    // fila aún no guarda su correo; si no hay ninguna, se crea como principal.
+    const existing = await pool.query<{
+      id: string;
+      account_email: string | null;
+      is_primary: boolean;
+    }>(
+      `select id, account_email, is_primary
+         from public.integrations
+        where user_id = $1 and provider = 'google'
+        order by created_at asc`,
+      [userId],
     );
+    const email = baUser.email.trim().toLowerCase();
+    const target =
+      existing.rows.find((r) => (r.account_email ?? '').toLowerCase() === email) ??
+      (existing.rows.length === 0
+        ? undefined
+        : existing.rows.find((r) => r.is_primary && !r.account_email));
+    const accessEnc = encryptToken(account.accessToken);
+    const refreshEnc = account.refreshToken ? encryptToken(account.refreshToken) : null;
+    if (target) {
+      await pool.query(
+        `update public.integrations set
+           access_token_enc  = $2,
+           refresh_token_enc = coalesce($3, refresh_token_enc),
+           scopes            = $4,
+           expires_at        = $5,
+           account_email     = coalesce(account_email, $6),
+           updated_at        = now()
+         where id = $1`,
+        [target.id, accessEnc, refreshEnc, scopes, expiresAt, baUser.email],
+      );
+    } else {
+      await pool.query(
+        `insert into public.integrations
+           (user_id, provider, access_token_enc, refresh_token_enc, scopes, expires_at,
+            account_email, is_primary, updated_at)
+         values ($1, 'google', $2, $3, $4, $5, $6, $7, now())`,
+        [
+          userId,
+          accessEnc,
+          refreshEnc,
+          scopes,
+          expiresAt,
+          baUser.email,
+          !existing.rows.some((r) => r.is_primary),
+        ],
+      );
+    }
   } catch (err) {
     console.error('[auth] google integration sync failed', err);
   }

@@ -68,6 +68,26 @@ export interface ConnectedSource {
   manage: { label: string; href: string } | null;
   /** Presente sólo si quien mira puede pedir «Sincronizar ahora». */
   sync: SyncHandle | null;
+  /** Sólo la tarjeta de Google: cada cuenta conectada (propias y compartidas). */
+  accounts?: GoogleAccountView[];
+}
+
+/** Una cuenta de Google conectada, lista para pintar (sin tokens ni permisos). */
+export interface GoogleAccountView {
+  id: string;
+  email: string | null;
+  label: string | null;
+  isPrimary: boolean;
+  /** Compartida con la empresa. */
+  shared: boolean;
+  /** La conectó quien mira; si no, es una cuenta que la empresa compartió. */
+  mine: boolean;
+  /** «Ana», cuando la cuenta compartida es de otra persona. */
+  sharedBy: string | null;
+  /** Quien mira puede compartirla o dejar de hacerlo (dueños y administradores, sobre las suyas). */
+  canShare: boolean;
+  /** Es la única cuenta de Google que tiene quien mira (no se puede «hacer principal»). */
+  only: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -79,6 +99,13 @@ export interface IntegrationRaw {
   scopes: string[] | null;
   updated_at: string | null;
   user_id: string;
+  // 0252: varias cuentas por proveedor.
+  id?: string;
+  account_email?: string | null;
+  label?: string | null;
+  is_primary?: boolean;
+  shared?: boolean;
+  created_at?: string | null;
 }
 
 export interface AccountingRaw {
@@ -356,13 +383,53 @@ const GOOGLE_PARTS: Array<{ key: string; label: string }> = [
   { key: 'spreadsheets', label: 'hojas de cálculo' },
 ];
 
+/** Las cuentas de Google a listar: las propias y las que otras personas compartieron con la empresa. */
+function googleAccountViews(
+  snap: SourcesSnapshot,
+  own: IntegrationRaw[],
+  primary: IntegrationRaw,
+): GoogleAccountView[] {
+  const views: GoogleAccountView[] = own
+    .filter((r) => r.id)
+    .map((r) => ({
+      id: r.id as string,
+      email: r.account_email ?? null,
+      label: r.label ?? null,
+      isPrimary: r === primary,
+      shared: !!r.shared,
+      mine: true,
+      sharedBy: null,
+      canShare: snap.canManage,
+      only: own.length === 1,
+    }));
+  for (const r of snap.integrations ?? []) {
+    if (r.provider !== 'google' || r.user_id === snap.userId || !r.shared || !r.id) continue;
+    views.push({
+      id: r.id,
+      email: r.account_email ?? null,
+      label: r.label ?? null,
+      isPrimary: false,
+      shared: true,
+      mine: false,
+      sharedBy: snap.people[r.user_id] ?? null,
+      canShare: false,
+      only: false,
+    });
+  }
+  return views;
+}
+
 function oauthCards(snap: SourcesSnapshot, now: Date): ConnectedSource[] {
   const out: ConnectedSource[] = [];
-  const mine = new Map(
-    (snap.integrations ?? []).filter((r) => r.user_id === snap.userId).map((r) => [r.provider, r]),
-  );
+  const mineRows = (snap.integrations ?? []).filter((r) => r.user_id === snap.userId);
+  const mine = new Map(mineRows.map((r) => [r.provider, r]));
 
-  const google = mine.get('google');
+  // Varias cuentas de Google por persona: la tarjeta se arma con la principal
+  // (o la más antigua) y lista todas. Las compartidas por otras personas van aparte.
+  const googleRows = mineRows
+    .filter((r) => r.provider === 'google')
+    .sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')));
+  const google = googleRows.find((r) => r.is_primary) ?? googleRows[0];
   if (google) {
     const scopes = (google.scopes ?? []).join(' ').toLowerCase();
     // Sin la lista de permisos no se puede decir que falte uno: callar es mejor que alarmar.
@@ -390,6 +457,7 @@ function oauthCards(snap: SourcesSnapshot, now: Date): ConnectedSource[] {
       scope: 'personal',
       manage: null,
       sync: null,
+      accounts: googleAccountViews(snap, googleRows, google),
     });
   }
 

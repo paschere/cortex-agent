@@ -1,3 +1,4 @@
+import { saveSingleAccountIntegration } from '@/lib/integrations/accounts';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { microsoftTokenUrl, normalizeGraphScopes } from '@cortex/agent-tools';
@@ -64,6 +65,8 @@ export async function GET(req: NextRequest) {
     .select('id, scopes, refresh_token_enc')
     .eq('user_id', user.id)
     .eq('provider', 'microsoft')
+    .order('created_at', { ascending: true })
+    .limit(1)
     .maybeSingle();
 
   // Stored short ("Mail.Read"), never resource-qualified — see
@@ -83,18 +86,12 @@ export async function GET(req: NextRequest) {
     ? encryptToken(tok.refresh_token)
     : ((existing?.refresh_token_enc as string | undefined) ?? null);
 
-  await db.from('integrations').upsert(
-    {
-      user_id: user.id,
-      provider: 'microsoft',
-      access_token_enc: encryptToken(tok.access_token),
-      refresh_token_enc: refreshEnc,
-      scopes: mergedScopes,
-      expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,provider' },
-  );
+  await saveSingleAccountIntegration(db, user.id, 'microsoft', {
+    access_token_enc: encryptToken(tok.access_token),
+    refresh_token_enc: refreshEnc,
+    scopes: mergedScopes,
+    expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
+  });
 
   return NextResponse.redirect(new URL('/integrations?connected=microsoft', req.url));
 }

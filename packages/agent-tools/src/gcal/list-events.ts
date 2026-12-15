@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { gcalFetch } from './client';
 
 export const gcalListEvents = registerTool({
@@ -13,6 +15,7 @@ export const gcalListEvents = registerTool({
     timeMax: z.string().optional(),
     q: z.string().optional(),
     maxResults: z.number().int().min(1).max(50).default(10),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     events: z.array(
@@ -34,7 +37,8 @@ export const gcalListEvents = registerTool({
     },
   ],
   rateLimit: { perMinute: 30 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account);
     type GCalEvent = {
       id: string;
       summary?: string;

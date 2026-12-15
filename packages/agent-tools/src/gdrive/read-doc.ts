@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { driveGet, driveGetText } from './client';
 
 const DRIVE_READONLY = 'https://www.googleapis.com/auth/drive.readonly';
@@ -11,6 +13,7 @@ export const gdriveReadDoc = registerTool({
   inputSchema: z.object({
     fileId: z.string().min(1),
     maxChars: z.number().int().min(100).max(50000).default(10000),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     fileId: z.string(),
@@ -21,7 +24,8 @@ export const gdriveReadDoc = registerTool({
   }),
   requiredScopes: [{ provider: 'google', scopes: [DRIVE_READONLY] }],
   rateLimit: { perMinute: 10 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account);
     type Meta = { id: string; name?: string; mimeType?: string };
     const meta = await driveGet<Meta>(ctx, `/files/${encodeURIComponent(input.fileId)}`, {
       fields: 'id,name,mimeType',

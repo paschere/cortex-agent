@@ -5,12 +5,13 @@ import {
   failedPath,
   googleKickoffJobs,
 } from '@/lib/first-run/oauth-return';
+import { type ExistingAccountRow, planGoogleAccountSave } from '@/lib/integrations/accounts';
 import { enqueueJob } from '@/lib/jobs';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
-import { getSyncState } from '@cortex/agent-tools';
+import { createIntegrationsClient, getSyncState } from '@cortex/agent-tools';
 import { fetchGoogleAccountEmail } from '@cortex/agent-tools/src/integrations';
-import { IntegrationError, encryptToken, getEnv } from '@cortex/core';
+import { IntegrationError, type UUID, encryptToken, getEnv } from '@cortex/core';
 import { logger } from '@cortex/core';
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -53,56 +54,77 @@ export async function GET(req: NextRequest) {
   };
 
   const db = getOrgScopedClient(user.organization.id);
-  // Merge scopes with existing if this is an incremental grant (Google returns
-  // previously-granted scopes via include_granted_scopes=true).
-  const { data: existing } = await db
-    .from('integrations')
-    .select('id, scopes, refresh_token_enc')
-    .eq('user_id', user.id)
-    .eq('provider', 'google')
-    .maybeSingle();
-
-  const mergedScopes = Array.from(
-    new Set([...((existing?.scopes as string[] | undefined) ?? []), ...tok.scope.split(' ')]),
-  );
-  const refreshEnc = tok.refresh_token
-    ? encryptToken(tok.refresh_token)
-    : ((existing?.refresh_token_enc as string | undefined) ?? null);
-
+  // Primero SE SABE DE QUÉ CUENTA ES el token: con varias cuentas por persona
+  // (0252) la fila se busca por correo, y una cuenta nueva no pisa a la otra.
   const accountEmail = await fetchGoogleAccountEmail(tok.access_token);
-  await db.from('integrations').upsert(
-    {
-      user_id: user.id,
-      provider: 'google',
-      access_token_enc: encryptToken(tok.access_token),
-      refresh_token_enc: refreshEnc,
-      scopes: mergedScopes,
-      expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,provider' },
-  );
-  // Aparte del upsert: si la columna (0240) aún no existe, conectar no debe fallar.
-  if (accountEmail)
-    await db
+
+  const readRows = async () => {
+    const { data } = await db
       .from('integrations')
-      .update({ account_email: accountEmail })
+      .select('id, account_email, scopes, refresh_token_enc, is_primary, created_at')
       .eq('user_id', user.id)
-      .eq('provider', 'google');
+      .eq('provider', 'google')
+      .order('created_at', { ascending: true });
+    return (data ?? []) as ExistingAccountRow[];
+  };
+  let rows = await readRows();
+
+  // Conexiones de antes de la 0240 pueden no tener correo guardado: se les
+  // resuelve ahora (con su propio token) para no duplicar una cuenta ya conectada.
+  if (accountEmail && rows.some((r) => !r.account_email)) {
+    const integrations = createIntegrationsClient(db, user.id as UUID, logger);
+    for (const r of rows.filter((x) => !x.account_email)) {
+      await integrations.accountEmail?.('google', { account: r.id }).catch(() => null);
+    }
+    rows = await readRows();
+  }
+
+  // Google devuelve los permisos concedidos antes (include_granted_scopes=true):
+  // se unen con los de ESA cuenta, nunca con los de otra.
+  const plan = planGoogleAccountSave({
+    rows,
+    email: accountEmail,
+    scopes: tok.scope.split(' '),
+    refreshEnc: tok.refresh_token ? encryptToken(tok.refresh_token) : null,
+  });
+  const values = {
+    access_token_enc: encryptToken(tok.access_token),
+    refresh_token_enc: plan.refreshEnc,
+    scopes: plan.scopes,
+    expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
+    updated_at: new Date().toISOString(),
+    ...(plan.accountEmail ? { account_email: plan.accountEmail } : {}),
+  };
+  const saved =
+    plan.action === 'update'
+      ? await db.from('integrations').update(values).eq('id', plan.id)
+      : await db.from('integrations').insert({
+          ...values,
+          user_id: user.id,
+          provider: 'google',
+          is_primary: plan.isPrimary,
+        });
+  if (saved.error) {
+    logger.error({ err: saved.error }, 'google callback: no se pudo guardar la cuenta');
+    return NextResponse.redirect(new URL(failedPath('google', 'save', fromOnboarding), req.url));
+  }
 
   // Arranque al conectar: conectar Google no es consentir a leer el correo ni
   // todo el Drive (eso lo pide el recorrido con su interruptor y su selector).
-  // Sólo se retoma una carga de correo que la persona ya había encendido.
-  try {
-    const mail = await getSyncState(db, user.id);
-    const jobs = googleKickoffJobs({
-      userId: user.id,
-      organizationId: user.organization.id,
-      gmail: mail ? { paused: mail.paused, backfillDoneAt: mail.backfillDoneAt } : null,
-    });
-    for (const job of jobs) await enqueueJob(job.name, job.data);
-  } catch (err) {
-    logger.warn({ err }, 'google callback: no se pudo retomar la carga de correo');
+  // Sólo se retoma una carga de correo que la persona ya había encendido, y sólo
+  // si la cuenta conectada es la principal: el aprendizaje de Gmail la sigue a ella.
+  if (plan.isPrimary) {
+    try {
+      const mail = await getSyncState(db, user.id);
+      const jobs = googleKickoffJobs({
+        userId: user.id,
+        organizationId: user.organization.id,
+        gmail: mail ? { paused: mail.paused, backfillDoneAt: mail.backfillDoneAt } : null,
+      });
+      for (const job of jobs) await enqueueJob(job.name, job.data);
+    } catch (err) {
+      logger.warn({ err }, 'google callback: no se pudo retomar la carga de correo');
+    }
   }
 
   return NextResponse.redirect(new URL(connectedPath('google', fromOnboarding), req.url));

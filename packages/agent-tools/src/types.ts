@@ -4,11 +4,40 @@ import type { z } from 'zod';
 import type { SafeActionPolicy } from './safe-actions/types.js';
 import type { DeclaredAmount } from './security/mandate.js';
 
+/** Qué cuenta usar cuando hay varias del mismo proveedor: un id de integración o un correo. */
+export interface IntegrationAccountOpts {
+  account?: string;
+}
+
+export interface IntegrationAccountInfo {
+  id: string;
+  email: string | null;
+  label: string | null;
+  isPrimary: boolean;
+  shared: boolean;
+  scopes: string[];
+  /** true = la conectó esta persona; false = es una cuenta compartida por la empresa. */
+  mine: boolean;
+}
+
 export interface IntegrationsClient {
-  getAccessToken(provider: IntegrationProvider): Promise<{ token: string; scopes: string[] }>;
-  hasScopes(provider: IntegrationProvider, scopes: string[]): Promise<boolean>;
+  /** Sin `opts.account`: la cuenta principal de la persona. */
+  getAccessToken(
+    provider: IntegrationProvider,
+    opts?: IntegrationAccountOpts,
+  ): Promise<{ token: string; scopes: string[] }>;
+  hasScopes(
+    provider: IntegrationProvider,
+    scopes: string[],
+    opts?: IntegrationAccountOpts,
+  ): Promise<boolean>;
   /** Correo de la cuenta conectada (guardado; si falta lo pide al proveedor y lo guarda). */
-  accountEmail?(provider: IntegrationProvider): Promise<string | null>;
+  accountEmail?(
+    provider: IntegrationProvider,
+    opts?: IntegrationAccountOpts,
+  ): Promise<string | null>;
+  /** Las cuentas disponibles: las propias y las que la empresa compartió. Sin tokens. */
+  listAccounts?(provider: IntegrationProvider): Promise<IntegrationAccountInfo[]>;
 }
 
 /**

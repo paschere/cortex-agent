@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { gmailFetch } from './client';
 
 export const gmailSearch = registerTool({
@@ -10,6 +12,7 @@ export const gmailSearch = registerTool({
   inputSchema: z.object({
     query: z.string().min(1),
     maxResults: z.number().int().min(1).max(25).default(10),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     threads: z.array(
@@ -26,7 +29,8 @@ export const gmailSearch = registerTool({
     { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.readonly'] },
   ],
   rateLimit: { perMinute: 30 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account);
     type ThreadList = { threads?: Array<{ id: string; snippet?: string }> };
     const list = await gmailFetch<ThreadList>(
       ctx,

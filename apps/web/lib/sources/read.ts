@@ -41,7 +41,9 @@ async function safe<T>(run: () => PromiseLike<T | null>): Promise<T | null> {
 async function integrations(db: SupabaseClient): Promise<IntegrationRaw[] | null> {
   const { data, error } = await db
     .from('integrations')
-    .select('provider, scopes, updated_at, user_id')
+    .select(
+      'id, provider, scopes, updated_at, user_id, account_email, label, is_primary, shared, created_at',
+    )
     .limit(1000);
   if (error) return null;
   return (data ?? []) as IntegrationRaw[];
@@ -222,6 +224,7 @@ export async function readSourcesSnapshot(
     ...(drv ?? []).map((d) => d.created_by),
     ...(syncs ?? []).map((s) => s.created_by),
     ...(bk ?? []).map((b) => b.lastBy ?? ''),
+    ...(ints ?? []).filter((i) => i.shared).map((i) => i.user_id),
   ].filter((id) => id && id !== opts.userId);
   return {
     userId: opts.userId,

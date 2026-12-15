@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { loadDriveWorkbook, sliceA1 } from '../table-sync/drive-excel';
 import { sheetsFetch } from './client';
 import { isExcelRejection } from './errors';
@@ -10,6 +12,7 @@ export const sheetsReadRange = registerTool({
   inputSchema: z.object({
     spreadsheetId: z.string(),
     range: z.string(),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     values: z.array(z.array(z.string())),
@@ -18,7 +21,8 @@ export const sheetsReadRange = registerTool({
     { provider: 'google', scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'] },
   ],
   rateLimit: { perMinute: 30 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account);
     type R = { range: string; values?: string[][] };
     try {
       const r = await sheetsFetch<R>(

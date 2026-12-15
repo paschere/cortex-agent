@@ -229,3 +229,39 @@ describe('buildCatalog', () => {
     }
   });
 });
+
+describe('the Google card with several accounts', () => {
+  const g = (over: Record<string, unknown>) => ({
+    provider: 'google',
+    scopes: ['gmail', 'calendar', 'drive', 'spreadsheets'],
+    updated_at: ago(60),
+    user_id: 'me',
+    ...over,
+  });
+
+  it('lists every own account, marks the primary and adds what others shared', () => {
+    const list = buildConnectedSources(
+      snap({
+        canManage: true,
+        people: { ana: 'Ana' },
+        integrations: [
+          g({ id: 'a', account_email: 'yo@x.co', created_at: '2026-01-01' }),
+          g({ id: 'b', account_email: 'ventas@x.co', is_primary: true, created_at: '2026-02-01' }),
+          g({ id: 'c', user_id: 'ana', account_email: 'ana@x.co', shared: true }),
+          g({ id: 'd', user_id: 'ana', account_email: 'privada@x.co' }),
+        ],
+      }),
+      NOW,
+    );
+    const google = list.filter((c) => c.kind === 'google');
+    expect(google).toHaveLength(1);
+    const accounts = google[0]?.accounts ?? [];
+    expect(accounts.map((a) => [a.email, a.isPrimary, a.mine])).toEqual([
+      ['yo@x.co', false, true],
+      ['ventas@x.co', true, true],
+      ['ana@x.co', false, false],
+    ]);
+    expect(accounts[0]?.canShare).toBe(true);
+    expect(accounts[2]).toMatchObject({ sharedBy: 'Ana', canShare: false });
+  });
+});

@@ -129,6 +129,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   browser_request_secret: 'Pedirte una clave directo a la página',
   browser_close_page: 'Cerrar la pestaña',
   gdrive_search_files: 'Buscar archivos en Drive',
+  google_accounts: 'Ver las cuentas de Google disponibles',
   gdrive_read_doc: 'Leer documento de Drive',
   gdrive_find_folder: 'Buscar una carpeta de Drive',
   gdrive_folder_tree: 'Ver cómo está organizada una carpeta de Drive',

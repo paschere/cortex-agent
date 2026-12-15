@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { gmailFetch } from './client';
 
 export const gmailListThreads = registerTool({
@@ -12,6 +14,7 @@ export const gmailListThreads = registerTool({
       contactEmail: z.string().email().optional(),
       query: z.string().optional(),
       maxResults: z.number().int().min(1).max(20).default(10),
+      account: googleAccountParam,
     })
     .refine((data) => Boolean(data.contactEmail) || Boolean(data.query), {
       message: 'Provide either contactEmail or query',
@@ -32,7 +35,8 @@ export const gmailListThreads = registerTool({
     { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.readonly'] },
   ],
   rateLimit: { perMinute: 20 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account);
     const q = [
       input.contactEmail ? `(from:${input.contactEmail} OR to:${input.contactEmail})` : '',
       input.query ?? '',

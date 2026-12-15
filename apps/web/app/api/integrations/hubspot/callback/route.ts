@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from 'next/server';
-import { cookies } from 'next/headers';
+import { saveSingleAccountIntegration } from '@/lib/integrations/accounts';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
-import { encryptToken, getEnv, IntegrationError } from '@cortex/core';
+import { IntegrationError, encryptToken, getEnv } from '@cortex/core';
+import { cookies } from 'next/headers';
+import { type NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
   const user = await requireSession();
@@ -17,7 +18,12 @@ export async function GET(req: NextRequest) {
   }
 
   const env = getEnv();
-  if (env.HUBSPOT_PRIVATE_APP_TOKEN || !env.HUBSPOT_CLIENT_ID || !env.HUBSPOT_CLIENT_SECRET || !env.HUBSPOT_REDIRECT_URI) {
+  if (
+    env.HUBSPOT_PRIVATE_APP_TOKEN ||
+    !env.HUBSPOT_CLIENT_ID ||
+    !env.HUBSPOT_CLIENT_SECRET ||
+    !env.HUBSPOT_REDIRECT_URI
+  ) {
     return NextResponse.redirect(new URL('/integrations?error=private_app_mode', req.url));
   }
   const tokenRes = await fetch('https://api.hubapi.com/oauth/v1/token', {
@@ -42,25 +48,21 @@ export async function GET(req: NextRequest) {
   };
 
   const db = getOrgScopedClient(user.organization.id);
-  await db.from('integrations').upsert(
-    {
-      user_id: user.id,
-      provider: 'hubspot',
-      access_token_enc: encryptToken(tok.access_token),
-      refresh_token_enc: encryptToken(tok.refresh_token),
-      scopes: tok.scope ? tok.scope.split(' ') : [
-        'crm.objects.companies.read',
-        'crm.objects.deals.read',
-        'crm.objects.contacts.read',
-        'crm.schemas.companies.read',
-        'crm.schemas.deals.read',
-        'oauth',
-      ],
-      expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,provider' },
-  );
+  await saveSingleAccountIntegration(db, user.id, 'hubspot', {
+    access_token_enc: encryptToken(tok.access_token),
+    refresh_token_enc: encryptToken(tok.refresh_token),
+    scopes: tok.scope
+      ? tok.scope.split(' ')
+      : [
+          'crm.objects.companies.read',
+          'crm.objects.deals.read',
+          'crm.objects.contacts.read',
+          'crm.schemas.companies.read',
+          'crm.schemas.deals.read',
+          'oauth',
+        ],
+    expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
+  });
 
   return NextResponse.redirect(new URL('/integrations?connected=hubspot', req.url));
 }
