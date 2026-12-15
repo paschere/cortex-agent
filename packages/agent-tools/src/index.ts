@@ -33,6 +33,7 @@ export {
   createIntegrationsClient,
   pickDefaultAccount,
   pickRequestedAccount,
+  resolveAccountForUse,
   withGoogleAccount,
 } from './integrations';
 export type { IntegrationAccountInfo, IntegrationAccountOpts } from './types';

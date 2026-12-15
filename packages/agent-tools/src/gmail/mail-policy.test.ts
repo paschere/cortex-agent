@@ -131,17 +131,45 @@ describe('mail consultation boundary', () => {
     fetchMessages.mockClear();
     const db = createOrgScopedClient(
       createFakeSupabase({
-        gmail_sync_state: [{ organization_id: 'org', user_id: 'me', paused: true }],
+        gmail_sync_state: [
+          { organization_id: 'org', user_id: 'me', integration_id: 'acc-1', paused: true },
+        ],
         mail_consulted_threads: [],
       }).client,
       'org',
     );
     await expect(
-      ingestThreads({ db, userId: 'me', organizationId: 'org' } as never, {
+      ingestThreads({ db, userId: 'me', organizationId: 'org', integrationId: 'acc-1' } as never, {
         threadIds: ['thread'],
         spaceId: 'unused',
       }),
     ).rejects.toThrow('pausado');
     expect(fetchMessages).not.toHaveBeenCalled();
+  });
+  it('pausing one account does not pause the learning of another account of the same person', async () => {
+    fetchMessages.mockClear();
+    fetchMessages.mockResolvedValue([]);
+    const db = createOrgScopedClient(
+      createFakeSupabase({
+        gmail_sync_state: [
+          { organization_id: 'org', user_id: 'me', integration_id: 'acc-1', paused: true },
+          { organization_id: 'org', user_id: 'me', integration_id: 'acc-2', paused: false },
+        ],
+        mail_consulted_threads: [],
+      }).client,
+      'org',
+    );
+    const result = await ingestThreads(
+      {
+        db,
+        userId: 'me',
+        organizationId: 'org',
+        integrationId: 'acc-2',
+        logger: { warn: vi.fn() },
+      } as never,
+      { threadIds: ['thread'], spaceId: 'unused' },
+    );
+    expect(fetchMessages).toHaveBeenCalledTimes(1);
+    expect(result.tally.empty).toBe(1);
   });
 });

@@ -71,7 +71,7 @@ export async function proposeMailLearning(
   if (
     automatic &&
     (!(await readMailPolicy(ctx.db, ctx.userId)).learning ||
-      (await getSyncState(ctx.db, ctx.userId))?.paused)
+      (await getSyncState(ctx.db, ctx.userId, ctx.integrationId))?.paused)
   )
     return false;
   const saved = await ctx.db

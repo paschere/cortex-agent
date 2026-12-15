@@ -39,6 +39,28 @@ export interface JobSpec {
    * (errand/advance): dos avisos seguidos son un solo avance.
    */
   singletonKeyFrom?: string;
+  /**
+   * Campos del payload que, SI vienen, se añaden a la clave (`a:b`). Sirve para
+   * que dos trabajos de la misma persona pero de distinta cuenta (Gmail con
+   * varias cuentas de Google) no se colapsen entre sí. Un payload sin esos
+   * campos (los eventos de antes de la fase 2) produce exactamente la clave de
+   * siempre, así que desplegar el worker antes o después de la app es seguro.
+   */
+  singletonKeyAlso?: string[];
+}
+
+/** La clave de colapso de duplicados de un trabajo, o undefined si no colapsa. */
+export function singletonKeyOf(
+  spec: JobSpec,
+  payload: Record<string, unknown>,
+): string | undefined {
+  if (!spec.singletonKeyFrom) return undefined;
+  const base = payload[spec.singletonKeyFrom];
+  if (typeof base !== 'string' || !base) return undefined;
+  const extra = (spec.singletonKeyAlso ?? [])
+    .map((field) => payload[field])
+    .filter((v): v is string => typeof v === 'string' && v.length > 0);
+  return [base, ...extra].join(':');
 }
 
 /**
@@ -158,8 +180,24 @@ export const JOBS: JobSpec[] = [
   // Una tanda de la carga histórica de un buzón. Se re-encola a sí misma
   // mientras queden páginas; `singletonKeyFrom` evita que dos tandas de la
   // misma persona corran a la vez y se pisen el cursor.
-  { name: 'gmail/backfill.user', retryLimit: 1, concurrency: 3, singletonKeyFrom: 'userId' },
-  { name: 'gmail/sweep.user', retryLimit: 1, concurrency: 5, singletonKeyFrom: 'userId' },
+  // Desde la fase 2 de varias cuentas de Google la clave es persona + cuenta
+  // (`integrationId`): dos cuentas de la misma persona aprenden por separado, y
+  // una tanda de una no tapa la de la otra. Sin `integrationId` en el payload la
+  // clave sigue siendo el `userId` solo.
+  {
+    name: 'gmail/backfill.user',
+    retryLimit: 1,
+    concurrency: 3,
+    singletonKeyFrom: 'userId',
+    singletonKeyAlso: ['integrationId'],
+  },
+  {
+    name: 'gmail/sweep.user',
+    retryLimit: 1,
+    concurrency: 5,
+    singletonKeyFrom: 'userId',
+    singletonKeyAlso: ['integrationId'],
+  },
   { name: 'reports/weekly.workspace', retryLimit: 1, concurrency: 5 },
   { name: 'views/digest.run', retryLimit: 1, concurrency: 5 },
   // Una corrida de una automatización de app (0210). Reclamarla es atómico.

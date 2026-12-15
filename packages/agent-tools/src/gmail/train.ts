@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
+import { resolveOwnGoogleAccount } from '../google/own-account';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { ensurePersonalSpace, resolveSpaceByName } from '../kb/spaces';
 import { getSyncState, setPaused, startTraining } from './sync-state';
 import { BACKFILL_WINDOWS, type BackfillWindow, fetchProfile } from './threads';
@@ -35,6 +38,9 @@ export const gmailTrainBrain = registerTool({
       .boolean()
       .default(false)
       .describe('Turn off the daily learning. Nothing already archived is deleted.'),
+    account: googleAccountParam.describe(
+      "Email of one of the user's OWN connected Google accounts to learn from (or stop learning from); omit for the main one. A company-shared account of another person is refused: learning from a mailbox is only for its owner.",
+    ),
   }),
   outputSchema: z.object({
     state: z.enum(['started', 'restarted', 'stopped', 'not_connected']),
@@ -46,12 +52,28 @@ export const gmailTrainBrain = registerTool({
     queued: z.boolean(),
   }),
   requiredScopes: [
-    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.readonly'] },
+    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.readonly'], write: true },
   ],
   rateLimit: { perMinute: 3 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    // Aprender de un buzón es consentimiento de SU dueña: sólo cuentas propias.
+    const own = await resolveOwnGoogleAccount(baseCtx, input.account);
+    const ctx = withGoogleAccount(baseCtx, own?.id ?? input.account, { write: true });
+    if (!own) {
+      return {
+        state: 'not_connected' as const,
+        note: input.account
+          ? `No tienes una cuenta de Google propia llamada "${input.account}". Sólo se aprende de cuentas que conectaste tú.`
+          : 'No tienes una cuenta de Google propia conectada, así que no hay buzón del que aprender.',
+        mailbox: null,
+        spaceName: null,
+        window: null,
+        windowDays: null,
+        queued: false,
+      };
+    }
     if (input.stop) {
-      const existing = await getSyncState(ctx.db, ctx.userId);
+      const existing = await getSyncState(ctx.db, ctx.userId, own.id);
       if (!existing) {
         return {
           state: 'not_connected' as const,
@@ -63,7 +85,7 @@ export const gmailTrainBrain = registerTool({
           queued: false,
         };
       }
-      await setPaused(ctx.db, ctx.userId, true, 'Apagado por su dueño.');
+      await setPaused(ctx.db, existing.id, true, 'Apagado por su dueño.');
       return {
         state: 'stopped' as const,
         note: 'Listo: dejo de leer ese buzón. Lo que ya está en tu cerebro se queda — apagar no borra. Dime cuando quieras volver a encenderlo.',
@@ -92,11 +114,12 @@ export const gmailTrainBrain = registerTool({
 
     // El puntero se toma AHORA, antes de bajar nada: ver `startTraining`.
     const profile = await fetchProfile(ctx);
-    const previous = await getSyncState(ctx.db, ctx.userId);
+    const previous = await getSyncState(ctx.db, ctx.userId, own.id);
     const window = (input.window ?? '1m') as BackfillWindow;
 
     await startTraining(ctx.db, {
       userId: ctx.userId,
+      integrationId: own.id,
       emailAddress: profile.emailAddress,
       spaceId: space.id,
       window,
@@ -107,6 +130,7 @@ export const gmailTrainBrain = registerTool({
       (await ctx.enqueueJob?.('gmail/backfill.user', {
         userId: ctx.userId,
         organizationId: ctx.organizationId,
+        integrationId: own.id,
       })) ?? false;
 
     return {
@@ -126,7 +150,11 @@ export const gmailTrainingStatus = registerTool({
   id: 'gmail.training_status',
   description:
     "How the caller's own mailbox learning is going: which mailbox, how much of the history has been read, whether the daily sweep is on, and the last error if there was one.",
-  inputSchema: z.object({}),
+  inputSchema: z.object({
+    account: googleAccountParam.describe(
+      "Email of one of the user's own connected Google accounts; omit for the main one",
+    ),
+  }),
   outputSchema: z.object({
     connected: z.boolean(),
     mailbox: z.string().nullable(),
@@ -139,8 +167,22 @@ export const gmailTrainingStatus = registerTool({
     note: z.string(),
   }),
   rateLimit: { perMinute: 20 },
-  handler: async (_input, ctx) => {
-    const state = await getSyncState(ctx.db, ctx.userId);
+  handler: async (input, ctx) => {
+    const own = input.account ? await resolveOwnGoogleAccount(ctx, input.account) : null;
+    if (input.account && !own) {
+      return {
+        connected: false,
+        mailbox: null,
+        paused: false,
+        window: null,
+        threadsArchived: 0,
+        historyDone: false,
+        lastSyncedAt: null,
+        lastError: null,
+        note: `No tienes una cuenta de Google propia llamada "${input.account}".`,
+      };
+    }
+    const state = await getSyncState(ctx.db, ctx.userId, own?.id);
     if (!state) {
       return {
         connected: false,
@@ -151,7 +193,9 @@ export const gmailTrainingStatus = registerTool({
         historyDone: false,
         lastSyncedAt: null,
         lastError: null,
-        note: 'Todavía no hay revisión automática de Gmail. Puedes consultar en vivo o activarla desde Ajustes.',
+        note: input.account
+          ? `Cortex no está aprendiendo del correo de ${input.account}. Es opcional: se enciende por cuenta, desde Integraciones.`
+          : 'Todavía no hay revisión automática de Gmail. Puedes consultar en vivo o activarla desde Ajustes.',
       };
     }
 

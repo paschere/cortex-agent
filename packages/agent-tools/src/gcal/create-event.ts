@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { gcalFetch } from './client';
 
 export const gcalCreateEvent = registerTool({
@@ -15,6 +17,7 @@ export const gcalCreateEvent = registerTool({
     attendees: z.array(z.string().email()).optional(),
     sendUpdates: z.enum(['all', 'externalOnly', 'none']).default('none'),
     timeZone: z.string().default('America/Mexico_City'),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     event: z.object({
@@ -25,10 +28,15 @@ export const gcalCreateEvent = registerTool({
   }),
   requiresConfirmation: true,
   requiredScopes: [
-    { provider: 'google', scopes: ['https://www.googleapis.com/auth/calendar.events'] },
+    {
+      provider: 'google',
+      scopes: ['https://www.googleapis.com/auth/calendar.events'],
+      write: true,
+    },
   ],
   rateLimit: { perMinute: 30 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account, { write: true });
     type R = { id: string; summary: string; htmlLink: string };
 
     const calendarId = encodeURIComponent(input.calendarId ?? 'primary');

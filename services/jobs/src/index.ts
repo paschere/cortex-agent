@@ -32,7 +32,14 @@ import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import http from 'node:http';
 import { join } from 'node:path';
 import PgBoss from 'pg-boss';
-import { JOBS, JOB_EXPIRE_SECONDS, LOCAL_JOBS, queueNameFor, type JobSpec } from './manifest.js';
+import {
+  JOBS,
+  JOB_EXPIRE_SECONDS,
+  type JobSpec,
+  LOCAL_JOBS,
+  queueNameFor,
+  singletonKeyOf,
+} from './manifest.js';
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString(), ...args);
 
@@ -137,7 +144,9 @@ function runBackup(): { file: string; bytes: number; kept: number } {
 const LOCAL_HANDLERS: Record<string, () => Promise<unknown>> = {
   'db/backup': async () => {
     const out = runBackup();
-    log(`backup listo: ${out.file} (${(out.bytes / 1024 / 1024).toFixed(1)} MB, ${out.kept} conservados)`);
+    log(
+      `backup listo: ${out.file} (${(out.bytes / 1024 / 1024).toFixed(1)} MB, ${out.kept} conservados)`,
+    );
     return out;
   },
 };
@@ -163,21 +172,17 @@ async function main() {
       expireInSeconds: JOB_EXPIRE_SECONDS,
     });
 
-    await boss.work(
-      queue,
-      { batchSize: job.concurrency },
-      async (jobs) => {
-        // batchSize > 1 entrega un lote; cada trabajo se resuelve solo, para
-        // que el fallo de uno no arrastre a los demás del lote.
-        await Promise.all(
-          jobs.map(async (j) => {
-            log(`→ ${job.name}`, j.id);
-            await invokeApp(job, j.data);
-            log(`✓ ${job.name}`, j.id);
-          }),
-        );
-      },
-    );
+    await boss.work(queue, { batchSize: job.concurrency }, async (jobs) => {
+      // batchSize > 1 entrega un lote; cada trabajo se resuelve solo, para
+      // que el fallo de uno no arrastre a los demás del lote.
+      await Promise.all(
+        jobs.map(async (j) => {
+          log(`→ ${job.name}`, j.id);
+          await invokeApp(job, j.data);
+          log(`✓ ${job.name}`, j.id);
+        }),
+      );
+    });
 
     if (job.cron) {
       // schedule es idempotente: re-programar el mismo cron actualiza, no duplica.
@@ -267,7 +272,7 @@ async function main() {
           if (!name || !spec) return reply(400, { error: `trabajo desconocido: ${name}` });
 
           const payload = (data ?? {}) as Record<string, unknown>;
-          const key = spec.singletonKeyFrom ? payload[spec.singletonKeyFrom] : undefined;
+          const key = singletonKeyOf(spec, payload);
           const jobId = await boss.send(queue, payload, {
             ...(typeof key === 'string' && key
               ? // Colapsar duplicados mientras uno espera: dos «despiértate»

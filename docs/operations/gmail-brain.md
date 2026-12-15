@@ -212,3 +212,16 @@ dos brazos de búsqueda de `kb_search_scoped` antes de ordenar/limitar. No se bo
 archivos ni vectores. Archivar deliberadamente un hilo con `gmail.archive_thread`
 requiere confirmación y puede incorporarlo a búsqueda. El resto del correo permanece
 en Gmail y no se importa al cerebro por estar conectado.
+
+
+## Varias cuentas de Google por persona (0257–0258)
+
+El aprendizaje es **por cuenta**: `gmail_sync_state` tiene una fila por cuenta de Google (`integration_id`), y el
+barrido (`gmail/sweep.user`) y la carga histórica (`gmail/backfill.user`) llevan `integrationId` en el evento. La
+clave de colapso de duplicados del worker es `userId:integrationId`. Aprender de una cuenta que no es la principal es
+opt-in (interruptor «Aprender del correo de esta cuenta» en Integraciones); «hacer principal» no mueve ni enciende
+nada. Desconectar una cuenta pausa su fila (y las carpetas de Drive enlazadas con ella) y conserva lo aprendido.
+Las reuniones de Meet se importan por cuenta con `integrations.meet_import`.
+
+Orden de despliegue: 0257 (solo añade) → Vercel y worker (cualquier orden) → 0258 (cambia la clave primaria).
+Hasta que 0258 se aplica, la segunda cuenta de una persona no puede guardar su estado.

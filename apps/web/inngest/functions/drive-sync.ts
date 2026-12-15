@@ -2,7 +2,12 @@ import { type DriveContext, crawlSubtree, normalizeGdriveMime } from '@/app/api/
 import { inngest } from '@/lib/inngest';
 import { type JobContext, type JobHandler, enqueueJob } from '@/lib/jobs';
 import { getOrgScopedClient, getSupabaseServiceClient } from '@/lib/supabase/service';
-import { type ToolContext, createIntegrationsClient, driveGet } from '@cortex/agent-tools';
+import {
+  type ToolContext,
+  createIntegrationsClient,
+  driveGet,
+  withGoogleAccount,
+} from '@cortex/agent-tools';
 import { logger } from '@cortex/core';
 import {
   type ChangesResponse,
@@ -39,8 +44,9 @@ export const driveSyncJob: JobHandler = async ({ step }) => {
     const { data, error } = await db
       .from('gdrive_sync_state')
       .select(
-        'collection_id, organization_id, page_token, owner_user_id, tracked_folder_ids, drive_id, drive_page_token',
+        'collection_id, organization_id, page_token, owner_user_id, tracked_folder_ids, drive_id, drive_page_token, integration_id',
       )
+      .eq('paused', false)
       .not('owner_user_id', 'is', null);
     if (error) throw new Error(`Failed to load gdrive_sync_state: ${error.message}`);
     return data ?? [];
@@ -57,7 +63,13 @@ export const driveSyncJob: JobHandler = async ({ step }) => {
     const result = await step
       .run(`sync-${collectionId}`, async () => {
         const db = getOrgScopedClient(organizationId);
-        const integrations = createIntegrationsClient(db, ownerUserId, logger);
+        // Con la cuenta de Google con la que se enlazó la carpeta (0257), no con la
+        // principal de hoy: cambiar de principal no mueve ni rompe la sincronización.
+        // Sin cuenta anotada (filas viejas) se usa la principal de la dueña, como antes.
+        const integrations = withGoogleAccount(
+          { integrations: createIntegrationsClient(db, ownerUserId, logger) },
+          (state.integration_id as string | null) ?? undefined,
+        ).integrations;
         const ctx: DriveContext = { integrations, signal: undefined };
 
         let trackedFolderIds = ((state.tracked_folder_ids as string[] | null) ?? []).slice();

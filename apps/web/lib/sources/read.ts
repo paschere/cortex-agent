@@ -13,6 +13,7 @@ import type {
   FeedSourceRaw,
   InboxRaw,
   IntegrationRaw,
+  MailLearningRaw,
   SourcesSnapshot,
   TableSyncRaw,
   WhatsappRaw,
@@ -42,11 +43,20 @@ async function integrations(db: SupabaseClient): Promise<IntegrationRaw[] | null
   const { data, error } = await db
     .from('integrations')
     .select(
-      'id, provider, scopes, updated_at, user_id, account_email, label, is_primary, shared, created_at',
+      'id, provider, scopes, updated_at, user_id, account_email, label, is_primary, shared, created_at, meet_import',
     )
     .limit(1000);
   if (error) return null;
   return (data ?? []) as IntegrationRaw[];
+}
+
+async function mailLearning(db: SupabaseClient, userId: string): Promise<MailLearningRaw[] | null> {
+  const { data, error } = await db
+    .from('gmail_sync_state')
+    .select('integration_id, paused, last_error')
+    .eq('user_id', userId);
+  if (error) return null;
+  return (data ?? []) as MailLearningRaw[];
 }
 
 async function accounting(db: SupabaseClient): Promise<AccountingRaw[] | null> {
@@ -209,7 +219,7 @@ export async function readSourcesSnapshot(
   db: SupabaseClient,
   opts: { userId: string; canManage: boolean; hubspotWorkspace: boolean },
 ): Promise<SourcesSnapshot> {
-  const [ints, acc, drv, syncs, feeds, bk, wa, box] = await Promise.all([
+  const [ints, acc, drv, syncs, feeds, bk, wa, box, learning] = await Promise.all([
     safe(() => integrations(db)),
     safe(() => accounting(db)),
     safe(() => drive(db)),
@@ -218,6 +228,7 @@ export async function readSourcesSnapshot(
     safe(() => bank(db)),
     safe(() => whatsapp(db, opts.userId)),
     safe(() => inbox(db, opts.userId)),
+    safe(() => mailLearning(db, opts.userId)),
   ]);
   const owners = [
     ...(acc ?? []).map((a) => a.created_by),
@@ -238,6 +249,7 @@ export async function readSourcesSnapshot(
     bank: bk,
     whatsapp: wa,
     inbox: box,
+    mailLearning: learning,
     people: await people(db, owners),
   };
 }

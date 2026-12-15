@@ -1,6 +1,9 @@
 import { NotFoundError, ValidationError } from '@cortex/core';
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
+import { resolveOwnGoogleAccount } from '../google/own-account';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { ensurePersonalSpace, resolveSpaceByName } from '../kb/spaces';
 import { fetchGmailAttachment } from './attachments';
 import { ingestThread } from './ingest-thread';
@@ -20,6 +23,7 @@ export const gmailArchiveThread = registerTool({
       .describe(
         'Brain Knowledge space to file it in, by name. Omitted means your own private space.',
       ),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     outcome: z.enum(['imported', 'updated', 'unchanged', 'internal', 'empty', 'failed']),
@@ -45,11 +49,16 @@ export const gmailArchiveThread = registerTool({
     }),
   }),
   requiredScopes: [
-    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.readonly'] },
+    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.readonly'], write: true },
   ],
   requiresConfirmation: true,
   rateLimit: { perMinute: 10 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    // Archivar guarda el correo en el cerebro de QUIEN LO PIDE: sólo se puede con
+    // una cuenta propia. Con una compartida por otra persona se estaría pasando
+    // su correo a otro espacio, y lo aprendido de una cuenta es de su dueña.
+    const ctx = withGoogleAccount(baseCtx, input.account, { write: true });
+    const own = await resolveOwnGoogleAccount(baseCtx, input.account);
     // Dónde aterriza, resuelto ANTES de traer nada. `assertCanWriteToSpace`
     // corre dentro de `ingestThread` y le niega un espacio de toda la empresa a
     // quien no sea admin — así que publicar un hilo con un cliente para todo el
@@ -76,6 +85,7 @@ export const gmailArchiveThread = registerTool({
         userId: ctx.userId,
         db: ctx.db,
         logger: ctx.logger,
+        integrationId: own?.id ?? null,
       },
       { threadId: input.threadId, spaceId: space.id, messages },
       // Con esto, lo que venía colgando del hilo —el contrato, la propuesta, el

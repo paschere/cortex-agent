@@ -103,6 +103,9 @@ export async function GET(req: NextRequest) {
           user_id: user.id,
           provider: 'google',
           is_primary: plan.isPrimary,
+          // La PRIMERA cuenta de la persona importa sus reuniones de Meet (lo que
+          // hacía siempre); las siguientes, no, hasta que ella lo pida (0257).
+          meet_import: plan.isPrimary,
         });
   if (saved.error) {
     logger.error({ err: saved.error }, 'google callback: no se pudo guardar la cuenta');
@@ -111,14 +114,16 @@ export async function GET(req: NextRequest) {
 
   // Arranque al conectar: conectar Google no es consentir a leer el correo ni
   // todo el Drive (eso lo pide el recorrido con su interruptor y su selector).
-  // Sólo se retoma una carga de correo que la persona ya había encendido, y sólo
-  // si la cuenta conectada es la principal: el aprendizaje de Gmail la sigue a ella.
-  if (plan.isPrimary) {
+  // Sólo se retoma una carga de correo que la persona ya había encendido PARA ESA
+  // CUENTA (cada cuenta aprende por separado, 0257): reconectar una cuenta nunca
+  // enciende el aprendizaje de otra ni de ella misma.
+  if (plan.action === 'update') {
     try {
-      const mail = await getSyncState(db, user.id);
+      const mail = await getSyncState(db, user.id, plan.id);
       const jobs = googleKickoffJobs({
         userId: user.id,
         organizationId: user.organization.id,
+        integrationId: plan.id,
         gmail: mail ? { paused: mail.paused, backfillDoneAt: mail.backfillDoneAt } : null,
       });
       for (const job of jobs) await enqueueJob(job.name, job.data);

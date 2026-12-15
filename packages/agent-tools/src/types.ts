@@ -7,6 +7,13 @@ import type { DeclaredAmount } from './security/mandate.js';
 /** Qué cuenta usar cuando hay varias del mismo proveedor: un id de integración o un correo. */
 export interface IntegrationAccountOpts {
   account?: string;
+  /**
+   * La llamada ESCRIBE (envía, crea, sube) con la cuenta. Sólo sirven cuentas
+   * propias: una cuenta que otra persona compartió con la empresa se rechaza,
+   * aunque se conozca su id o su correo. Lo hace cumplir la capa de
+   * integraciones, no cada herramienta.
+   */
+  write?: boolean;
 }
 
 export interface IntegrationAccountInfo {
@@ -318,7 +325,12 @@ export interface ToolDef<I, O> {
    * concreta, no hay delegación.
    */
   declaredAmount?: DeclaredAmount;
-  requiredScopes?: { provider: IntegrationProvider; scopes: string[] }[];
+  /**
+   * `write: true` marca las herramientas que ESCRIBEN con la cuenta del
+   * proveedor (enviar, crear, subir): si piden una cuenta concreta, sólo valen
+   * las propias, nunca una compartida por otra persona.
+   */
+  requiredScopes?: { provider: IntegrationProvider; scopes: string[]; write?: boolean }[];
   rateLimit?: { perMinute: number };
   /**
    * Acción segura de repetir (migración 0168): la misma llamada, ya hecha

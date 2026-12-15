@@ -79,6 +79,13 @@ export interface GmailIngestContext {
   userId: string;
   db: SupabaseClient;
   logger: Logger;
+  /**
+   * La cuenta de Google de la que viene el hilo (0257). Un `threadId` sólo es
+   * único dentro de un buzón y una persona puede tener varios: el libro se busca
+   * y se escribe con la cuenta. Sin ella (quien llama no la conoce) se busca por
+   * persona e hilo, como antes.
+   */
+  integrationId?: string | null;
 }
 
 export type ThreadIngestOutcome =
@@ -261,20 +268,41 @@ interface LedgerRow {
   id: string;
   document_id: string | null;
   sha256: string | null;
+  integration_id?: string | null;
+}
+
+/**
+ * De las filas del libro con ese hilo (puede haber una por cuenta), la de esta
+ * cuenta. Con una cuenta conocida, una fila de OTRA cuenta nunca sirve: es el
+ * mismo `threadId` en otro buzón. Una fila sin cuenta sirve para quien no sabe
+ * su cuenta y, mientras no haya otra con cuenta, para cualquiera.
+ */
+export function pickLedgerRow<T extends { integration_id?: string | null }>(
+  rows: T[],
+  integrationId: string | null | undefined,
+): T | null {
+  if (!integrationId) return rows.find((r) => !r.integration_id) ?? rows[0] ?? null;
+  // Una fila SIN cuenta (la escribió el código anterior a la 0257, o la 0258 aún
+  // no la rellenó) se toma como de esta cuenta sólo si no hay otra con cuenta.
+  return (
+    rows.find((r) => r.integration_id === integrationId) ??
+    (rows.some((r) => r.integration_id) ? null : (rows.find((r) => !r.integration_id) ?? null))
+  );
 }
 
 async function findLedger(
   db: SupabaseClient,
   userId: string,
   threadId: string,
+  integrationId?: string | null,
 ): Promise<LedgerRow | null> {
   const { data } = await db
     .from('gmail_thread_ingests')
-    .select('id, document_id, sha256')
+    .select('id, document_id, sha256, integration_id')
     .eq('user_id', userId)
     .eq('thread_id', threadId)
-    .maybeSingle();
-  return (data as unknown as LedgerRow | null) ?? null;
+    .limit(10);
+  return pickLedgerRow((data ?? []) as unknown as LedgerRow[], integrationId);
 }
 
 // ---------------------------------------------------------------------------
@@ -443,7 +471,7 @@ export async function ingestThread(
   const clientId = await matchClientByDomain(db, counterpartDomain);
   base.clientId = clientId;
 
-  const ledger = await findLedger(db, ctx.userId, input.threadId);
+  const ledger = await findLedger(db, ctx.userId, input.threadId, ctx.integrationId);
   let documentId = ledger?.document_id ?? null;
   let currentSha: string | null = null;
 
@@ -571,6 +599,7 @@ export async function ingestThread(
 
     await recordIngest(db, ledger?.id ?? null, {
       userId: ctx.userId,
+      integrationId: ctx.integrationId,
       threadId: input.threadId,
       internetMessageId: messages[0]?.internetMessageId ?? null,
       subject,
@@ -616,6 +645,7 @@ export async function ingestThread(
     }
     await recordIngest(db, ledger?.id ?? null, {
       userId: ctx.userId,
+      integrationId: ctx.integrationId,
       threadId: input.threadId,
       internetMessageId: messages[0]?.internetMessageId ?? null,
       subject,
@@ -662,6 +692,7 @@ async function recordIngest(
   existingId: string | null,
   row: {
     userId: string;
+    integrationId?: string | null;
     threadId: string;
     internetMessageId: string | null;
     subject: string;
@@ -680,6 +711,7 @@ async function recordIngest(
 ): Promise<void> {
   const fields = {
     user_id: row.userId,
+    ...(row.integrationId ? { integration_id: row.integrationId } : {}),
     thread_id: row.threadId,
     internet_message_id: row.internetMessageId,
     subject: row.subject,

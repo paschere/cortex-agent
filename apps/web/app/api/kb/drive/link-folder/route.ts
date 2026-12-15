@@ -8,6 +8,7 @@ import {
   type DriveContext,
   crawlSubtree,
   createGdriveDocument,
+  driveAccountId,
   getDriveContext,
   requireCollectionWriteAccess,
 } from '../_lib';
@@ -140,11 +141,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: syncSelErr.message }, { status: 500 });
   }
 
+  // La cuenta de Google con la que se enlaza: volver a enlazar la carpeta es la
+  // dueña diciendo que sí, así que también la reanuda si estaba pausada.
+  const integrationId = await driveAccountId(session);
+
   if (syncRow) {
     const { error: syncUpdErr } = await sb
       .from('gdrive_sync_state')
       .update({
         owner_user_id: session.id,
+        ...(integrationId ? { integration_id: integrationId } : {}),
+        paused: false,
         tracked_folder_ids: [folderId],
         ...(priorFolderId !== folderId ? { page_token: userStartToken } : {}),
         drive_id: driveId,
@@ -161,6 +168,7 @@ export async function POST(req: NextRequest) {
     const { error: syncInsErr } = await sb.from('gdrive_sync_state').insert({
       collection_id: collectionId,
       owner_user_id: session.id,
+      ...(integrationId ? { integration_id: integrationId } : {}),
       tracked_folder_ids: [folderId],
       page_token: userStartToken,
       drive_id: driveId,

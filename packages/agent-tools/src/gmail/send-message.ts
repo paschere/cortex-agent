@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { gmailFetch } from './client';
 import { b64url, buildRfc822 } from './draft';
 
@@ -40,6 +42,7 @@ export const gmailSendMessage = registerTool({
       .string()
       .optional()
       .describe('Gmail thread id to reply inside, so the answer lands in the same conversation'),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     messageId: z.string(),
@@ -49,10 +52,12 @@ export const gmailSendMessage = registerTool({
   }),
   requiresConfirmation: true,
   requiredScopes: [
-    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.compose'] },
+    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.compose'], write: true },
   ],
   rateLimit: { perMinute: 10 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    // Sale desde la cuenta pedida, que tiene que ser PROPIA; sin `account`, la principal.
+    const ctx = withGoogleAccount(baseCtx, input.account, { write: true });
     const raw = b64url(buildRfc822(input));
 
     type SendResponse = { id: string; threadId?: string };

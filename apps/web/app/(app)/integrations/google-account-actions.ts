@@ -3,6 +3,7 @@
 import { canManageAccounting } from '@/lib/accounting/card';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
+import { pauseSyncForAccount } from '@cortex/agent-tools';
 import { decryptToken, logger } from '@cortex/core';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
@@ -16,9 +17,11 @@ import { z } from 'zod';
  *  - Compartir / dejar de compartir: dueña de la fila Y dueños o administradores
  *    de la empresa (compartir una cuenta es dar lectura de su correo y su Drive).
  *
- * El aprendizaje de Gmail (`gmail_sync_state`) y la sincronización de Drive son
- * por persona y siguen a la cuenta PRINCIPAL. Cambiar de principal sólo mueve la
- * marca; el buzón que ya se había aprendido no se vuelve a leer desde la otra.
+ * Lo que Cortex aprende en segundo plano es POR CUENTA (0257): el aprendizaje de
+ * Gmail (`gmail_sync_state`), la carpeta de Drive enlazada (`gdrive_sync_state`)
+ * y la importación de reuniones (`integrations.meet_import`). «Hacer principal»
+ * sólo mueve la marca: no enciende, apaga ni traslada nada de eso. Desconectar
+ * una cuenta pausa lo suyo y conserva todo lo ya aprendido.
  */
 
 export type AccountActionResult = { ok: true; note: string } | { ok: false; error: string };
@@ -79,7 +82,7 @@ export async function makeGoogleAccountPrimary(rawId: string): Promise<AccountAc
     revalidatePath('/integrations');
     return {
       ok: true,
-      note: 'Ahora es la principal. El correo que Cortex ya aprendió no se vuelve a leer desde ella.',
+      note: 'Ahora es la principal: la usa Cortex cuando no le dices otra. Lo que aprende en segundo plano sigue en la cuenta donde lo activaste.',
     };
   } catch (err) {
     logger.error({ err }, 'google accounts: hacer principal falló');
@@ -141,14 +144,36 @@ export async function disconnectGoogleAccount(rawId: string): Promise<AccountAct
     if (failed) return { ok: false, error: 'No se pudo leer la cuenta. Intenta otra vez.' };
     if (!row) return { ok: false, error: NOT_FOUND };
 
+    // PRIMERO se pausa lo que se aprendía de esta cuenta (la clave foránea deja
+    // la fila sin cuenta al borrarla): el aprendizaje de su correo y las
+    // carpetas de Drive que se leían con ella. No se borra nada de lo aprendido.
+    // Si no se puede pausar, no se desconecta: dejar el aprendizaje activo sin
+    // cuenta sería peor que fallar.
+    try {
+      await pauseSyncForAccount(
+        db,
+        user.id,
+        row.id,
+        'Se desconectó esta cuenta de Google. Vuelve a conectarla y a encender el aprendizaje si quieres retomarlo.',
+      );
+      const drive = await db
+        .from('gdrive_sync_state')
+        .update({ paused: true })
+        .eq('integration_id', row.id)
+        .eq('owner_user_id', user.id);
+      if (drive.error) throw new Error(drive.error.message);
+    } catch (err) {
+      logger.error({ err }, 'google accounts: no se pudo pausar lo que se aprendía de la cuenta');
+      return { ok: false, error: 'No se pudo pausar lo que Cortex aprende de esa cuenta.' };
+    }
+
     await revokeAtGoogle(row);
     const del = await db.from('integrations').delete().eq('id', row.id).eq('user_id', user.id);
     if (del.error) return { ok: false, error: 'No se pudo desconectar la cuenta.' };
 
     if (row.is_primary) {
-      // Si quedan otras, la más antigua pasa a ser la principal. Si no, el
-      // aprendizaje de Gmail se pausa (igual que al sacar a un miembro, 0138):
-      // sin cuenta no hay de dónde leer, y no se borra lo que ya se aprendió.
+      // Si quedan otras, la más antigua pasa a ser la principal. Sólo cambia la
+      // marca: lo que aprende cada cuenta no se mueve de una a otra.
       const { data: rest, error: restError } = await db
         .from('integrations')
         .select('id')
@@ -161,8 +186,6 @@ export async function disconnectGoogleAccount(rawId: string): Promise<AccountAct
       const next = (rest as Array<{ id: string }> | null)?.[0];
       if (next) {
         await db.from('integrations').update({ is_primary: true }).eq('id', next.id);
-      } else {
-        await db.from('gmail_sync_state').update({ paused: true }).eq('user_id', user.id);
       }
     }
     revalidatePath('/integrations');
@@ -170,5 +193,38 @@ export async function disconnectGoogleAccount(rawId: string): Promise<AccountAct
   } catch (err) {
     logger.error({ err }, 'google accounts: desconectar falló');
     return { ok: false, error: 'No se pudo desconectar la cuenta.' };
+  }
+}
+
+/**
+ * Importar (o no) las reuniones de Meet de una cuenta propia. Cada cuenta decide
+ * aparte: una cuenta nueva no importa nada hasta que su dueña lo pide.
+ */
+export async function setGoogleAccountMeetImport(
+  rawId: string,
+  on: boolean,
+): Promise<AccountActionResult> {
+  const parsed = idSchema.safeParse(rawId);
+  if (!parsed.success) return { ok: false, error: NOT_FOUND };
+  try {
+    const { user, db, row, failed } = await loadOwn(parsed.data);
+    if (failed) return { ok: false, error: 'No se pudo leer la cuenta. Intenta otra vez.' };
+    if (!row) return { ok: false, error: NOT_FOUND };
+    const { error } = await db
+      .from('integrations')
+      .update({ meet_import: on })
+      .eq('id', row.id)
+      .eq('user_id', user.id);
+    if (error) return { ok: false, error: 'No se pudo cambiar la importación de reuniones.' };
+    revalidatePath('/integrations');
+    return {
+      ok: true,
+      note: on
+        ? 'Cortex importará las transcripciones de las reuniones de esta cuenta, a tu espacio privado.'
+        : 'Cortex dejó de importar las reuniones de esta cuenta. Lo ya importado se queda.',
+    };
+  } catch (err) {
+    logger.error({ err }, 'google accounts: importar reuniones falló');
+    return { ok: false, error: 'No se pudo cambiar la importación de reuniones.' };
   }
 }

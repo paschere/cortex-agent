@@ -40,4 +40,18 @@ describe('googleKickoffJobs', () => {
       { name: 'gmail/backfill.user', data: { userId: 'u1', organizationId: 'o1' } },
     ]);
   });
+  it('retoma la carga de la cuenta reconectada y no la de otra', () => {
+    expect(
+      googleKickoffJobs({
+        ...base,
+        gmail: { paused: false, backfillDoneAt: null },
+        integrationId: 'acc-2',
+      }),
+    ).toEqual([
+      {
+        name: 'gmail/backfill.user',
+        data: { userId: 'u1', organizationId: 'o1', integrationId: 'acc-2' },
+      },
+    ]);
+  });
 });

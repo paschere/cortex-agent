@@ -6,6 +6,7 @@ import {
   assertCanWriteToSpace,
   createIntegrationsClient,
   driveGet,
+  resolveOwnGoogleAccount,
 } from '@cortex/agent-tools';
 import { NotFoundError, type SessionUser, logger } from '@cortex/core';
 
@@ -36,6 +37,22 @@ export async function getDriveContext(
   const integrations = createIntegrationsClient(db, session.id, logger);
   const { token } = await integrations.getAccessToken('google');
   return { integrations, token };
+}
+
+/**
+ * La cuenta de Google con la que se lee Drive para esta persona: su principal.
+ * Una carpeta enlazada la guarda (`gdrive_sync_state.integration_id`, 0257) para
+ * seguir leyéndose con ELLA aunque después cambie la principal. Null si no se
+ * puede resolver (la fila queda sin cuenta y se usa la principal de la dueña).
+ */
+export async function driveAccountId(session: SessionUser): Promise<string | null> {
+  try {
+    const db = getOrgScopedClient(session.organization.id);
+    const integrations = createIntegrationsClient(db, session.id, logger);
+    return (await resolveOwnGoogleAccount({ integrations }))?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

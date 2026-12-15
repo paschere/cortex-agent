@@ -6,6 +6,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import {
   type DriveContext,
   createGdriveDocument,
+  driveAccountId,
   getDriveContext,
   requireCollectionWriteAccess,
 } from '../_lib';
@@ -119,10 +120,12 @@ export async function POST(req: NextRequest) {
       { supportsAllDrives: 'true' },
     );
 
+    const integrationId = await driveAccountId(session);
     await sb.from('gdrive_sync_state').insert({
       collection_id: collectionId,
       page_token: startPageToken,
       owner_user_id: session.id,
+      ...(integrationId ? { integration_id: integrationId } : {}),
       tracked_folder_ids: [],
     });
   }

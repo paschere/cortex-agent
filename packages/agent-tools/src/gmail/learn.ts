@@ -31,6 +31,12 @@ import {
 export interface LearnContext extends GmailFetchContext {
   organizationId: string;
   userId: string;
+  /**
+   * La cuenta de Google de la que se aprende (0257). `integrations` ya viene
+   * fijado a ella (`withGoogleAccount`); aquí va para buscar SU fila de estado.
+   * Null/ausente = la principal, que es lo que hacía todo antes de la fase 2.
+   */
+  integrationId?: string | null;
   db: SupabaseClient;
   logger: Logger;
 }
@@ -98,7 +104,7 @@ export async function ingestThreads(
   if (purged.error) throw new Error('No se pudo limpiar el registro de consultas.');
 
   for (const threadId of input.threadIds) {
-    if ((await getSyncState(ctx.db, ctx.userId))?.paused)
+    if ((await getSyncState(ctx.db, ctx.userId, ctx.integrationId))?.paused)
       throw new Error('El seguimiento está pausado.');
     let messages: MailMessage[];
     try {
@@ -217,7 +223,7 @@ export interface BackfillBatchResult {
 }
 
 export async function runBackfillBatch(ctx: LearnContext): Promise<BackfillBatchResult> {
-  const state = await getSyncState(ctx.db, ctx.userId);
+  const state = await getSyncState(ctx.db, ctx.userId, ctx.integrationId);
   const idle = (why: BackfillBatchResult['skipped']): BackfillBatchResult => ({
     skipped: why,
     threads: 0,
@@ -249,7 +255,7 @@ export async function runBackfillBatch(ctx: LearnContext): Promise<BackfillBatch
   });
 
   const done = page.nextPageToken === null;
-  await recordBackfillProgress(ctx.db, ctx.userId, {
+  await recordBackfillProgress(ctx.db, state.id, {
     cursor: page.nextPageToken,
     threadsAdded: page.threadIds.length,
     done,
@@ -293,7 +299,7 @@ export interface SweepResult {
  * de gastar un embedding), y perderse un día sí cuesta.
  */
 export async function runDailySweep(ctx: LearnContext): Promise<SweepResult> {
-  const state = await getSyncState(ctx.db, ctx.userId);
+  const state = await getSyncState(ctx.db, ctx.userId, ctx.integrationId);
   const idle = (why: SweepResult['skipped']): SweepResult => ({
     skipped: why,
     via: 'none',
@@ -316,7 +322,7 @@ export async function runDailySweep(ctx: LearnContext): Promise<SweepResult> {
     spaceId: state.spaceId,
   });
 
-  await recordSweep(ctx.db, ctx.userId, {
+  await recordSweep(ctx.db, state.id, {
     historyId,
     error: capped
       ? `Llegaron más de ${MAX_SWEEP_THREADS} hilos de una vez; la consulta fue parcial. Revisa ese período directamente en Gmail.`
@@ -383,11 +389,14 @@ async function selectThreads(
 export async function pauseOnLostAccess(ctx: LearnContext, err: unknown): Promise<boolean> {
   const message = (err as Error)?.message ?? '';
   if (!/\b401\b|invalid_grant|insufficient/i.test(message)) return false;
-  await setPaused(
-    ctx.db,
-    ctx.userId,
-    true,
-    'Cortex perdió el permiso para leer este buzón. Vuelve a conectar tu cuenta de Google y se reanuda.',
-  );
+  const state = await getSyncState(ctx.db, ctx.userId, ctx.integrationId);
+  if (state) {
+    await setPaused(
+      ctx.db,
+      state.id,
+      true,
+      'Cortex perdió el permiso para leer este buzón. Vuelve a conectar tu cuenta de Google y se reanuda.',
+    );
+  }
   return true;
 }

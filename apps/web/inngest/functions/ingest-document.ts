@@ -13,6 +13,7 @@ import {
   driveGetText,
   getFile,
   isDegraded,
+  withGoogleAccount,
 } from '@cortex/agent-tools';
 import { detectDocumentExpiration } from '@cortex/agent-tools/src/doc-expirations/ingest';
 import { extractDocumentData } from '@cortex/agent-tools/src/documents/ingest';
@@ -229,7 +230,7 @@ export const ingestDocumentJob: JobHandler = async ({ event, step }) => {
           // The owner of the tracked folder set provides the Google credentials.
           const { data: syncState } = await sb
             .from('gdrive_sync_state')
-            .select('owner_user_id')
+            .select('owner_user_id, integration_id')
             .eq('collection_id', doc.collection_id as string)
             .maybeSingle();
           const ownerUserId = syncState?.owner_user_id as string | null | undefined;
@@ -238,7 +239,11 @@ export const ingestDocumentJob: JobHandler = async ({ event, step }) => {
           }
 
           const ctx: Pick<ToolContext, 'integrations' | 'signal'> = {
-            integrations: createIntegrationsClient(sb, ownerUserId, logger),
+            // La cuenta con la que se enlazó la carpeta (0257); sin ella, la principal.
+            integrations: withGoogleAccount(
+              { integrations: createIntegrationsClient(sb, ownerUserId, logger) },
+              (syncState?.integration_id as string | null | undefined) ?? undefined,
+            ).integrations,
             signal: undefined,
           };
           const encId = encodeURIComponent(fileId);

@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { gmailFetch } from './client';
 
 export const gmailSendDraft = registerTool({
@@ -8,6 +10,9 @@ export const gmailSendDraft = registerTool({
     'Send an existing Gmail draft by its draftId (the id returned by gmail_draft). Requires user confirmation. Pre-fetches the draft to surface recipient and subject before sending.',
   inputSchema: z.object({
     draftId: z.string().describe('ID returned by gmail_draft'),
+    account: googleAccountParam.describe(
+      'Email of the connected Google account the draft lives in (the one used in gmail_draft); omit for the main one',
+    ),
   }),
   outputSchema: z.object({
     messageId: z.string(),
@@ -18,10 +23,11 @@ export const gmailSendDraft = registerTool({
   }),
   requiresConfirmation: true,
   requiredScopes: [
-    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.compose'] },
+    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.compose'], write: true },
   ],
   rateLimit: { perMinute: 10 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account, { write: true });
     // Pre-flight: fetch draft metadata so the confirmation prompt can show to/subject/snippet.
     type DraftMeta = {
       id: string;

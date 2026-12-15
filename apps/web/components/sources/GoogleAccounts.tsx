@@ -3,6 +3,7 @@
 import {
   disconnectGoogleAccount,
   makeGoogleAccountPrimary,
+  setGoogleAccountMeetImport,
   setGoogleAccountShared,
 } from '@/app/(app)/integrations/google-account-actions';
 import type { GoogleAccountView } from '@/lib/sources/overview';
@@ -16,6 +17,10 @@ import { useState, useTransition } from 'react';
  * «Principal» y «Compartida con la empresa», con sus acciones. Las acciones son
  * server actions que vuelven a comprobar dueño y rol; aquí sólo se esconden los
  * botones que no corresponden.
+ *
+ * APRENDER DEL CORREO es opt-in POR CUENTA: conectar una cuenta no es consentir a
+ * leer su correo. El interruptor llama a `/api/gmail/learning` con la cuenta, y
+ * el servidor sólo lo acepta para cuentas propias. «Hacer principal» no lo toca.
  */
 
 type Outcome = { ok: true; note: string } | { ok: false; error: string };
@@ -26,6 +31,35 @@ export function GoogleAccounts({ accounts }: { accounts: GoogleAccountView[] }) 
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [message, setMessage] = useState<Outcome | null>(null);
+
+  async function learn(id: string, action: 'start' | 'stop') {
+    await run(id, async () => {
+      const res = await fetch('/api/gmail/learning', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, window: '1m', account: id }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: unknown };
+        return {
+          ok: false as const,
+          error:
+            typeof data.error === 'string'
+              ? data.error
+              : 'No se pudo cambiar eso. Inténtalo otra vez en un momento.',
+        };
+      }
+      return {
+        ok: true as const,
+        note:
+          action === 'start'
+            ? 'Listo: Cortex empieza a revisar el correo de esta cuenta. No copia los correos al cerebro.'
+            : 'Cortex dejó de revisar el correo de esta cuenta. Lo ya aprendido se queda.',
+      };
+    });
+  }
+
+  const hasOwn = accounts.some((a) => a.mine);
 
   function run(id: string, action: () => Promise<Outcome>) {
     setMessage(null);
@@ -63,11 +97,42 @@ export function GoogleAccounts({ accounts }: { accounts: GoogleAccountView[] }) 
             {!a.mine && (
               <p className="text-micro text-ink-muted">
                 {a.sharedBy ? `La compartió ${a.sharedBy}.` : 'La compartió otra persona.'} Cortex
-                la consulta sólo para leer.
+                la consulta sólo para leer: no envía ni crea nada con ella, y lo que aprende de su
+                correo sigue siendo de quien la conectó.
+              </p>
+            )}
+            {a.mine && a.learning === 'on' && (
+              <p className="text-micro text-ink-muted">
+                Cortex revisa el correo nuevo de esta cuenta para avisarte y proponerte respuestas.
+              </p>
+            )}
+            {a.mine && a.learning === 'paused' && (
+              <p className="text-micro text-amber">
+                {a.learningError ?? 'El aprendizaje de esta cuenta está en pausa.'}
               </p>
             )}
             {a.mine && (
               <div className="flex flex-wrap items-center gap-1.5">
+                {a.learning === 'off' || a.learning === 'paused' ? (
+                  <Pill
+                    disabled={pending}
+                    busy={busy === a.id}
+                    onClick={() => learn(a.id, 'start')}
+                  >
+                    Aprender del correo de esta cuenta
+                  </Pill>
+                ) : a.learning === 'on' ? (
+                  <Pill disabled={pending} busy={busy === a.id} onClick={() => learn(a.id, 'stop')}>
+                    Dejar de aprender del correo
+                  </Pill>
+                ) : null}
+                <Pill
+                  disabled={pending}
+                  busy={busy === a.id}
+                  onClick={() => run(a.id, () => setGoogleAccountMeetImport(a.id, !a.meetImport))}
+                >
+                  {a.meetImport ? 'Dejar de importar reuniones' : 'Importar reuniones de Meet'}
+                </Pill>
                 {!a.isPrimary && !a.only && (
                   <Pill
                     disabled={pending}
@@ -120,7 +185,8 @@ export function GoogleAccounts({ accounts }: { accounts: GoogleAccountView[] }) 
           href="/api/integrations/google?preset=all&add=1"
           className="inline-flex min-h-8 items-center gap-1.5 rounded-pill bg-ink px-3 text-xs font-bold text-surface transition-opacity hover:opacity-90"
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden /> Agregar otra cuenta de Google
+          <Plus className="h-3.5 w-3.5" aria-hidden />{' '}
+          {hasOwn ? 'Agregar otra cuenta de Google' : 'Conectar mi cuenta de Google'}
         </a>
         {message && (
           <output

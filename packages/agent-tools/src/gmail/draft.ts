@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { gmailFetch } from './client';
 
 /**
@@ -59,6 +61,7 @@ export const gmailDraft = registerTool({
     threadId: z.string().optional(),
     cc: z.array(z.string().email()).optional(),
     bcc: z.array(z.string().email()).optional(),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     draftId: z.string(),
@@ -66,10 +69,12 @@ export const gmailDraft = registerTool({
     deepLink: z.string(),
   }),
   requiredScopes: [
-    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.compose'] },
+    { provider: 'google', scopes: ['https://www.googleapis.com/auth/gmail.compose'], write: true },
   ],
   rateLimit: { perMinute: 30 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    // Escribe: sólo con una cuenta PROPIA (nunca una compartida por otra persona).
+    const ctx = withGoogleAccount(baseCtx, input.account, { write: true });
     const raw = b64url(buildRfc822(input));
     type DraftResponse = { id: string; message: { id: string } };
 

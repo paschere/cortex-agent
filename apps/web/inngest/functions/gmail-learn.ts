@@ -27,6 +27,7 @@ import {
   proposeAction,
   runBackfillBatch,
   runDailySweep,
+  withGoogleAccount,
   withinQuietHours,
 } from '@cortex/agent-tools';
 import { logger } from '@cortex/core';
@@ -34,6 +35,7 @@ import {
   type GmailSweepMailbox,
   buildGmailSweepPage,
   dispatchGmailSweepPage,
+  intakeFlag,
 } from './gmail-sweep-dispatcher';
 
 /**
@@ -102,16 +104,36 @@ export const GMAIL_SWEEP_CRON = '*/10 * * * *';
  */
 const MAX_MAILBOXES_PER_RUN = 200;
 
-function learnContext(organizationId: string, userId: string): LearnContext {
+/**
+ * El contexto de aprender de UNA cuenta. `integrationId` fija todas las llamadas
+ * a Google a esa cuenta (nunca a la principal por descuido) y es la clave con la
+ * que se busca su fila de estado. Ausente = la principal, como antes de la fase 2.
+ */
+function learnContext(
+  organizationId: string,
+  userId: string,
+  integrationId?: string | null,
+): LearnContext {
   const db = getOrgScopedClient(organizationId);
+  const pinned = withGoogleAccount(
+    { integrations: createIntegrationsClient(db, userId, logger) },
+    integrationId,
+  );
   return {
     organizationId,
     userId,
+    integrationId: integrationId ?? null,
     db,
-    integrations: createIntegrationsClient(db, userId, logger),
+    integrations: pinned.integrations,
     logger,
     signal: undefined,
   };
+}
+
+/** La cuenta que nombra un evento, si la nombra (los eventos viejos no). */
+function integrationOf(event: { data: Record<string, unknown> }): string | undefined {
+  const id = event.data.integrationId;
+  return typeof id === 'string' && id.length > 0 ? id : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,10 +143,11 @@ function learnContext(organizationId: string, userId: string): LearnContext {
 export const gmailBackfillUserJob: JobHandler = async ({ event, step }) => {
   const userId = event.data.userId as string | undefined;
   const organizationId = event.data.organizationId as string | undefined;
+  const integrationId = integrationOf(event);
   if (!userId || !organizationId) return { skipped: 'faltan usuario o espacio de trabajo' };
 
   const result = await step.run('one-batch', async () => {
-    const ctx = learnContext(organizationId, userId);
+    const ctx = learnContext(organizationId, userId, integrationId);
     try {
       return await runBackfillBatch(ctx);
     } catch (err) {
@@ -132,7 +155,7 @@ export const gmailBackfillUserJob: JobHandler = async ({ event, step }) => {
       // apaga el buzón, se anota por qué, y se avisa — esto último sí, porque
       // pide algo de la persona y no hay ninguna otra pantalla que lo cuente.
       if (await pauseOnLostAccess(ctx, err)) {
-        await notifyLostAccess(organizationId, userId);
+        await notifyLostAccess(organizationId, userId, integrationId);
         return null;
       }
       throw err;
@@ -147,7 +170,11 @@ export const gmailBackfillUserJob: JobHandler = async ({ event, step }) => {
   // acepta, la carga no se pierde — el barrido de mañana la retoma, porque
   // `runBackfillBatch` lee su cursor de la base y no de este proceso.
   if (result.more) {
-    await enqueueJob('gmail/backfill.user', { userId, organizationId });
+    await enqueueJob('gmail/backfill.user', {
+      userId,
+      organizationId,
+      ...(integrationId ? { integrationId } : {}),
+    });
   }
 
   return {
@@ -168,6 +195,10 @@ export const gmailSweepDispatchJob: JobHandler = async ({ event, step }) => {
     typeof event.data.afterUserId === 'string' && event.data.afterUserId.length > 0
       ? event.data.afterUserId
       : undefined;
+  const afterStateId =
+    typeof event.data.afterStateId === 'string' && event.data.afterStateId.length > 0
+      ? event.data.afterStateId
+      : undefined;
   const page = await step.run('find-mailboxes', async () => {
     // Sin espacio de trabajo, y sólo aquí: «qué buzones hay conectados» abarca
     // todos los espacios y no hay sesión detrás de un cron. Cada fila nombra el
@@ -175,39 +206,68 @@ export const gmailSweepDispatchJob: JobHandler = async ({ event, step }) => {
     // ese nombre — así que lo que se lea o escriba después vive dentro de un
     // solo espacio.
     const db = getSupabaseServiceClient();
-    let query = db
-      .from('gmail_sync_state')
-      .select('user_id, organization_id')
-      .eq('paused', false)
-      .order('user_id', { ascending: true })
-      .limit(MAX_MAILBOXES_PER_RUN);
-    if (afterUserId) query = query.gt('user_id', afterUserId);
 
+    // Una fila de estado por CUENTA (0257). El cursor es (usuario, fila): sin la
+    // fila, paginar por usuario partiría las cuentas de una misma persona. Un
+    // cursor viejo (sólo `afterUserId`) se lee como «después de ese usuario».
     const base = await buildGmailSweepPage({
       afterUserId,
+      afterStateId,
       pageSize: MAX_MAILBOXES_PER_RUN,
-      load: async (): Promise<GmailSweepMailbox[]> => {
+      load: async (after, limit, afterState): Promise<GmailSweepMailbox[]> => {
+        let query = db
+          .from('gmail_sync_state')
+          .select('id, user_id, organization_id, integration_id')
+          .eq('paused', false)
+          .order('user_id', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(limit);
+        if (after && afterState) {
+          query = query.or(`user_id.gt.${after},and(user_id.eq.${after},id.gt.${afterState})`);
+        } else if (after) {
+          query = query.gt('user_id', after);
+        }
         const { data, error } = await query;
         if (error) throw new Error(`No se pudieron listar los buzones: ${error.message}`);
-        return ((data ?? []) as Array<{ user_id: string; organization_id: string }>).map((r) => ({
+        const rows = (data ?? []) as Array<{
+          id: string;
+          user_id: string;
+          organization_id: string;
+          integration_id: string | null;
+        }>;
+        const primaryByUser = await primaryAccounts(
+          db,
+          rows.filter((r) => r.integration_id).map((r) => r.user_id),
+        );
+        return rows.map((r) => ({
           userId: r.user_id,
           organizationId: r.organization_id,
+          stateId: r.id,
+          ...(r.integration_id ? { integrationId: r.integration_id } : {}),
+          ...(intakeFlag({ userId: r.user_id, integrationId: r.integration_id }, primaryByUser)
+            ? {}
+            : { intake: false }),
         }));
       },
     });
 
     // Tareas por correo (0226): quien las encendió entra al barrido aunque su
     // buzón no esté en el aprendizaje (no tiene fila en gmail_sync_state). Sólo
-    // en la primera página, y sin repetir a nadie.
+    // en la primera página, y sin repetir a nadie: se excluye a quien YA tiene un
+    // barrido activo de su cuenta principal (o sin cuenta) en cualquier página.
     if (afterUserId) return base;
     const { data: intake } = await db
       .from('task_intake_prefs')
       .select('user_id, organization_id')
       .eq('email_enabled', true)
       .limit(MAX_MAILBOXES_PER_RUN);
-    const have = new Set(base.mailboxes.map((m) => m.userId));
-    const extra = ((intake ?? []) as Array<{ user_id: string; organization_id: string }>)
-      .filter((r) => !have.has(r.user_id))
+    const intakeUsers = (intake ?? []) as Array<{ user_id: string; organization_id: string }>;
+    const covered = await usersWithPrimarySweep(
+      db,
+      intakeUsers.map((r) => r.user_id),
+    );
+    const extra = intakeUsers
+      .filter((r) => !covered.has(r.user_id))
       .map((r) => ({ userId: r.user_id, organizationId: r.organization_id }));
     return { ...base, mailboxes: [...base.mailboxes, ...extra] };
   });
@@ -226,6 +286,7 @@ export const gmailSweepDispatchJob: JobHandler = async ({ event, step }) => {
 export const gmailSweepUserJob: JobHandler = async ({ event, step }) => {
   const userId = event.data.userId as string | undefined;
   const organizationId = event.data.organizationId as string | undefined;
+  const integrationId = integrationOf(event);
   if (!userId || !organizationId) return { skipped: 'faltan usuario o espacio de trabajo' };
 
   // 0. Tareas por correo (0226) -------------------------------------------
@@ -233,7 +294,10 @@ export const gmailSweepUserJob: JobHandler = async ({ event, step }) => {
   // el buzón esté en el aprendizaje, y un fallo aquí no toca lo demás (ni al
   // revés). Una tarea por mensaje que la persona se mandó a sí misma, a su alias
   // +cortex o etiquetó «Cortex»; nunca envía nada.
+  // Una vez por persona: sólo con su cuenta principal (las demás cuentas llevan
+  // `intake: false` desde el repartidor). Un evento sin la marca atiende, como antes.
   const tasksByEmail = await step.run('tasks-by-email', async () => {
+    if (event.data.intake === false) return { skipped: 'otra cuenta de la persona' as const };
     try {
       return await runEmailIntake(organizationId, userId);
     } catch (err) {
@@ -247,12 +311,12 @@ export const gmailSweepUserJob: JobHandler = async ({ event, step }) => {
 
   // 1. Consulta transitoria, sin archivar en el cerebro ------------------------------------
   const swept = await step.run('consult-new-mail-v2', async () => {
-    const ctx = learnContext(organizationId, userId);
+    const ctx = learnContext(organizationId, userId, integrationId);
     try {
       return await runDailySweep(ctx);
     } catch (err) {
       if (await pauseOnLostAccess(ctx, err)) {
-        await notifyLostAccess(organizationId, userId);
+        await notifyLostAccess(organizationId, userId, integrationId);
         return null;
       }
       throw err;
@@ -267,7 +331,7 @@ export const gmailSweepUserJob: JobHandler = async ({ event, step }) => {
   // Antes que proponer, y en su propio paso: un aviso llega tarde por minutos,
   // un borrador no. Si el modelo que redacta se cae, la interrupción ya salió.
   const alerted = await step.run('alert-worth-seeing', async () =>
-    alertForMailbox(organizationId, userId, swept.documents),
+    alertForMailbox(organizationId, userId, swept.documents, integrationId),
   );
 
   // 3. De qué merece la pena proponer algo ---------------------------------
@@ -275,7 +339,7 @@ export const gmailSweepUserJob: JobHandler = async ({ event, step }) => {
   // modelo que redacta se cae, o la cuota se agota, eso no puede costarle a la
   // persona lo ya archivado, que es la parte irrecuperable.
   const proposed = await step.run('propose-replies', async () =>
-    proposeForMailbox(organizationId, userId, swept.documents),
+    proposeForMailbox(organizationId, userId, swept.documents, integrationId),
   );
 
   // 4. Facturas de proveedor (0181, cuentas por pagar) ----------------------
@@ -285,7 +349,7 @@ export const gmailSweepUserJob: JobHandler = async ({ event, step }) => {
   // pagó. Su propio paso: si falla, lo de arriba ya quedó.
   const payables = await step.run('supplier-invoices', async () => {
     if (new Date().getUTCMinutes() >= 10) return { skipped: 'no es la hora' as const };
-    const ctx = learnContext(organizationId, userId);
+    const ctx = learnContext(organizationId, userId, integrationId);
     try {
       const today = bogotaToday();
       const mail = await pollGmailSupplierInvoices(ctx.db, ctx, { today, userId, days: 3 });
@@ -322,12 +386,13 @@ async function proposeForMailbox(
   organizationId: string,
   userId: string,
   documents: ArchivedThread[],
+  integrationId?: string,
 ): Promise<number> {
   if (documents.length === 0) return 0;
 
   const db = getOrgScopedClient(organizationId);
   if (!(await readMailPolicy(db, userId)).replies) return 0;
-  const state = await getSyncState(db, userId);
+  const state = await getSyncState(db, userId, integrationId);
   if (!state?.emailAddress || state.paused) return 0;
 
   const agentId = await defaultAgentId(organizationId);
@@ -389,7 +454,16 @@ async function proposeForMailbox(
         agentId,
         kind: 'reply_to_client',
         toolId: 'gmail.send_message',
-        payload: { to: [candidate.to], subject: draft.subject, body: draft.body },
+        // La respuesta sale del MISMO buzón en el que llegó el hilo. Se fija por id
+        // de cuenta y no por «la principal», que puede cambiar entre que se propone
+        // y que alguien aprueba; si la cuenta se desconecta, enviar falla en vez de
+        // salir por otro buzón.
+        payload: {
+          to: [candidate.to],
+          subject: draft.subject,
+          body: draft.body,
+          ...(state.integrationId ? { account: state.integrationId } : {}),
+        },
         originKind: 'email_thread',
         originId: candidate.thread.threadId,
         rationale: draft.rationale,
@@ -405,6 +479,51 @@ async function proposeForMailbox(
     }
   }
   return count;
+}
+
+/** La cuenta principal de Google de cada persona (sólo las que tienen marca). */
+async function primaryAccounts(
+  db: ReturnType<typeof getSupabaseServiceClient>,
+  userIds: string[],
+): Promise<Map<string, string>> {
+  const unique = [...new Set(userIds)];
+  const out = new Map<string, string>();
+  if (unique.length === 0) return out;
+  const { data, error } = await db
+    .from('integrations')
+    .select('id, user_id')
+    .eq('provider', 'google')
+    .eq('is_primary', true)
+    .in('user_id', unique);
+  if (error) throw new Error(`No se pudieron leer las cuentas principales: ${error.message}`);
+  for (const r of (data ?? []) as Array<{ id: string; user_id: string }>) out.set(r.user_id, r.id);
+  return out;
+}
+
+/** De estas personas, las que ya tienen un barrido activo de su principal (o de una fila sin cuenta). */
+async function usersWithPrimarySweep(
+  db: ReturnType<typeof getSupabaseServiceClient>,
+  userIds: string[],
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (userIds.length === 0) return out;
+  const { data, error } = await db
+    .from('gmail_sync_state')
+    .select('user_id, integration_id')
+    .eq('paused', false)
+    .in('user_id', userIds);
+  if (error) throw new Error(`No se pudieron leer los barridos activos: ${error.message}`);
+  const rows = (data ?? []) as Array<{ user_id: string; integration_id: string | null }>;
+  const primaryByUser = await primaryAccounts(
+    db,
+    rows.map((r) => r.user_id),
+  );
+  for (const r of rows) {
+    if (intakeFlag({ userId: r.user_id, integrationId: r.integration_id }, primaryByUser)) {
+      out.add(r.user_id);
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -451,9 +570,13 @@ async function defaultAgentId(organizationId: string): Promise<string | null> {
  * pantalla que se lo vaya a contar — las dos condiciones que, según
  * `notifications/producers.ts`, hacen que un aviso esté justificado.
  */
-async function notifyLostAccess(organizationId: string, userId: string): Promise<void> {
+async function notifyLostAccess(
+  organizationId: string,
+  userId: string,
+  integrationId?: string,
+): Promise<void> {
   const db = getOrgScopedClient(organizationId);
-  const state = await getSyncState(db, userId).catch(() => null);
+  const state = await getSyncState(db, userId, integrationId).catch(() => null);
   await noteMailboxLearningStopped(db, { userId, mailbox: state?.emailAddress ?? null });
 }
 
@@ -473,6 +596,7 @@ async function alertForMailbox(
   organizationId: string,
   userId: string,
   documents: ArchivedThread[],
+  integrationId?: string,
 ): Promise<number> {
   if (documents.length === 0) return 0;
 
@@ -488,7 +612,7 @@ async function alertForMailbox(
       return 0;
     }
 
-    const state = await getSyncState(db, userId);
+    const state = await getSyncState(db, userId, integrationId);
     if (!state?.emailAddress || state.paused) return 0;
 
     // Ventana móvil de 24 horas y no día natural: un techo que se reinicia a

@@ -214,8 +214,8 @@ async function syncGoogleIntegration(account: {
       await pool.query(
         `insert into public.integrations
            (user_id, provider, access_token_enc, refresh_token_enc, scopes, expires_at,
-            account_email, is_primary, updated_at)
-         values ($1, 'google', $2, $3, $4, $5, $6, $7, now())`,
+            account_email, is_primary, meet_import, updated_at)
+         values ($1, 'google', $2, $3, $4, $5, $6, $7, $7, now())`,
         [
           userId,
           accessEnc,

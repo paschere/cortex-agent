@@ -88,6 +88,40 @@ export interface GoogleAccountView {
   canShare: boolean;
   /** Es la única cuenta de Google que tiene quien mira (no se puede «hacer principal»). */
   only: boolean;
+  /**
+   * Si Cortex aprende del correo de esta cuenta (0257), sólo en las propias:
+   * 'on' aprendiendo · 'paused' pausado · 'off' no está encendido (es opt-in) ·
+   * null = no se pudo leer (la pantalla no ofrece el interruptor).
+   */
+  learning?: 'on' | 'paused' | 'off' | null;
+  /** Importa las reuniones de Meet de esta cuenta (sólo propias). */
+  meetImport?: boolean;
+  /** Lo último que dijo el aprendizaje de esta cuenta, si fue un fallo. */
+  learningError?: string | null;
+}
+
+/** Una fila de `gmail_sync_state` de quien mira, lo mínimo para pintar el interruptor. */
+export interface MailLearningRaw {
+  integration_id: string | null;
+  paused: boolean;
+  last_error: string | null;
+}
+
+/**
+ * Qué dice el aprendizaje de correo de UNA cuenta. Una fila sin cuenta (la dejó
+ * el código de antes de la fase 2) y activa se toma como de la principal.
+ */
+export function learningFor(
+  accountId: string,
+  isPrimary: boolean,
+  rows: MailLearningRaw[] | null | undefined,
+): { learning: 'on' | 'paused' | 'off' | null; error: string | null } {
+  if (!rows) return { learning: null, error: null };
+  const own = rows.find((r) => r.integration_id === accountId);
+  const loose = isPrimary ? rows.find((r) => !r.integration_id && !r.paused) : undefined;
+  const row = own ?? loose;
+  if (!row) return { learning: 'off', error: null };
+  return { learning: row.paused ? 'paused' : 'on', error: row.last_error };
 }
 
 // ---------------------------------------------------------------------------
@@ -106,6 +140,7 @@ export interface IntegrationRaw {
   is_primary?: boolean;
   shared?: boolean;
   created_at?: string | null;
+  meet_import?: boolean;
 }
 
 export interface AccountingRaw {
@@ -202,6 +237,8 @@ export interface SourcesSnapshot {
   bank: BankRaw[] | null;
   whatsapp: WhatsappRaw | null;
   inbox: InboxRaw | null;
+  /** El aprendizaje de correo de quien mira, una fila por cuenta. null = no se pudo leer. */
+  mailLearning?: MailLearningRaw[] | null;
   /** id → nombre, para «Conectada por Ana». */
   people: Record<string, string>;
 }
@@ -387,7 +424,7 @@ const GOOGLE_PARTS: Array<{ key: string; label: string }> = [
 function googleAccountViews(
   snap: SourcesSnapshot,
   own: IntegrationRaw[],
-  primary: IntegrationRaw,
+  primary: IntegrationRaw | undefined,
 ): GoogleAccountView[] {
   const views: GoogleAccountView[] = own
     .filter((r) => r.id)
@@ -401,6 +438,11 @@ function googleAccountViews(
       sharedBy: null,
       canShare: snap.canManage,
       only: own.length === 1,
+      ...(() => {
+        const l = learningFor(r.id as string, r === primary, snap.mailLearning);
+        return { learning: l.learning, learningError: l.error };
+      })(),
+      meetImport: !!r.meet_import,
     }));
   for (const r of snap.integrations ?? []) {
     if (r.provider !== 'google' || r.user_id === snap.userId || !r.shared || !r.id) continue;
@@ -459,6 +501,33 @@ function oauthCards(snap: SourcesSnapshot, now: Date): ConnectedSource[] {
       sync: null,
       accounts: googleAccountViews(snap, googleRows, google),
     });
+  }
+
+  // Alguien sin cuenta de Google propia ve igual las que la empresa compartió
+  // (sólo lectura), marcadas con quién las compartió, y puede conectar la suya.
+  if (!google) {
+    const sharedViews = googleAccountViews(snap, [], undefined);
+    if (sharedViews.length > 0) {
+      out.push({
+        key: 'google',
+        kind: 'google',
+        name: 'Google',
+        detail: 'Cuentas compartidas por la empresa',
+        brings:
+          'El correo, el calendario y el Drive de las cuentas que la empresa compartió: Cortex los consulta por ti, sólo para leer',
+        tone: 'ok',
+        status: 'Compartida',
+        lastSyncAt: null,
+        lastSyncLabel: null,
+        items: null,
+        problem: null,
+        owner: 'Las conectó y las compartió otra persona',
+        scope: 'company',
+        manage: null,
+        sync: null,
+        accounts: sharedViews,
+      });
+    }
   }
 
   const simple: Array<{ provider: string; brings: string }> = [

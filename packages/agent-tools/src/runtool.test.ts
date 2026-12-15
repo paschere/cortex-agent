@@ -177,4 +177,82 @@ describe('runTool', () => {
     (ctx.integrations.hasScopes as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
     await expect(runTool(scoped, { msg: 'hi' }, ctx)).rejects.toBeInstanceOf(ValidationError);
   });
+
+  describe('required scopes with several Google accounts', () => {
+    const scopedTool = (
+      write: boolean,
+    ): ToolDef<{ msg: string; account?: string }, { echo: string }> => ({
+      id: write ? 'test.scoped_write' : 'test.scoped_read',
+      description: 'scoped',
+      inputSchema: z.object({ msg: z.string(), account: z.string().optional() }),
+      outputSchema: z.object({ echo: z.string() }),
+      requiredScopes: [
+        { provider: 'google', scopes: ['gmail.readonly'], ...(write ? { write: true } : {}) },
+      ],
+      handler: async (input) => ({ echo: input.msg }),
+    });
+    const accounts = [
+      {
+        id: 'a1',
+        email: 'yo@x.co',
+        label: null,
+        isPrimary: true,
+        shared: false,
+        scopes: [],
+        mine: true,
+      },
+      {
+        id: 'c1',
+        email: 'ana@x.co',
+        label: null,
+        isPrimary: false,
+        shared: true,
+        scopes: [],
+        mine: false,
+      },
+    ];
+
+    it('checks the scopes on the account the call names, not on the primary one', async () => {
+      const ctx = makeCtx();
+      const hasScopes = ctx.integrations.hasScopes as ReturnType<typeof vi.fn>;
+      await runTool(scopedTool(false), { msg: 'hi', account: ' ventas@x.co ' }, ctx);
+      expect(hasScopes).toHaveBeenCalledWith('google', ['gmail.readonly'], {
+        account: 'ventas@x.co',
+      });
+    });
+
+    it('without an account it keeps checking the default one (no options)', async () => {
+      const ctx = makeCtx();
+      const hasScopes = ctx.integrations.hasScopes as ReturnType<typeof vi.fn>;
+      await runTool(scopedTool(false), { msg: 'hi' }, ctx);
+      expect(hasScopes).toHaveBeenCalledWith('google', ['gmail.readonly'], undefined);
+    });
+
+    it('a write tool asks for own accounts only, and refuses a shared one with a clear error', async () => {
+      const ctx = makeCtx();
+      ctx.integrations.listAccounts = vi.fn().mockResolvedValue(accounts);
+      const hasScopes = ctx.integrations.hasScopes as ReturnType<typeof vi.fn>;
+      hasScopes.mockResolvedValueOnce(false);
+      await expect(
+        runTool(scopedTool(true), { msg: 'hi', account: 'ana@x.co' }, ctx),
+      ).rejects.toThrow(/la compartió otra persona/);
+      expect(hasScopes).toHaveBeenCalledWith('google', ['gmail.readonly'], {
+        account: 'ana@x.co',
+        write: true,
+      });
+    });
+
+    it('a person with only shared accounts is told to pass `account` to read, and cannot write', async () => {
+      const ctx = makeCtx();
+      ctx.integrations.listAccounts = vi.fn().mockResolvedValue([accounts[1]]);
+      const hasScopes = ctx.integrations.hasScopes as ReturnType<typeof vi.fn>;
+      hasScopes.mockResolvedValue(false);
+      await expect(runTool(scopedTool(false), { msg: 'hi' }, ctx)).rejects.toThrow(
+        /pasa «account» con una de estas: ana@x.co/,
+      );
+      await expect(runTool(scopedTool(true), { msg: 'hi' }, ctx)).rejects.toThrow(
+        /sólo se puede leer/,
+      );
+    });
+  });
 });

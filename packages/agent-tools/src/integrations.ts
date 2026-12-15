@@ -204,6 +204,46 @@ export function pickRequestedAccount<T extends IntegrationAccountRow>(
   return matches.find((r) => r.user_id === userId) ?? matches[0] ?? null;
 }
 
+export type AccountResolution<T> =
+  | { row: T; reason: null }
+  | { row: null; reason: 'not_found' | 'shared_read_only' };
+
+/**
+ * La cuenta a usar para una llamada, con el modo de uso.
+ *
+ *  - Sin `account`: la principal PROPIA (nunca una compartida, ni para leer).
+ *  - Con `account`, en lectura: una propia o una compartida de la misma empresa.
+ *  - Con `account`, en escritura: sólo una propia. Si la cuenta pedida existe
+ *    pero es una que otra persona compartió, se dice (`shared_read_only`) en
+ *    vez de fingir que no existe, para que el mensaje al usuario sea claro.
+ */
+export function resolveAccountForUse<T extends IntegrationAccountRow>(
+  rows: T[],
+  userId: string,
+  organizationId: string | null,
+  account: string | undefined,
+  mode: 'read' | 'write',
+): AccountResolution<T> {
+  const wanted = account?.trim();
+  if (!wanted) {
+    const row = pickDefaultAccount(rows, userId);
+    return row ? { row, reason: null } : { row: null, reason: 'not_found' };
+  }
+  if (mode === 'write') {
+    const own = pickRequestedAccount(
+      rows.filter((r) => r.user_id === userId),
+      userId,
+      organizationId,
+      wanted,
+    );
+    if (own) return { row: own, reason: null };
+    const visible = pickRequestedAccount(rows, userId, organizationId, wanted);
+    return visible ? { row: null, reason: 'shared_read_only' } : { row: null, reason: 'not_found' };
+  }
+  const row = pickRequestedAccount(rows, userId, organizationId, wanted);
+  return row ? { row, reason: null } : { row: null, reason: 'not_found' };
+}
+
 const ACCOUNT_COLUMNS =
   'id, user_id, organization_id, account_email, label, is_primary, shared, scopes, created_at';
 
@@ -216,22 +256,32 @@ const ACCOUNT_COLUMNS =
 export function withGoogleAccount<C extends Pick<ToolContext, 'integrations'>>(
   ctx: C,
   account?: string | null,
+  opts?: { write?: boolean },
 ): C {
   const wanted = account?.trim();
   if (!wanted) return ctx;
+  const write = opts?.write === true;
+  // Quien llama sin `write` no puede quitárselo a una herramienta de escritura:
+  // el valor que pidió la herramienta gana sobre el de la llamada interna.
+  const pin = (o?: { account?: string; write?: boolean }) => ({
+    account: wanted,
+    ...(write ? { write: true } : {}),
+    ...o,
+    ...(write ? { write: true } : {}),
+  });
   const base = ctx.integrations;
   const integrations: IntegrationsClient = {
     ...base,
-    getAccessToken: (provider, opts) =>
-      base.getAccessToken(provider, provider === 'google' ? { account: wanted, ...opts } : opts),
-    hasScopes: (provider, scopes, opts) =>
-      base.hasScopes(provider, scopes, provider === 'google' ? { account: wanted, ...opts } : opts),
+    getAccessToken: (provider, o) =>
+      base.getAccessToken(provider, provider === 'google' ? pin(o) : o),
+    hasScopes: (provider, scopes, o) =>
+      base.hasScopes(provider, scopes, provider === 'google' ? pin(o) : o),
     accountEmail: base.accountEmail
-      ? (provider, opts) =>
-          (base.accountEmail as NonNullable<typeof base.accountEmail>)(provider, {
-            account: wanted,
-            ...opts,
-          })
+      ? (provider, o) =>
+          (base.accountEmail as NonNullable<typeof base.accountEmail>)(
+            provider,
+            provider === 'google' ? pin(o) : o,
+          )
       : undefined,
   };
   return { ...ctx, integrations };
@@ -249,7 +299,11 @@ export function createIntegrationsClient(
     provider: IntegrationProvider,
     account: string | undefined,
     columns: string,
-  ): Promise<Record<string, unknown> | null> {
+    write = false,
+  ): Promise<{
+    row: Record<string, unknown> | null;
+    reason: 'not_found' | 'shared_read_only' | null;
+  }> {
     const wanted = account?.trim();
     // `db` ya está fijado a la empresa (tenancy/scoped-client); `orgId` se vuelve a
     // comprobar en la selección por si alguien pasa un cliente sin fijar.
@@ -258,11 +312,9 @@ export function createIntegrationsClient(
     q = wanted && orgId ? q.or(`user_id.eq.${userId},shared.eq.true`) : q.eq('user_id', userId);
     if (orgId) q = q.eq('organization_id', orgId);
     const { data, error } = await q.order('created_at', { ascending: true });
-    if (error || !data) return null;
+    if (error || !data) return { row: null, reason: 'not_found' };
     const rows = data as unknown as Array<IntegrationAccountRow & Record<string, unknown>>;
-    return wanted
-      ? pickRequestedAccount(rows, userId, orgId, wanted)
-      : pickDefaultAccount(rows, userId);
+    return resolveAccountForUse(rows, userId, orgId, wanted, write ? 'write' : 'read');
   }
 
   const withCols = `${ACCOUNT_COLUMNS}, access_token_enc, refresh_token_enc, expires_at`;
@@ -271,14 +323,25 @@ export function createIntegrationsClient(
     async getAccessToken(provider, opts) {
       const serviceToken = privateAppToken(provider);
       if (serviceToken) return { token: serviceToken, scopes: ['*'] };
-      const data = await resolveRow(provider, opts?.account, withCols);
-      if (!data)
+      const { row: data, reason } = await resolveRow(
+        provider,
+        opts?.account,
+        withCols,
+        opts?.write === true,
+      );
+      if (!data) {
+        if (reason === 'shared_read_only')
+          throw new IntegrationError(
+            `La cuenta "${opts?.account}" la compartió otra persona y Cortex sólo puede leer con ella, no escribir. Usa una cuenta tuya.`,
+            provider,
+          );
         throw new IntegrationError(
           opts?.account
             ? `No ${provider} account "${opts.account}" is available to this user`
             : `No ${provider} integration for user`,
           provider,
         );
+      }
 
       const expired = data.expires_at
         ? new Date(data.expires_at as string).getTime() - 60_000 < Date.now()
@@ -311,7 +374,7 @@ export function createIntegrationsClient(
     },
     async accountEmail(provider, opts) {
       if (provider !== 'google') return null;
-      const row = await resolveRow('google', opts?.account, ACCOUNT_COLUMNS);
+      const { row } = await resolveRow('google', opts?.account, ACCOUNT_COLUMNS);
       const saved = (row as { account_email?: string | null } | null)?.account_email;
       if (saved) return saved;
       if (!row) return null;
@@ -331,7 +394,12 @@ export function createIntegrationsClient(
     },
     async hasScopes(provider, scopes, opts) {
       if (privateAppToken(provider)) return true;
-      const data = await resolveRow(provider, opts?.account, ACCOUNT_COLUMNS);
+      const { row: data } = await resolveRow(
+        provider,
+        opts?.account,
+        ACCOUNT_COLUMNS,
+        opts?.write === true,
+      );
       if (!data) return false;
       const have = new Set((data.scopes as string[] | null) ?? []);
       return scopes.every((s) => have.has(s));

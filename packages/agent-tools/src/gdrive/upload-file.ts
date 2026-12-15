@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { ValidationError } from '@cortex/core';
 import { z } from 'zod';
+import { missingAccountHint } from '../google/account-hint';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { parseFileValue } from '../trackers/schema';
 import { driveGet, driveUploadFile } from './client';
 
@@ -77,6 +80,7 @@ export const gdriveUploadFile = registerTool({
       .max(180)
       .optional()
       .describe('Name in Drive (only when a single file is passed); default: its own name'),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     folderName: z.string(),
@@ -85,9 +89,13 @@ export const gdriveUploadFile = registerTool({
   }),
   requiresConfirmation: true,
   rateLimit: { perMinute: 20 },
-  handler: async (input, ctx) => {
-    if (!(await ctx.integrations.hasScopes('google', [DRIVE_FULL])))
-      throw new ValidationError(MISSING_WRITE_SCOPE_MESSAGE);
+  handler: async (input, baseCtx) => {
+    // Escribe: sólo con una cuenta PROPIA, nunca una compartida por otra persona.
+    const ctx = withGoogleAccount(baseCtx, input.account, { write: true });
+    if (!(await ctx.integrations.hasScopes('google', [DRIVE_FULL], { write: true }))) {
+      const hint = await missingAccountHint(ctx, 'google', input.account, true);
+      throw new ValidationError(hint?.message ?? MISSING_WRITE_SCOPE_MESSAGE);
+    }
     const refs = parseFileValue(input.file);
     if (!refs || refs.length === 0)
       throw new ValidationError(

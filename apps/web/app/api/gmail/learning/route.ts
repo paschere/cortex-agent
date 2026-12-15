@@ -8,8 +8,11 @@ import {
   ensurePersonalSpace,
   fetchProfile,
   getSyncState,
+  listSyncStates,
+  resolveOwnGoogleAccount,
   setPaused,
   startTraining,
+  withGoogleAccount,
 } from '@cortex/agent-tools';
 import { logger } from '@cortex/core';
 import { NextResponse } from 'next/server';
@@ -35,8 +38,12 @@ const WINDOWS = Object.keys(BACKFILL_WINDOWS) as BackfillWindow[];
 export async function GET(): Promise<NextResponse> {
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
-  const state = await getSyncState(db, user.id);
-  return NextResponse.json({ state });
+  // `state` es el de la cuenta principal (lo de siempre); `states` trae una fila por cuenta.
+  const [state, states] = await Promise.all([
+    getSyncState(db, user.id),
+    listSyncStates(db, user.id),
+  ]);
+  return NextResponse.json({ state, states });
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -46,10 +53,29 @@ export async function POST(request: Request): Promise<NextResponse> {
   const body = (await request.json().catch(() => ({}))) as {
     action?: 'start' | 'stop';
     window?: string;
+    /** Una cuenta de Google PROPIA (id o correo). Sin ella, la principal. */
+    account?: string;
   };
 
+  // Aprender de un buzón es consentimiento de su dueña: la cuenta tiene que ser
+  // una que esta persona conectó. Una compartida por otra persona, o ajena, no
+  // se resuelve aquí aunque se conozca su id (queda `null`).
+  const integrations = createIntegrationsClient(db, user.id, logger);
+  const account = await resolveOwnGoogleAccount({ integrations }, body.account);
+  if (!account) {
+    return NextResponse.json(
+      {
+        error: body.account
+          ? 'Esa cuenta de Google no es una de las que conectaste tú.'
+          : 'Primero conecta tu cuenta de Google.',
+      },
+      { status: body.account ? 403 : 400 },
+    );
+  }
+
   if (body.action === 'stop') {
-    await setPaused(db, user.id, true, 'Apagado desde Integraciones.');
+    const existing = await getSyncState(db, user.id, account.id);
+    if (existing) await setPaused(db, existing.id, true, 'Apagado desde Integraciones.');
     return NextResponse.json({ ok: true, paused: true });
   }
 
@@ -69,10 +95,13 @@ export async function POST(request: Request): Promise<NextResponse> {
   // con un clic, lo que debía ser privado y no lo fue no se despublica.
   const space = await ensurePersonalSpace(db, user.id);
 
-  const integrations = createIntegrationsClient(db, user.id, logger);
   let profile: { emailAddress: string; historyId: string | null };
   try {
-    profile = await fetchProfile({ integrations, signal: undefined });
+    // Con la cuenta fijada: nunca se lee el perfil de la principal por descuido.
+    profile = await fetchProfile({
+      integrations: withGoogleAccount({ integrations }, account.id).integrations,
+      signal: undefined,
+    });
   } catch (err) {
     // El caso normal aquí es «la cuenta de Google no está conectada, o no dio
     // el permiso de lectura». Se dice con esas palabras y con el sitio donde se
@@ -87,17 +116,24 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const state = await startTraining(db, {
-    userId: user.id,
-    emailAddress: profile.emailAddress,
-    spaceId: space.id,
-    window,
-    historyId: profile.historyId,
-  });
+  let state: Awaited<ReturnType<typeof startTraining>>;
+  try {
+    state = await startTraining(db, {
+      userId: user.id,
+      integrationId: account.id,
+      emailAddress: profile.emailAddress,
+      spaceId: space.id,
+      window,
+      historyId: profile.historyId,
+    });
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 409 });
+  }
 
   const queued = await enqueueJob('gmail/backfill.user', {
     userId: user.id,
     organizationId: user.organization.id,
+    integrationId: account.id,
   });
 
   return NextResponse.json({ ok: true, state, spaceName: space.name, queued });

@@ -3,6 +3,7 @@ import { buildCatalog } from './catalog';
 import {
   type SourcesSnapshot,
   buildConnectedSources,
+  learningFor,
   plainProblem,
   summarizeSources,
   unreadParts,
@@ -263,5 +264,72 @@ describe('the Google card with several accounts', () => {
     ]);
     expect(accounts[0]?.canShare).toBe(true);
     expect(accounts[2]).toMatchObject({ sharedBy: 'Ana', canShare: false });
+  });
+
+  it('shows learning and meeting import per own account, and shared ones with no controls', () => {
+    const list = buildConnectedSources(
+      snap({
+        canManage: false,
+        people: { ana: 'Ana' },
+        mailLearning: [{ integration_id: 'b', paused: false, last_error: null }],
+        integrations: [
+          g({ id: 'a', account_email: 'yo@x.co', is_primary: true, meet_import: true }),
+          g({ id: 'b', account_email: 'ventas@x.co' }),
+          g({ id: 'c', user_id: 'ana', account_email: 'ana@x.co', shared: true }),
+        ],
+      }),
+      NOW,
+    );
+    const accounts = list.find((c) => c.kind === 'google')?.accounts ?? [];
+    expect(accounts.map((a) => [a.email, a.learning, a.meetImport])).toEqual([
+      ['yo@x.co', 'off', true],
+      ['ventas@x.co', 'on', false],
+      ['ana@x.co', undefined, undefined],
+    ]);
+  });
+
+  it('a person with no Google of their own still sees what the company shared', () => {
+    const list = buildConnectedSources(
+      snap({
+        people: { ana: 'Ana' },
+        integrations: [
+          g({ id: 'c', user_id: 'ana', account_email: 'ana@x.co', shared: true }),
+          g({ id: 'd', user_id: 'ana', account_email: 'privada@x.co' }),
+        ],
+      }),
+      NOW,
+    );
+    const google = list.filter((c) => c.kind === 'google');
+    expect(google).toHaveLength(1);
+    expect(google[0]?.detail).toBe('Cuentas compartidas por la empresa');
+    expect(google[0]?.accounts?.map((a) => [a.email, a.mine, a.sharedBy])).toEqual([
+      ['ana@x.co', false, 'Ana'],
+    ]);
+  });
+
+  it('with nothing shared and nothing own there is no Google card', () => {
+    expect(
+      buildConnectedSources(snap({ integrations: [] }), NOW).some((c) => c.kind === 'google'),
+    ).toBe(false);
+  });
+});
+
+describe('learningFor', () => {
+  const rows = [
+    { integration_id: 'a', paused: false, last_error: null },
+    { integration_id: 'b', paused: true, last_error: 'Se desconectó' },
+  ];
+  it('is per account', () => {
+    expect(learningFor('a', true, rows).learning).toBe('on');
+    expect(learningFor('b', false, rows)).toEqual({ learning: 'paused', error: 'Se desconectó' });
+    expect(learningFor('c', false, rows).learning).toBe('off');
+  });
+  it('an active row with no account counts for the primary only', () => {
+    const loose = [{ integration_id: null, paused: false, last_error: null }];
+    expect(learningFor('a', true, loose).learning).toBe('on');
+    expect(learningFor('b', false, loose).learning).toBe('off');
+  });
+  it('an unreadable list is unknown, never «off»', () => {
+    expect(learningFor('a', true, null).learning).toBeNull();
   });
 });

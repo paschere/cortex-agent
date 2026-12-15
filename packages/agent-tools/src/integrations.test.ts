@@ -6,6 +6,7 @@ import {
   createIntegrationsClient,
   pickDefaultAccount,
   pickRequestedAccount,
+  resolveAccountForUse,
   withGoogleAccount,
 } from './integrations';
 import type { ToolContext } from './types';
@@ -172,5 +173,130 @@ describe('withGoogleAccount', () => {
     await withGoogleAccount(ctx, 'b@e.co').integrations.getAccessToken('google');
     await withGoogleAccount(ctx, undefined).integrations.getAccessToken('google');
     expect(seen).toEqual([{ account: 'b@e.co' }, undefined]);
+  });
+});
+
+describe('resolveAccountForUse', () => {
+  it('reads: own or company-shared, by email', () => {
+    expect(resolveAccountForUse(rows, ME, ORG, 'compartida@empresa.co', 'read')).toMatchObject({
+      row: { id: 'd' },
+      reason: null,
+    });
+    expect(resolveAccountForUse(rows, ME, ORG, 'ana@empresa.co', 'read').row?.id).toBe('a');
+  });
+
+  it('writes: an own account is fine, by id or by email', () => {
+    expect(resolveAccountForUse(rows, ME, ORG, 'ana@empresa.co', 'write').row?.id).toBe('a');
+    expect(resolveAccountForUse(rows, ME, ORG, 'b', 'write').row?.id).toBe('b');
+  });
+
+  it('writes: a company-shared account of another person is refused, saying why', () => {
+    expect(resolveAccountForUse(rows, ME, ORG, 'compartida@empresa.co', 'write')).toEqual({
+      row: null,
+      reason: 'shared_read_only',
+    });
+    expect(resolveAccountForUse(rows, ME, ORG, 'd', 'write').reason).toBe('shared_read_only');
+  });
+
+  it('writes: a private account of another person or another company is simply not found', () => {
+    expect(resolveAccountForUse(rows, ME, ORG, 'privada@otra.co', 'write').reason).toBe(
+      'not_found',
+    );
+    expect(resolveAccountForUse(rows, ME, ORG, 'ajena@x.co', 'write').reason).toBe('not_found');
+  });
+
+  it('writes: when the same email is own and shared, the own one is used', () => {
+    const dup = [
+      row({ id: 'x', user_id: OTHER, account_email: 'ana@empresa.co', shared: true }),
+      row({ id: 'y', account_email: 'ana@empresa.co' }),
+    ];
+    expect(resolveAccountForUse(dup, ME, ORG, 'ana@empresa.co', 'write').row?.id).toBe('y');
+  });
+
+  it('without an account, defaults to the own primary and never to a shared one', () => {
+    expect(resolveAccountForUse(rows, ME, ORG, undefined, 'write').row?.id).toBe('b');
+    const onlyShared = [rows[3] as IntegrationAccountRow];
+    expect(resolveAccountForUse(onlyShared, ME, ORG, undefined, 'read').reason).toBe('not_found');
+  });
+});
+
+/** Un cliente con la empresa fijada, para que las compartidas se vean. */
+function pinnedDb(data: IntegrationAccountRow[]) {
+  const { db, calls } = fakeDb(data);
+  (db as unknown as Record<symbol, unknown>)[Symbol.for('cortex.tenancy.organizationId')] = ORG;
+  return { db, calls };
+}
+
+describe('writes only with own accounts (enforced in the integrations layer)', () => {
+  const data = [
+    row({
+      id: 'b',
+      is_primary: true,
+      account_email: 'mia@e.co',
+      scopes: ['gmail.compose'],
+      created_at: '2026-01-03T00:00:00Z',
+    }),
+    row({
+      id: 'd',
+      user_id: OTHER,
+      account_email: 'compartida@e.co',
+      shared: true,
+      scopes: ['gmail.compose'],
+    }),
+  ];
+
+  it('hasScopes is false for a shared account when the call writes, true when it reads', async () => {
+    const client = createIntegrationsClient(pinnedDb(data).db, ME as UUID, logger);
+    expect(await client.hasScopes('google', ['gmail.compose'], { account: 'd' })).toBe(true);
+    expect(await client.hasScopes('google', ['gmail.compose'], { account: 'd', write: true })).toBe(
+      false,
+    );
+    expect(await client.hasScopes('google', ['gmail.compose'], { account: 'b', write: true })).toBe(
+      true,
+    );
+  });
+
+  it('getAccessToken refuses to write with a shared account and says it is read-only', async () => {
+    const client = createIntegrationsClient(pinnedDb(data).db, ME as UUID, logger);
+    await expect(
+      client.getAccessToken('google', { account: 'compartida@e.co', write: true }),
+    ).rejects.toThrow(/sólo puede leer/);
+  });
+
+  it('withGoogleAccount keeps the write flag on every google call, even if a caller drops it', async () => {
+    const seen: unknown[] = [];
+    const ctx = {
+      integrations: {
+        getAccessToken: async (_p: string, opts?: unknown) => {
+          seen.push(opts);
+          return { token: 't', scopes: [] };
+        },
+        hasScopes: async (_p: string, _s: string[], opts?: unknown) => {
+          seen.push(opts);
+          return true;
+        },
+      },
+    } as unknown as ToolContext;
+    const wrapped = withGoogleAccount(ctx, 'b@e.co', { write: true });
+    await wrapped.integrations.getAccessToken('google');
+    await wrapped.integrations.getAccessToken('google', { write: false });
+    await wrapped.integrations.hasScopes('google', ['x']);
+    expect(seen).toEqual([
+      { account: 'b@e.co', write: true },
+      { account: 'b@e.co', write: true },
+      { account: 'b@e.co', write: true },
+    ]);
+  });
+
+  it('lists a shared account for someone who has no Google account of their own', async () => {
+    const client = createIntegrationsClient(
+      pinnedDb([data[1] as IntegrationAccountRow]).db,
+      ME as UUID,
+      logger,
+    );
+    const list = (await client.listAccounts?.('google')) ?? [];
+    expect(list.map((a) => [a.email, a.mine, a.shared])).toEqual([
+      ['compartida@e.co', false, true],
+    ]);
   });
 });

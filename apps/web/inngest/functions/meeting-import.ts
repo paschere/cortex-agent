@@ -8,6 +8,7 @@ import {
   createIntegrationsClient,
   importMeetingTranscript,
   listConferenceRecords,
+  withGoogleAccount,
 } from '@cortex/agent-tools';
 import { logger } from '@cortex/core';
 
@@ -18,6 +19,13 @@ import { logger } from '@cortex/core';
  * is precisely the call that gets lost. So this sweeps recent Google Meet
  * conferences every half hour and imports the ones that produced a transcript
  * and are not in Brain Knowledge yet.
+ *
+ * WHICH ACCOUNTS (0257). A person can have several Google accounts and each one
+ * decides on its own whether its meetings are imported (`integrations.meet_import`;
+ * on for the account that existed before, and for the first one a person
+ * connects, off for the rest). The sweep runs once per such account, pinned to it,
+ * so «make primary» changes nothing here. Everything lands in the person's own
+ * private space, as before.
  *
  * WHOSE GOOGLE ACCOUNT, AND WHY IT HAS TO BE PER USER. `drive-sync` resolves
  * this from `gdrive_sync_state.owner_user_id`: a synced folder has an owner, and
@@ -61,10 +69,42 @@ const MAX_IMPORTS_PER_USER = 12;
 interface Connected {
   userId: string;
   organizationId: string;
+  /** La cuenta de Google que se barre. */
+  integrationId: string;
+}
+
+/**
+ * Qué cuentas importan reuniones: las de Google con el permiso de Meet y la marca
+ * `meet_import` encendida, una vez cada una. Pura: es la regla de «de qué cuenta
+ * se importa», y se prueba sin base de datos.
+ */
+export function meetingImportTargets(
+  rows: Array<{
+    id: string;
+    user_id: string;
+    organization_id: string;
+    scopes: string[] | null;
+    meet_import?: boolean | null;
+  }>,
+): Connected[] {
+  const seen = new Map<string, Connected>();
+  for (const row of rows) {
+    if (!row.meet_import) continue;
+    if (!(row.scopes ?? []).includes(MEET_READONLY_SCOPE)) continue;
+    if (!seen.has(row.id)) {
+      seen.set(row.id, {
+        userId: row.user_id,
+        organizationId: row.organization_id,
+        integrationId: row.id,
+      });
+    }
+  }
+  return [...seen.values()];
 }
 
 interface UserSweepResult {
   userId: string;
+  integrationId?: string;
   considered: number;
   imported: number;
   skipped: number;
@@ -86,25 +126,27 @@ export const meetingImportSweepJob: JobHandler = async ({ step }) => {
     const db = getSupabaseServiceClient();
     const { data, error } = await db
       .from('integrations')
-      .select('user_id, organization_id, scopes')
+      .select('id, user_id, organization_id, scopes, meet_import')
       .eq('provider', 'google')
+      .eq('meet_import', true)
       .contains('scopes', [MEET_READONLY_SCOPE]);
     if (error) throw new Error(`Failed to load Google integrations: ${error.message}`);
-    const seen = new Map<string, Connected>();
-    for (const row of data ?? []) {
-      const userId = row.user_id as string;
-      if (!seen.has(userId)) {
-        seen.set(userId, { userId, organizationId: row.organization_id as string });
-      }
-    }
-    return [...seen.values()];
+    return meetingImportTargets(
+      (data ?? []) as Array<{
+        id: string;
+        user_id: string;
+        organization_id: string;
+        scopes: string[] | null;
+        meet_import: boolean | null;
+      }>,
+    );
   });
 
   const results: UserSweepResult[] = [];
 
-  for (const { userId, organizationId } of connected) {
+  for (const { userId, organizationId, integrationId } of connected) {
     const result = await step
-      .run(`sweep-${userId}`, async () => sweepUser(userId, organizationId))
+      .run(`sweep-${integrationId}`, async () => sweepUser(userId, organizationId, integrationId))
       .catch((err: unknown) => {
         // Swallowed on purpose: one user's expired token must not abort the
         // batch, and Inngest has already recorded the step's own failure.
@@ -112,7 +154,7 @@ export const meetingImportSweepJob: JobHandler = async ({ step }) => {
           userId,
           error: (err as Error).message,
         });
-        return { userId, considered: 0, imported: 0, skipped: 0, failed: 1 };
+        return { userId, integrationId, considered: 0, imported: 0, skipped: 0, failed: 1 };
       });
     results.push(result);
   }
@@ -131,9 +173,18 @@ export const meetingImportSweep = inngest.createFunction(
   async (ctx) => meetingImportSweepJob(ctx as unknown as JobContext),
 );
 
-async function sweepUser(userId: string, organizationId: string): Promise<UserSweepResult> {
+async function sweepUser(
+  userId: string,
+  organizationId: string,
+  integrationId: string,
+): Promise<UserSweepResult> {
   const db = getOrgScopedClient(organizationId);
-  const integrations = createIntegrationsClient(db, userId, logger);
+  // Fijado a la cuenta: todo lo que se pida a Google (conferencias, transcripción,
+  // calendario, Drive) sale de ESTA cuenta y nunca de la principal por descuido.
+  const integrations = withGoogleAccount(
+    { integrations: createIntegrationsClient(db, userId, logger) },
+    integrationId,
+  ).integrations;
   const ctx: MeetingImportContext = { organizationId, userId, db, integrations, logger };
 
   const startAfter = new Date(Date.now() - LOOKBACK_HOURS * 3_600_000);
@@ -144,6 +195,7 @@ async function sweepUser(userId: string, organizationId: string): Promise<UserSw
 
   const summary: UserSweepResult = {
     userId,
+    integrationId,
     considered: records.length,
     imported: 0,
     skipped: 0,

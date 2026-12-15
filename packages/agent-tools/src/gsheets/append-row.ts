@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import { withGoogleAccount } from '../integrations';
 import { sheetsFetch } from './client';
 
 export const sheetsAppendRow = registerTool({
@@ -9,16 +11,18 @@ export const sheetsAppendRow = registerTool({
     spreadsheetId: z.string(),
     range: z.string(),
     values: z.array(z.string()),
+    account: googleAccountParam,
   }),
   outputSchema: z.object({
     updatedRange: z.string(),
   }),
   requiresConfirmation: true,
   requiredScopes: [
-    { provider: 'google', scopes: ['https://www.googleapis.com/auth/spreadsheets'] },
+    { provider: 'google', scopes: ['https://www.googleapis.com/auth/spreadsheets'], write: true },
   ],
   rateLimit: { perMinute: 30 },
-  handler: async (input, ctx) => {
+  handler: async (input, baseCtx) => {
+    const ctx = withGoogleAccount(baseCtx, input.account, { write: true });
     type R = { updates: { updatedRange: string; updatedRows: number } };
     const r = await sheetsFetch<R>(
       ctx,

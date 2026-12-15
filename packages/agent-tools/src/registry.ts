@@ -6,6 +6,7 @@ import {
 } from '@cortex/core';
 import { buildAuditDetail, captureBefore } from './audit-detail.js';
 import { hashInput, writeAuditEvent } from './audit.js';
+import { missingAccountHint, requestedAccount } from './google/account-hint.js';
 import { describeInputIssues } from './input-issues.js';
 import { ModuleDisabledError, disabledModuleForTool } from './modules/store.js';
 import { consumeToken } from './rate-limit.js';
@@ -550,8 +551,32 @@ export async function runTool<I, O>(
   }
   if (tool.requiredScopes) {
     for (const r of tool.requiredScopes) {
-      const ok = await ctx.integrations.hasScopes(r.provider, r.scopes);
+      // Con varias cuentas del mismo proveedor, el permiso se comprueba en la
+      // cuenta que la llamada pide (`account`), no en la principal; y si la
+      // herramienta escribe, sólo cuentan las propias.
+      const requested = requestedAccount(parsed.data);
+      const accountOpts =
+        r.provider === 'google' && (requested || r.write)
+          ? { ...(requested ? { account: requested } : {}), ...(r.write ? { write: true } : {}) }
+          : undefined;
+      const ok = await ctx.integrations.hasScopes(r.provider, r.scopes, accountOpts);
       if (!ok) {
+        const hint = await missingAccountHint(ctx, r.provider, requested, r.write === true);
+        if (hint) {
+          await writeAuditEvent({
+            db: ctx.db,
+            userId: ctx.userId,
+            agentId: ctx.agentId,
+            conversationId: ctx.conversationId,
+            toolId: tool.id,
+            input,
+            status: 'error',
+            latencyMs: Math.round(performance.now() - t0),
+            metadata: { reason: hint.reason, provider: r.provider },
+            ...riskFinal,
+          });
+          throw new ValidationError(hint.message);
+        }
         await writeAuditEvent({
           db: ctx.db,
           userId: ctx.userId,

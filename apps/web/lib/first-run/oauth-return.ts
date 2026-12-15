@@ -57,13 +57,19 @@ export function googleKickoffJobs(input: {
   userId: string;
   organizationId: string;
   gmail: GmailStateLite | null;
+  /** La cuenta que se acaba de reconectar: la carga que se retoma es la de ESA cuenta. */
+  integrationId?: string;
 }): KickoffJob[] {
   const { gmail } = input;
   if (!gmail || gmail.paused || gmail.backfillDoneAt) return [];
   return [
     {
       name: 'gmail/backfill.user',
-      data: { userId: input.userId, organizationId: input.organizationId },
+      data: {
+        userId: input.userId,
+        organizationId: input.organizationId,
+        ...(input.integrationId ? { integrationId: input.integrationId } : {}),
+      },
     },
   ];
 }

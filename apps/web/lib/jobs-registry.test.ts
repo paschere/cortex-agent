@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // Ruta relativa y no alias: el manifiesto vive FUERA de apps/web a propósito
 // (el worker de Railway se construye sin conocer el monorepo), y este test es
 // el único punto donde las dos mitades se miran a la cara.
-import { JOBS } from '../../../services/jobs/src/manifest';
+import { JOBS, singletonKeyOf } from '../../../services/jobs/src/manifest';
 import { JOB_HANDLERS } from './jobs-registry';
 
 /**
@@ -47,5 +47,35 @@ describe('jobs registry ↔ manifest', () => {
     for (const [name, handler] of Object.entries(JOB_HANDLERS)) {
       expect(typeof handler, `El handler de "${name}" no es una función`).toBe('function');
     }
+  });
+});
+
+describe('singleton keys of the Gmail jobs (per person AND account)', () => {
+  const spec = (name: string) => {
+    const found = JOBS.find((j) => j.name === name);
+    if (!found) throw new Error(`falta ${name}`);
+    return found;
+  };
+
+  it.each(['gmail/backfill.user', 'gmail/sweep.user'])(
+    '%s: an event without account keeps the old key (userId alone)',
+    (name) => {
+      expect(singletonKeyOf(spec(name), { userId: 'u1', organizationId: 'o1' })).toBe('u1');
+    },
+  );
+
+  it.each(['gmail/backfill.user', 'gmail/sweep.user'])(
+    '%s: two accounts of one person do not collapse into one job',
+    (name) => {
+      const a = singletonKeyOf(spec(name), { userId: 'u1', integrationId: 'acc-1' });
+      const b = singletonKeyOf(spec(name), { userId: 'u1', integrationId: 'acc-2' });
+      expect(a).toBe('u1:acc-1');
+      expect(b).toBe('u1:acc-2');
+      expect(a).not.toBe(b);
+    },
+  );
+
+  it('jobs without a singleton key still produce none', () => {
+    expect(singletonKeyOf(spec('accounting/run'), { userId: 'u1' })).toBeUndefined();
   });
 });
