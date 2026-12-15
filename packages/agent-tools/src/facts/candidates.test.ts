@@ -148,7 +148,7 @@ describe('facturas de proveedor y notas crédito', () => {
   });
 
   it('una nota crédito del programa y la misma leída de un documento con otro valor: a la cola', () => {
-    const nc = (over: Partial<SourceRecord> & { id: string }) =>
+    const nc = (over: Partial<SourceRecord> & { id: string; table?: string }) =>
       rec({ table: 'tracker_rows', origin: 'Nota crédito · Siigo', docNumber: 'NC-1-68', ...over });
     const out = findInvoiceCandidates([
       nc({ id: 'n1' }),

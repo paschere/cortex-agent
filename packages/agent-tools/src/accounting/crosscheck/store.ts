@@ -221,3 +221,6 @@ export async function runCrosscheck(
   }
   return { provider: input.provider, runOn: input.today, ranAt, rows, summary, maxAbsDiff };
 }
+
+/** Los chequeos guardados (alias para quien sólo necesita leerlos). */
+export const crosscheckRows = listCrosschecks;

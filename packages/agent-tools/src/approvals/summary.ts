@@ -361,6 +361,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   package_send: 'Enviar un reporte contable por correo',
   package_report: 'Preparar un reporte contable en PDF y Excel',
   promised_compare: 'Comparar lo contratado y cotizado con lo facturado',
+  accounting_catchup: 'Ver qué falta para tener la contabilidad al día',
   reviewer_run: 'Revisar la contabilidad',
   reviewer_dismiss: 'Marcar un hallazgo como «no es problema»',
   duplicates_list: 'Ver los posibles duplicados entre fuentes',

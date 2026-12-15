@@ -431,6 +431,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   'package.send': 'Envíale el paquete contable en PDF a ',
   'package.report': 'Descárgame la cartera en PDF y en Excel',
   'promised.compare': '¿Qué falta por facturar de lo contratado y lo cotizado?',
+  'accounting.catchup': '¿Qué me falta para tener la contabilidad al día?',
   'reviewer.run': 'Revisa la contabilidad y dime qué está mal',
   'reviewer.dismiss': 'Ese hallazgo de la revisión no es un problema',
   'duplicates.list': '¿Hay facturas o pagos duplicados entre mis fuentes?',

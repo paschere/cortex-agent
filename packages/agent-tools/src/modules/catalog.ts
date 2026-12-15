@@ -62,7 +62,7 @@ export const MODULES: readonly CortexModule[] = [
     description: 'Caja, proyección a 13 semanas, escenarios, resultados del mes.',
     area: 'Plata',
     toolPrefixes: ['ledger.'],
-    routes: ['/finance'],
+    routes: ['/finance', '/al-dia'],
     defaultOn: true,
   },
   {

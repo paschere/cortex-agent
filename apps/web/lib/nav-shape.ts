@@ -8,6 +8,7 @@ import {
   Briefcase,
   Building2,
   CalendarCheck,
+  ListChecks,
   CalendarClock,
   Database,
   FileBarChart,
@@ -298,6 +299,8 @@ export const SECTIONS: NavSection[] = [
     items: [
       { href: '/finance', label: 'Resumen financiero', icon: Wallet },
       { href: '/payments', label: 'Cartera y pagos', icon: Wallet },
+      // Poner la contabilidad al día: qué falta, en orden, y qué hacer con cada cosa.
+      { href: '/al-dia', label: 'Contabilidad al día', icon: ListChecks },
       // Cuentas por pagar (0181): facturas de proveedor, aprobación y programa de pagos.
       { href: '/pagar', label: 'Por pagar', icon: HandCoins },
       { href: '/inventario', label: 'Inventario y compras', icon: Package },
@@ -727,6 +730,7 @@ export const AREAS: AreaDef[] = [
       tab('/payments', 'Cartera y pagos', Wallet),
       tab('/pagar', 'Por pagar', HandCoins),
       tab('/impuestos', 'Impuestos', Landmark),
+      tab('/al-dia', 'Contabilidad al día', ListChecks),
       tab('/cierre', 'Cierre contable', CalendarCheck),
       ESTADOS,
       tab('/presupuesto', 'Presupuesto', Target),

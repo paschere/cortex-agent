@@ -96,6 +96,7 @@ describe('el rail', () => {
     ).toEqual([
       '/finance',
       '/payments',
+      '/al-dia',
       '/pagar',
       '/inventario',
       '/impuestos',
@@ -362,6 +363,7 @@ const OLD_ROUTES = [
   '/prospects',
   '/finance',
   '/payments',
+  '/al-dia',
   '/pagar',
   '/inventario',
   '/impuestos',

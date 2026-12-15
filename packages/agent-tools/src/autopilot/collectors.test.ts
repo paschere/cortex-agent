@@ -340,3 +340,48 @@ describe('el revisor contable en Hoy', () => {
     expect(a?.dedupeKey).not.toBe(b?.dedupeKey);
   });
 });
+
+describe('cuadre contra el programa y contabilidad al día en Hoy (0255)', () => {
+  it('avisa cuando los totales no cuadran, y calla cuando cuadran', () => {
+    const items = collectFinanzas({
+      today: '2026-12-15',
+      crosscheck: {
+        programName: 'Siigo',
+        runOn: '2026-12-15',
+        over: 3,
+        worst: ['Cartera: Cortex $ 12.000.000 contra Siigo $ 10.000.000 (+$ 2.000.000)'],
+      },
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ href: '/al-dia#cuadre', risk: 'medium', proposedAction: null });
+    expect(items[0]?.title).toBe('Los totales de Cortex no cuadran con Siigo en 3 puntos');
+    expect(
+      collectFinanzas({
+        today: '2026-12-15',
+        crosscheck: { programName: 'Siigo', runOn: '2026-12-15', over: 0, worst: [] },
+      }),
+    ).toEqual([]);
+  });
+
+  it('resume los pasos pendientes con el avance, y no dice nada al 100 %', () => {
+    const items = collectFinanzas({
+      today: '2026-12-15',
+      catchup: {
+        percent: 62,
+        steps: 4,
+        money: 15_700_000,
+        first: ['Sincroniza Siigo', 'Categoriza 14 movimientos de noviembre', 'Cierra octubre', 'Resuelve 2 posibles duplicados'],
+        closedThrough: '2026-09-30',
+      },
+    });
+    expect(items[0]?.title).toBe('Contabilidad al día en 62 %: 4 pasos pendientes');
+    expect(items[0]?.why).toContain('$ 15.700.000');
+    expect(items[0]?.href).toBe('/al-dia');
+    expect(
+      collectFinanzas({
+        today: '2026-12-15',
+        catchup: { percent: 100, steps: 0, money: 0, first: [], closedThrough: null },
+      }),
+    ).toEqual([]);
+  });
+});

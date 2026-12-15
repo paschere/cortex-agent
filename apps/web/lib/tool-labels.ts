@@ -520,6 +520,7 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
     label: 'Comparar lo contratado y cotizado con lo facturado',
     icon: 'Calculator',
   },
+  accounting_catchup: { label: 'Ver qué falta para tener la contabilidad al día', icon: 'ListChecks' },
   reviewer_run: { label: 'Revisar la contabilidad', icon: 'Calculator' },
   reviewer_dismiss: { label: 'Marcar un hallazgo como «no es problema»', icon: 'Calculator' },
   duplicates_list: { label: 'Ver los posibles duplicados entre fuentes', icon: 'Calculator' },
