@@ -64,6 +64,7 @@ import {
   toDay,
   weekdayName,
 } from './forecast-shared';
+import { applyFx } from './fx';
 import { AMOUNT_TOLERANCE, detectRecurring, mergeRecurring } from './recurring';
 import { applyScenario, describeScenario } from './scenario';
 import type {
@@ -75,6 +76,7 @@ import type {
   ForecastWeek,
   LedgerMovement,
   RecurringFlow,
+  UnclassifiedIncome,
 } from './types';
 
 export const DEFAULT_HORIZON_WEEKS = 13;
@@ -198,7 +200,9 @@ export function forecast(input: ForecastInput): ForecastResult {
   const horizonWeeks = clamp(Math.round(input.horizonWeeks ?? DEFAULT_HORIZON_WEEKS), 1, 52);
   const firstMonday = mondayOf(asOf);
   const horizonEnd = addDays(firstMonday, horizonWeeks * 7 - 1);
-  const movements = input.movements ?? [];
+  // Lo de otra moneda con tasa se lleva a la moneda de la proyección (fx.ts).
+  const fxApplied = applyFx(input, currency);
+  const movements = fxApplied.movements;
   const assumptions: string[] = [];
 
   assumptions.push(
@@ -206,7 +210,7 @@ export function forecast(input: ForecastInput): ForecastResult {
   );
 
   // 1. CAJA INICIAL ---------------------------------------------------------
-  const accounts = input.accounts ?? [];
+  const accounts = fxApplied.accounts;
   const sameCurrency = accounts.filter((a) => a.currency.trim().toUpperCase() === currency);
   const otherCurrency = accounts.filter((a) => a.currency.trim().toUpperCase() !== currency);
   const startingCash = Math.round(sameCurrency.reduce((s, a) => s + a.balance, 0));
@@ -217,9 +221,31 @@ export function forecast(input: ForecastInput): ForecastResult {
   } else if (sameCurrency.length === 0) {
     assumptions.push(`Ninguna cuenta está en ${currency}: la caja arranca en ${fm(0)}.`);
   } else {
-    const names = sameCurrency.map((a) => a.name).join(', ');
+    const names = sameCurrency
+      .map((a) => (fxApplied.convertedAccountIds.has(a.id) ? `${a.name}, convertida` : a.name))
+      .join(', ');
     assumptions.push(
       `Caja inicial ${fm(startingCash)}: ${plural(sameCurrency.length, 'cuenta', 'cuentas')} en ${currency} (${names}).`,
+    );
+  }
+  for (const f of fxApplied.fx) {
+    const where =
+      f.source === 'trm'
+        ? `la TRM oficial${f.asOf ? ` del ${formatDay(toDay(f.asOf))}` : ''}`
+        : 'la tasa fijada por la empresa';
+    const parts: string[] = [];
+    if (f.accounts > 0)
+      parts.push(
+        `${plural(f.accounts, 'cuenta', 'cuentas')} con ${formatMoney(f.balanceOriginal, f.currency)} = ${fm(f.balanceConverted)} de la caja inicial`,
+      );
+    if (f.movements > 0)
+      parts.push(plural(f.movements, 'movimiento abierto', 'movimientos abiertos'));
+    if (f.flows > 0)
+      parts.push(
+        plural(f.flows, 'gasto o ingreso que se repite', 'gastos o ingresos que se repiten'),
+      );
+    assumptions.push(
+      `Convertido de ${f.currency} a ${currency} a ${fm(f.rate)} por ${f.currency} (${where}): ${parts.join('; ') || 'sin cuentas ni movimientos abiertos'}. Si la tasa cambia, estas cifras cambian.`,
     );
   }
   if (otherCurrency.length > 0) {
@@ -232,7 +258,7 @@ export function forecast(input: ForecastInput): ForecastResult {
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([c, v]) => formatMoney(v, c));
     assumptions.push(
-      `Quedaron por fuera ${plural(otherCurrency.length, 'cuenta', 'cuentas')} en otra moneda (${listed.join(', ')}): la proyección es sólo en ${currency}, sin convertir.`,
+      `Quedaron por fuera ${plural(otherCurrency.length, 'cuenta', 'cuentas')} en otra moneda (${listed.join(', ')}): la proyección es sólo en ${currency} y no hay tasa para convertirlas: fíjala en Finanzas.`,
     );
   }
   for (const a of sameCurrency) {
@@ -435,7 +461,7 @@ export function forecast(input: ForecastInput): ForecastResult {
   // 4. LO QUE SE REPITE -----------------------------------------------------
   // Lo detectado del historial (menos lo que una persona ignoró) más lo
   // declarado; cuando hablan de lo mismo, manda lo declarado.
-  const declared = input.recurring ?? [];
+  const declared = fxApplied.recurring;
   const detectOn = input.detectRecurring !== false;
   const ignored = new Set(input.ignoredRecurring ?? []);
   const confirmed = new Set(input.confirmedRecurring ?? []);
@@ -864,6 +890,12 @@ export function forecast(input: ForecastInput): ForecastResult {
       `${plural(beyond.size, 'cobro o pago cae', 'cobros o pagos caen')} después del ${formatDay(horizonEnd)} y no ${beyond.size === 1 ? 'entra' : 'entran'} en estas ${horizonWeeks} semanas.`,
     );
   }
+  const unclassified = unclassifiedIncomeOf(movements, asOf, currency);
+  if (unclassified.count > 0) {
+    assumptions.push(
+      `Ingresos sin clasificar: ${plural(unclassified.count, 'ingreso', 'ingresos')} por ${fm(unclassified.amount)} de los últimos ${unclassified.months} meses no tienen categoría; no se cuentan como ventas ni se proyectan hasta clasificarlos.`,
+    );
+  }
   if (scenario) {
     assumptions.push(describeScenario(scenario, currency));
     assumptions.push(...applied.notes);
@@ -880,7 +912,30 @@ export function forecast(input: ForecastInput): ForecastResult {
     scenario,
     minimumCash: minimum,
     accountCount: sameCurrency.length,
+    ...(fxApplied.fx.length ? { fx: fxApplied.fx } : {}),
+    ...(unclassified.count > 0 ? { unclassifiedIncome: unclassified } : {}),
   };
+}
+
+/** Ingresos liquidados sin categoría en la ventana de las ventas estimadas. */
+function unclassifiedIncomeOf(
+  movements: readonly LedgerMovement[],
+  asOf: string,
+  currency: string,
+): UnclassifiedIncome {
+  const current = monthIndex(asOf);
+  let count = 0;
+  let amount = 0;
+  for (const m of movements) {
+    if (m.kind !== 'income' || m.status !== 'settled' || m.direction !== 'in') continue;
+    if (m.category?.trim()) continue;
+    if (m.currency.trim().toUpperCase() !== currency) continue;
+    const month = monthIndex(toDay(m.date));
+    if (month < current - ESTIMATE_WINDOW_MONTHS || month > current) continue;
+    count++;
+    amount += m.amount;
+  }
+  return { count, amount: Math.round(amount), months: ESTIMATE_WINDOW_MONTHS };
 }
 
 function joinCounts(outN: number, inN: number): string {
@@ -940,9 +995,7 @@ function estimateSales(ctx: EstimateContext): { items: DraftItem[]; clients: num
     if (m.currency.trim().toUpperCase() !== ctx.currency) continue;
     const invoice = m.kind === 'receivable';
     const cashSale =
-      m.kind === 'income' &&
-      m.status === 'settled' &&
-      (!m.category || categoryKey(m.category) === 'ventas');
+      m.kind === 'income' && m.status === 'settled' && categoryKey(m.category) === 'ventas';
     if (!invoice && !cashSale) continue;
     const key = ctx.resolve(m.counterpartyName, m.counterpartyTaxId);
     if (!key || ctx.skipKeys.has(key)) continue;

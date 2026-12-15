@@ -101,6 +101,14 @@ export async function readFinanceDashboard(
     ? effectiveMinimumCash(null, settings.data, currency)
     : null;
   const shownMinimum = minimumCash ?? companyMinimumCash;
+  const foreign = new Set<string>();
+  const noteForeign = (c: string | null | undefined) => {
+    const code = (c ?? '').trim().toUpperCase();
+    if (code && code !== currency) foreign.add(code);
+  };
+  if (accounts.ok) for (const a of accounts.data) noteForeign(a.currency);
+  if (ledger.ok)
+    for (const m of ledger.data.movements) if (m.status === 'expected') noteForeign(m.currency);
 
   const cash = accounts.ok
     ? {
@@ -179,6 +187,10 @@ export async function readFinanceDashboard(
     minimumCash,
     companyMinimumCash,
     canSaveMinimum: input.canSaveMinimum ?? false,
+    fx: {
+      currencies: [...foreign].sort(),
+      manual: settings.ok ? settings.data.fxRates : {},
+    },
     empty,
     cash,
     forecast,
