@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReportTable } from '../../apps/automations/report';
 import { countOpenReviews } from '../../facts/reviews';
+import { formatDay } from '../../format/display';
 import { moneyText } from '../../ledger/shape';
 import { readCartera } from '../../payments/cartera-read';
+import { readDefaultTermDays } from '../../payments/terms';
 import { readMonthlyPnl, sumRows } from '../../statements/monthly';
 import { readPromisedVsInvoiced } from '../promised/read';
 import { reviewAccounting } from '../review/store';
@@ -36,7 +38,10 @@ async function carteraSection(
   today: string,
   detail: boolean,
 ): Promise<ReportSection> {
-  const c = await readCartera(db, { today });
+  // El mismo plazo por defecto que usa la pantalla de Cartera: sin él, las facturas
+  // que el programa contable trae sin plazo salen «Sin plazo» y nunca vencidas.
+  const term = await readDefaultTermDays(db).catch(() => null);
+  const c = await readCartera(db, { today, ...(term ? { defaultTermDays: term } : {}) });
   const k = c.kpis;
   const clients = [...c.clients].filter((x) => x.open > 0).sort((a, b) => b.open - a.open);
   const tables: ReportTable[] = [
@@ -98,14 +103,20 @@ async function carteraSection(
       rows: open.map((i) => [
         i.docNumber,
         i.clientName,
-        i.issuedOn,
-        i.dueOn ?? 'Sin plazo',
+        formatDay(i.issuedOn),
+        i.dueOn
+          ? `${formatDay(i.dueOn)}${i.dueBasis === 'plazo_supuesto' ? ' *' : ''}`
+          : 'Sin plazo',
         i.daysOverdue !== null && i.daysOverdue > 0 ? i.daysOverdue : null,
         i.balance,
       ]),
       totals: ['Total', '', '', '', null, open.reduce((s, i) => s + i.balance, 0)],
     });
   }
+  if (detail && c.invoices.some((i) => i.balance > 0 && i.dueBasis === 'plazo_supuesto'))
+    notes.push(
+      `* Factura sin plazo en el programa contable: vence a los ${term} días de emitida, el plazo por defecto de la empresa.`,
+    );
   if (c.currency !== 'COP') notes.push(`Las cifras de cartera están en ${c.currency}.`);
   return {
     title: 'Cartera',
@@ -204,8 +215,8 @@ async function payablesSection(
           .map((r) => [
             String(r.doc_number ?? ''),
             String(r.supplier_name ?? 'Sin nombre'),
-            String(r.issue_date ?? ''),
-            r.due_date ? String(r.due_date) : 'Sin plazo',
+            r.issue_date ? formatDay(String(r.issue_date)) : '',
+            r.due_date ? formatDay(String(r.due_date)) : 'Sin plazo',
             PAYABLE_STATUS[String(r.status)] ?? String(r.status),
             num(r),
           ]),

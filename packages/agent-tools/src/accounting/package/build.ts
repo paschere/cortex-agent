@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { countOpenReviews } from '../../facts/reviews';
 import { moneyText } from '../../ledger/shape';
 import { readCartera } from '../../payments/cartera-read';
+import { readDefaultTermDays } from '../../payments/terms';
 import { monthlyMarkdown, readMonthlyPnl } from '../../statements/monthly';
 import { readPromisedVsInvoiced } from '../promised/read';
 import { reviewAccounting } from '../review/store';
@@ -42,7 +43,8 @@ async function section(title: string, run: () => Promise<string>): Promise<Packa
 }
 
 async function carteraSection(db: SupabaseClient, today: string): Promise<string> {
-  const c = await readCartera(db, { today });
+  const term = await readDefaultTermDays(db).catch(() => null);
+  const c = await readCartera(db, { today, ...(term ? { defaultTermDays: term } : {}) });
   const k = c.kpis;
   const lines = [
     `Por cobrar: **${cop(k.outstanding.value, c.currency)}** en ${k.outstanding.openInvoices} factura(s) abiertas. Vencido: **${cop(k.overdue.value, c.currency)}** (${k.overdue.invoices} factura(s)). Cobrado este mes: ${cop(k.collectedMonth.value, c.currency)}.${k.dso.value !== null ? ` Días promedio de cobro: ${k.dso.value}.` : ''}`,
