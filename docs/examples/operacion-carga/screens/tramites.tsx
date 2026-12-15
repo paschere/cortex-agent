@@ -64,6 +64,7 @@ export default function Tramites() {
 
   return (
     <Pantalla
+      activa="tramites"
       titulo="Trámites DIAN"
       sub="Qué hay que presentar, de qué vuelo y cuánto falta. Cortex no envía nada a la DIAN: tú lo cargas en MUISCA."
     >
@@ -127,8 +128,8 @@ export default function Tramites() {
                   </div>
                   <div className="oc-btns">
                     {t.vueloId ? (
-                      <Boton chico onClick={() => irA('vuelo', { vuelo: t.vueloId })} icono={<Plane size={15} />}>
-                        Abrir vuelo
+                      <Boton chico onClick={() => irA('vuelo', { vuelo: t.vueloId, tab: 'tramites' })} icono={<Plane size={15} />}>
+                        {esActivo(t) && puede ? 'Preparar' : 'Abrir vuelo'}
                       </Boton>
                     ) : null}
                   </div>

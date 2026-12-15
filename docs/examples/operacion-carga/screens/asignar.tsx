@@ -185,7 +185,7 @@ function NuevaTarea({ personas, cargandoPersonas, lugares, vuelos, onCreada }: {
         {lugares.length ? (
           <div className="oc-chips" aria-label="Lugares usados">
             {lugares.slice(0, 8).map((l) => (
-              <button key={l} type="button" className="oc-btn chico suave" onClick={() => (!desde.trim() ? setDesde(l) : setHasta(l))}>
+              <button key={l} type="button" className="oc-btn chico" onClick={() => (!desde.trim() ? setDesde(l) : setHasta(l))}>
                 {l}
               </button>
             ))}

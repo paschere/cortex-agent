@@ -25,6 +25,7 @@ import {
 import { getAppLimits } from './limits';
 import type { AutomationEvent, Values } from './match';
 import {
+  adaptSet,
   applyRelatedPlan,
   applyRollupPlan,
   type RuleAttribution,
@@ -712,7 +713,8 @@ async function runAction(a: ActionRun): Promise<string> {
     case 'create_row': {
       const target = await getTrackerBySlug(db, action.tracker);
       if (!target) throw new Error(`La tabla «${action.tracker}» ya no existe.`);
-      const values = renderValues(action.values, ctx);
+      // Un texto hecho sólo de dígitos (guía, manifiesto, NIT) vuelve a ser texto si el campo lo es.
+      const values = adaptSet(target.fields, renderValues(action.values, ctx));
       const row = await upsertRow(db, {
         tracker: target,
         values,

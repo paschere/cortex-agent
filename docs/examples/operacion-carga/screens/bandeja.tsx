@@ -110,7 +110,8 @@ export default function Bandeja() {
 
   return (
     <Pantalla
-      titulo="Bandeja"
+      activa="bandeja"
+      titulo="Mi bandeja"
       sub={`${fechaLarga(hoy)} · tu día documental, se actualiza solo cada 30 segundos`}
       acciones={
         <Boton onClick={() => void refresh()} icono={<RefreshCw size={16} />}>

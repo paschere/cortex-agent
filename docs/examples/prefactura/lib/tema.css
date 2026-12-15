@@ -1364,3 +1364,99 @@ select.celda {
 .barra-lote ~ .brindis {
   bottom: 108px;
 }
+
+/* Lo que viene de Operación: vuelos en camino y guías que llegaron sin manifiesto */
+.llegadas {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.llegada,
+.llegada-caja {
+  width: 100%;
+  border: 0;
+  border-radius: 18px;
+  background: var(--ficha);
+  box-shadow: var(--sombra);
+}
+.llegada {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  text-align: left;
+  color: var(--tinta);
+}
+button.llegada {
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.llegada-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--azul-suave);
+  color: var(--azul);
+}
+.llegada-ic.ambar {
+  background: var(--ambar-suave);
+  color: var(--ambar);
+}
+.llegada-tx {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.llegada-tx .tenue {
+  font-size: 13px;
+}
+.llegada-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px 10px 64px;
+}
+.llegada-lista li {
+  display: grid;
+  grid-template-columns: 90px 170px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--linea);
+}
+.llegada-lista .clientes {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.llegada-lista .der {
+  text-align: right;
+}
+@media (max-width: 720px) {
+  .llegada.falta {
+    flex-wrap: wrap;
+  }
+  .llegada.falta .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .llegada-lista {
+    padding-left: 16px;
+  }
+  .llegada-lista li {
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+  }
+  .llegada-lista li > :nth-child(2) {
+    text-align: right;
+  }
+  .llegada-lista .der,
+  .llegada-lista .clientes {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+}

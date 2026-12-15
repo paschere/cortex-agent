@@ -84,8 +84,10 @@ export function BarraSinSenal({ alVaciar }: { alVaciar?: () => void }) {
 
   if (!sinRed && esperando === 0 && !buzon.failed) return null;
   const falla = buzon.failed > 0;
-  const texto = esperando
-    ? `${esperando} ${esperando === 1 ? 'cambio esperando' : 'cambios esperando'} señal`
+  const texto = sinRed
+    ? 'Sin señal, puedes seguir'
+    : esperando
+    ? `Enviando ${esperando} ${esperando === 1 ? 'cambio' : 'cambios'}`
     : falla
       ? `${buzon.failed} ${buzon.failed === 1 ? 'cambio no se pudo enviar' : 'cambios no se pudieron enviar'}`
       : 'Sin señal';
@@ -96,15 +98,17 @@ export function BarraSinSenal({ alVaciar }: { alVaciar?: () => void }) {
         <b>{texto}</b>
         <small>
           {sinRed
-            ? 'Sin señal: sigue trabajando, todo queda guardado en tu celular y se envía solo.'
+            ? esperando
+              ? `${esperando} ${esperando === 1 ? 'cambio guardado' : 'cambios guardados'} en tu celular. Se ${esperando === 1 ? 'envía solo' : 'envían solos'}.`
+              : 'Todo queda guardado en tu celular.'
             : esperando
-              ? 'Hay señal. Enviando lo guardado…'
+              ? 'Ya hay señal.'
               : 'Toca Reintentar.'}
         </small>
       </span>
-      <Boton
+      {sinRed && !falla ? null : <Boton
         chico
-        disabled={reintentando || (sinRed && !esperando && !falla)}
+        disabled={reintentando}
         icono={<RefreshCw size={15} />}
         onClick={async () => {
           setReintentando(true);
@@ -116,7 +120,7 @@ export function BarraSinSenal({ alVaciar }: { alVaciar?: () => void }) {
         }}
       >
         Reintentar
-      </Boton>
+      </Boton>}
     </div>
   );
 }

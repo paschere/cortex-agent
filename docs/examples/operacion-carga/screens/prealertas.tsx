@@ -299,7 +299,7 @@ export default function Prealertas() {
   };
 
   return (
-    <Pantalla titulo="Prealertas" sub="Lo que anuncian los clientes antes de que llegue el vuelo: se lee, se revisa y se cruza.">
+    <Pantalla activa="prealertas" titulo="Prealertas" sub="Lo que anuncian los clientes antes de que llegue el vuelo: se lee, se revisa y se cruza.">
       <FaltaAplicar faltan={faltan} />
 
       <div className="oc-kpis">

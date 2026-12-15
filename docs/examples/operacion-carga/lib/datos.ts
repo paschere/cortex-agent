@@ -301,7 +301,17 @@ export interface Equipo {
   foto: Archivo[];
   fueraDeZona: string;
   creado: string;
+  /** Alquiler: cómo se cobra (vacío = por uso), desde y hasta cuándo se usó, y unidades cobradas. */
+  unidad: string;
+  inicioUso: number | null;
+  finUso: number | null;
+  unidades: number | null;
 }
+
+const ms = (v: unknown): number | null => {
+  const t = Date.parse(T(v));
+  return Number.isNaN(t) ? null : t;
+};
 
 export function aEquipo(r: SdkRow): Equipo {
   const v = r.values;
@@ -322,6 +332,10 @@ export function aEquipo(r: SdkRow): Equipo {
     foto: archivos(v.foto),
     fueraDeZona: T(v.fuera_de_zona),
     creado: r.created_at,
+    unidad: T(v.unidad_cobro),
+    inicioUso: ms(v.inicio_uso),
+    finUso: ms(v.fin_uso),
+    unidades: nul(v.unidades),
   };
 }
 
@@ -394,6 +408,7 @@ export interface Tarifa {
   moneda: string;
   tarifa: number;
   etiqueta: string;
+  unidad: string;
 }
 
 export function aTarifa(r: SdkRow): Tarifa {
@@ -405,6 +420,7 @@ export function aTarifa(r: SdkRow): Tarifa {
     moneda: T(v.moneda) || 'COP',
     tarifa: N(v.tarifa),
     etiqueta: T(v.etiqueta) || r.label,
+    unidad: T(v.unidad_cobro),
   };
 }
 

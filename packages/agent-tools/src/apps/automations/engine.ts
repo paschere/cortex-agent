@@ -261,9 +261,14 @@ export function renderValues(
     if (typeof v === 'number') out[k] = v;
     else {
       const rendered = renderRaw(v, ctx);
-      // Una plantilla de una sola variable que da un número sigue siendo número.
+      // Una plantilla de una sola variable que da un número sigue siendo número,
+      // salvo los que son identificadores: «0571…» perdería el cero y más de 15
+      // dígitos perderían exactitud.
       out[k] =
-        /^\s*\{\{[^{}]+\}\}\s*$/.test(v) && rendered !== '' && Number.isFinite(Number(rendered))
+        /^\s*\{\{[^{}]+\}\}\s*$/.test(v) &&
+        rendered !== '' &&
+        Number.isFinite(Number(rendered)) &&
+        !/^\s*(0\d|\d{16})/.test(rendered)
           ? Number(rendered)
           : rendered;
     }

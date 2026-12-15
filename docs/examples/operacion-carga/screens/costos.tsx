@@ -224,11 +224,12 @@ function Tarifario({ d, onCambio }: { d: Datos; onCambio: () => Promise<void> })
       {!lista.length ? (
         <div className="oc-vacio"><strong>{d.tarifas.length ? 'Ninguna tarifa coincide' : 'El tarifario está vacío'}</strong>Agrega la primera con «Nueva tarifa».</div>
       ) : (
-        <Tabla columnas={[{ t: 'Equipo' }, { t: 'Proveedor' }, { t: 'Moneda' }, { t: 'Tarifa', n: true }, { t: '' }]}>
+        <Tabla columnas={[{ t: 'Equipo' }, { t: 'Proveedor' }, { t: 'Moneda' }, { t: 'Tarifa', n: true }, { t: 'Se cobra' }, { t: '' }]}>
           {lista.map((t) => (
             <tr key={t.id}>
               <td><b>{t.equipo}</b></td><td>{t.proveedor}</td><td>{t.moneda}</td>
               <td className="n"><b>{dinero(t.tarifa, t.moneda)}</b></td>
+              <td>{t.unidad || 'Por uso'}</td>
               <td><Boton chico tono="suave" onClick={() => setEditar(t)} aria-label="Editar" icono={<Pencil size={15} />} /></td>
             </tr>
           ))}
@@ -247,6 +248,7 @@ function FormTarifa({ t, onCerrar, onListo }: { t: Tarifa | null; onCerrar: () =
   const [prov, setProv] = useState(t?.proveedor ?? '');
   const [moneda, setMoneda] = useState(t?.moneda ?? 'COP');
   const [valor, setValor] = useState(t ? String(t.tarifa) : '');
+  const [unidad, setUnidad] = useState(t?.unidad || 'Por uso');
   const op = useOperacion();
   return (
     <Hoja titulo={t ? 'Editar tarifa' : 'Nueva tarifa'} onCerrar={onCerrar}>
@@ -257,9 +259,12 @@ function FormTarifa({ t, onCerrar, onListo }: { t: Tarifa | null; onCerrar: () =
           <Campo etiqueta="Moneda"><select value={moneda} onChange={(e) => setMoneda(e.target.value)}>{monedas.map((x) => <option key={x}>{x}</option>)}</select></Campo>
           <Campo etiqueta="Tarifa unitaria"><Numero valor={valor} onChange={setValor} /></Campo>
         </div>
+        <Campo etiqueta="¿Cómo lo cobran?" ayuda={unidad === 'Por uso' ? 'Un valor fijo cada vez que se usa.' : 'El tiempo se cuenta solo, desde que el operario lo pide hasta que lo devuelve.'}>
+          <div className="cp-opciones">{['Por uso', 'Por hora', 'Por turno', 'Por día'].map((u) => <button key={u} type="button" className="tu-op" aria-pressed={unidad === u} onClick={() => setUnidad(u)}>{u}</button>)}</div>
+        </Campo>
         {op.error ? <ErrorCaja mensaje={op.error} /> : null}
         <Boton tono="primario" disabled={op.ocupado || !equipo || !prov || !valor.trim()} onClick={async () => {
-          const v = { equipo, proveedor: prov, moneda, tarifa: N(valor) };
+          const v = { equipo, proveedor: prov, moneda, tarifa: N(valor), unidad_cobro: unidad };
           const ok = await op.correr(() => (t ? cortex.tables.update('tarifas_proveedores', t.id, v) : cortex.tables.insert('tarifas_proveedores', v)), 'Tarifa guardada.');
           if (ok) await onListo();
         }}>{op.ocupado ? 'Guardando…' : 'Guardar tarifa'}</Boton>

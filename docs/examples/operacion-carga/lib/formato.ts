@@ -110,7 +110,7 @@ export function minTxt(min: number | null | undefined): string {
   if (min === null || min === undefined || Number.isNaN(min)) return '—';
   const m = Math.round(Math.abs(min));
   const t = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
-  return min < 0 ? `-${t}` : t;
+  return min < 0 && m ? `-${t}` : t;
 }
 
 /** Segundos → HH:MM:SS para el cronómetro. */

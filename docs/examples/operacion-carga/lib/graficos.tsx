@@ -2,7 +2,7 @@ import { num } from './formato';
 
 /** Gráficos propios en HTML/SVG, sin dependencias. */
 
-export const ACENTO = '#0B7A8F';
+export const ACENTO = '#2b2b31';
 export const PALETA = [ACENTO, '#3B6CF0', '#16A37A', '#8a9bb0', '#E5484D', '#6a4cb0', '#5A6E82', '#E8A317'];
 
 export interface Dato {
@@ -40,7 +40,7 @@ export function Columnas({ datos, formato = (n: number) => num(n) }: { datos: Da
   return (
     <div style={{ overflowX: 'auto' }}>
       <svg width="100%" style={{ minWidth: Math.min(ancho, 320), maxHeight: 260 }} viewBox={`0 0 ${ancho} ${alto + 34}`} role="img" aria-label="Gráfico de columnas">
-        <line x1="0" x2={ancho} y1={alto} y2={alto} stroke="#c5d3e0" />
+        <line x1="0" x2={ancho} y1={alto} y2={alto} stroke="#d3d3d8" />
         {datos.map((d, i) => {
           const h = (d.valor / tope) * (alto - 18);
           return (
@@ -48,10 +48,10 @@ export function Columnas({ datos, formato = (n: number) => num(n) }: { datos: Da
               <rect x={i * w + w * 0.18} y={alto - h} width={w * 0.64} height={h} rx="7" fill={d.color ?? ACENTO}>
                 <title>{`${d.etiqueta}: ${formato(d.valor)}`}</title>
               </rect>
-              <text x={i * w + w / 2} y={alto - h - 4} textAnchor="middle" fontSize="10" fill="#26405a">
+              <text x={i * w + w / 2} y={alto - h - 4} textAnchor="middle" fontSize="10" fill="#3b3b41">
                 {d.valor ? formato(d.valor) : ''}
               </text>
-              <text x={i * w + w / 2} y={alto + 16} textAnchor="middle" fontSize="11" fill="#4c6178">
+              <text x={i * w + w / 2} y={alto + 16} textAnchor="middle" fontSize="11" fill="#5d5d65">
                 {d.etiqueta}
               </text>
             </g>
@@ -94,7 +94,7 @@ export function Dona({ datos, centro }: { datos: Dato[]; centro?: string }) {
             acum += frac;
             return el;
           })}
-        <text x="70" y="76" textAnchor="middle" fontSize="22" fontFamily="inherit" fontWeight="700" fill="#0F2236">
+        <text x="70" y="76" textAnchor="middle" fontSize="22" fontFamily="inherit" fontWeight="700" fill="#0a0a0b">
           {centro ?? num(total)}
         </text>
       </svg>
@@ -136,18 +136,18 @@ export function Area({ datos, formato = (n: number) => num(n), alto = 170 }: { d
       <svg width="100%" style={{ minWidth: Math.min(ancho, 320), maxHeight: 260 }} viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label="Gráfico de área">
         <defs>
           <linearGradient id="oc-area" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="#0B7A8F" stopOpacity=".35" />
-            <stop offset="1" stopColor="#0B7A8F" stopOpacity="0" />
+            <stop offset="0" stopColor="#2b2b31" stopOpacity=".35" />
+            <stop offset="1" stopColor="#2b2b31" stopOpacity="0" />
           </linearGradient>
         </defs>
         {datos.length > 1 ? <path d={`${linea} L${x(datos.length - 1)},${alto - 28} L${x(0)},${alto - 28} Z`} fill="url(#oc-area)" /> : null}
-        <path d={linea} fill="none" stroke="#0B7A8F" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={linea} fill="none" stroke="#2b2b31" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
         {datos.map((d, i) => (
           <g key={d.etiqueta}>
-            <circle cx={x(i)} cy={y(d.valor)} r="4.5" fill="#fff" stroke="#0B7A8F" strokeWidth="2.5">
+            <circle cx={x(i)} cy={y(d.valor)} r="4.5" fill="#fff" stroke="#2b2b31" strokeWidth="2.5">
               <title>{`${d.etiqueta}: ${formato(d.valor)}`}</title>
             </circle>
-            <text x={x(i)} y={alto - 8} textAnchor="middle" fontSize="11" fill="#4c6178">
+            <text x={x(i)} y={alto - 8} textAnchor="middle" fontSize="11" fill="#5d5d65">
               {d.etiqueta}
             </text>
           </g>

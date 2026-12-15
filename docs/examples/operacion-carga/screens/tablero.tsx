@@ -1,21 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, FileCheck2, Inbox, Plane, RefreshCw, ShieldAlert } from 'lucide-react';
-import { RESPALDO_VIVO_MS, aAtencion, aEvento, aVuelo, traerTodo, useCarga, useRol } from '../lib/datos';
+import { AlertTriangle, ArrowRight, ChevronRight, ClipboardCheck, Clock3, FileCheck2, Gauge, Inbox, Plane, PlaneLanding, RefreshCw, ShieldAlert } from 'lucide-react';
+import { RESPALDO_VIVO_MS, aAtencion, aEquipo, aEvento, aVuelo, traerTodo, useCarga, useRol } from '../lib/datos';
 import type { Atencion, Evento, Vuelo } from '../lib/datos';
-import { ESTADOS_VUELO, TONO_VUELO, tono } from '../lib/estados';
-import { fechaLarga, hhmm, kg, minTxt } from '../lib/formato';
-import { difMinutos, horaAhora, hoyBogota, minutosHasta, sumarDias } from '../lib/tiempo';
+import { fechaCorta, fechaLarga, hhmm, kg } from '../lib/formato';
+import { hoyBogota, sumarDias } from '../lib/tiempo';
+import { PASOS, SIN_LLEGAR, marchaDe } from '../lib/marcha';
+import { Filtros, Piden, Pliegue, Titulo } from '../lib/Calma';
+import type { Pide } from '../lib/Calma';
 import { Pista } from '../lib/Piezas';
-import { aTramite, esActivo, esDocumental, semaforo, useAhora } from '../lib/documental';
+import { aPlazo, aTramite, asegurarTramites, esActivo, esDocumental, leerEsquema, semaforo, useAhora } from '../lib/documental';
 import type { Tramite } from '../lib/documental';
 import { CuentaRegresiva, porVencimiento } from '../lib/PiezasDoc';
-import { Boton, Chip, ES_VIVO, ErrorCaja, Estado, Frase, Metrica, Pantalla, Tarjeta } from '../lib/ui';
+import { Boton, Chip, ErrorCaja, Estado, Metrica, Pantalla, Tarjeta } from '../lib/ui';
 
 /**
- * TABLERO — inicio del supervisor, documental y gerencia.
- * Línea de tiempo del día, estado de cada vuelo, retrasos, diferencias fuera de
- * margen, atenciones por aprobar y eventos críticos. Se actualiza en vivo.
+ * VUELOS DE HOY — inicio de supervisor, documental y gerencia. Arriba, lo que necesita a alguien ahora;
+ * debajo, cada vuelo en un renglón con una frase que dice cómo va. Lo demás (cifras, línea de tiempo,
+ * documentos, eventos) está a un toque. Se actualiza solo.
  */
 
 const CADA = RESPALDO_VIVO_MS;
@@ -28,17 +30,22 @@ interface Datos {
   eventos: Evento[];
   /** null = la tabla de trámites todavía no existe (datos sin aplicar). */
   tramites: Tramite[] | null;
+  /** Equipos en uso por atención, para decir qué tiene cada vuelo. */
+  equipos: Map<string, number>;
 }
 
 async function cargar(): Promise<Datos> {
-  const [vs, ea, pa, rec, ev, trs] = await Promise.all([
+  const [vs, ea, pa, rec, ev, trs, eq] = await Promise.all([
     traerTodo('vuelos', { order: { field: 'fecha', dir: 'desc' } }, 500),
     cortex.tables.query('atenciones', { where: { estado: 'En atención' }, limit: 100 }),
     cortex.tables.query('atenciones', { where: { estado: 'Por aprobar' }, limit: 100 }),
     cortex.tables.query('atenciones', { order: { field: 'created_at', dir: 'desc' }, limit: 150 }),
     cortex.tables.query('eventos_operacion', { where: { estado: 'Abierto' }, limit: 100 }),
     traerTodo('tramites_dian', { order: { field: 'created_at', dir: 'desc' } }, 400).then((r) => r.map(aTramite)).catch((): Tramite[] | null => null),
+    cortex.tables.query('equipos_usados', { order: { field: 'created_at', dir: 'desc' }, limit: 200 }).then((r) => r.rows.map(aEquipo)).catch(() => []),
   ]);
+  const equipos = new Map<string, number>();
+  for (const e of eq) equipos.set(e.atencionId, (equipos.get(e.atencionId) ?? 0) + (e.cantidad || 1));
   return {
     vuelos: vs.map(aVuelo),
     enAtencion: ea.rows.map(aAtencion),
@@ -46,13 +53,11 @@ async function cargar(): Promise<Datos> {
     fueraMargen: rec.rows.map(aAtencion).filter((a) => (a.fueraDeMargen || a.fueraDeZona) && a.estado !== 'Aprobada'),
     eventos: ev.rows.map(aEvento),
     tramites: trs,
+    equipos,
   };
 }
 
 const irA = (screen: string, prefill?: Record<string, string | number>) => void cortex.nav.go({ screen, prefill }).catch(() => undefined);
-
-/** Minutos de retraso de la hora estimada actual frente a la programada. */
-const retraso = (v: Vuelo): number => (v.hora && v.horaActual ? (difMinutos(v.hora, v.horaActual) ?? 0) : 0);
 
 export default function Tablero() {
   const hoy = hoyBogota();
@@ -68,31 +73,16 @@ export default function Tablero() {
     () => (data?.vuelos ?? []).filter((v) => v.fecha < hoy && !['Cerrado', 'Cancelado'].includes(v.estado)),
     [data, hoy],
   );
-  const conteo = useMemo(() => {
-    const c: Record<string, number> = {};
-    for (const v of [...vuelosHoy, ...abiertosAntes]) c[v.estado] = (c[v.estado] ?? 0) + 1;
-    return c;
-  }, [vuelosHoy, abiertosAntes]);
-
-  const retrasados = useMemo(
-    () =>
-      [...vuelosHoy, ...abiertosAntes].filter((v) => {
-        if (['Cerrado', 'Cancelado', 'Recibido', 'En atención'].includes(v.estado)) return false;
-        const min = minutosHasta(v.fecha, v.horaActual);
-        const sinLlegar = ['Programado', 'En camino', 'Demorado'].includes(v.estado);
-        return v.estado === 'Demorado' || retraso(v) >= 15 || (sinLlegar && min !== null && min < -15);
-      }),
-    [vuelosHoy, abiertosAntes],
-  );
+  const todos = useMemo(() => [...abiertosAntes, ...vuelosHoy], [abiertosAntes, vuelosHoy]);
+  const retrasados = useMemo(() => todos.filter((v) => marchaDe(v, ahora).tarde), [todos, ahora]);
 
   const ultimosDias = useMemo(() => {
     const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy, i - 6));
     const cuenta = (f: (v: Vuelo) => boolean) => dias.map((d) => (data?.vuelos ?? []).filter((v) => v.fecha === d && f(v)).length);
     return { vuelos: cuenta(() => true), kilos: dias.map((d) => (data?.vuelos ?? []).filter((v) => v.fecha === d).reduce((a, v) => a + (v.kilosRec ?? 0), 0)) };
   }, [data, hoy]);
-  const sinTomar = [...vuelosHoy, ...abiertosAntes].filter((v) => v.estado === 'Aterrizó');
+  const sinTomar = todos.filter((v) => v.estado === 'Aterrizó');
   const criticos = (data?.eventos ?? []).filter((e) => e.critico);
-  const horaTxt = horaAhora();
   const vacio = !data;
   const activos = (data?.tramites ?? []).filter(esActivo).sort(porVencimiento);
   const urgentes = activos.filter((t) => {
@@ -101,27 +91,64 @@ export default function Tablero() {
   });
   const conInconsistencias = (data?.vuelos ?? []).filter((v) => v.inconsistencias > 0 && v.estado !== 'Cancelado');
 
+  // Los plazos de la DIAN arrancan solos apenas el vuelo aterriza o termina de descargar.
+  const revisados = useRef(new Set<string>());
+  useEffect(() => {
+    if (!data?.tramites || (rol !== 'documental' && rol !== 'supervisor')) return;
+    const faltan = todos.filter((v) => {
+      const clave = `${v.id}:${v.estado}:${v.finDescargueHora}`;
+      if (SIN_LLEGAR.includes(v.estado) || ['Cerrado', 'Cancelado'].includes(v.estado) || revisados.current.has(clave)) return false;
+      revisados.current.add(clave);
+      return true;
+    });
+    if (!faltan.length) return;
+    void (async () => {
+      const [plazos, esq] = await Promise.all([cortex.tables.query('plazos_dian', { limit: 50 }).then((r) => r.rows.map(aPlazo)), leerEsquema()]);
+      let creados = 0;
+      for (const v of faltan) creados += await asegurarTramites(v, plazos, esq);
+      if (creados) await refresh();
+    })().catch(() => undefined);
+  }, [data, rol, todos, refresh]);
+
   const [filtro, setFiltro] = useState<Filtro>('todos');
-  const enAtencionHoy = vuelosHoy.filter((v) => v.estado === 'En atención');
-  const visibles = useMemo(() => {
-    const todos = [...abiertosAntes, ...vuelosHoy];
-    if (filtro === 'sin-tomar') return todos.filter((v) => v.estado === 'Aterrizó');
-    if (filtro === 'en-atencion') return todos.filter((v) => v.estado === 'En atención');
-    if (filtro === 'atrasados') return retrasados;
-    return null;
-  }, [filtro, vuelosHoy, abiertosAntes, retrasados]);
-  const alternar = (f: Filtro) => setFiltro((x) => (x === f ? 'todos' : f));
-  const atrasados = retrasados.length;
-  const partes: string[] = [];
-  void partes;
-  const hayExcepcion = atrasados + sinTomar.length + criticos.length + (data?.porAprobar.length ?? 0) > 0;
-  const costoHoy = 0;
-  void costoHoy;
+  const grupos = useMemo(() => {
+    const en = todos.filter((v) => ['Aterrizó', 'En atención', 'Recibido'].includes(v.estado));
+    const vienen = todos.filter((v) => SIN_LLEGAR.includes(v.estado));
+    return { en, vienen, listos: todos.filter((v) => !en.includes(v) && !vienen.includes(v)) };
+  }, [todos]);
+  const tramiteDe = (v: Vuelo) => activos.find((t) => t.vueloId === v.id);
+  const atencionDe = (v: Vuelo) => data?.enAtencion.find((a) => a.vueloId === v.id) ?? data?.porAprobar.find((a) => a.vueloId === v.id);
+  const lista = (vs: Vuelo[]) => (
+    <ul className="cm-ficha cm-vuelos">
+      {vs.map((v) => (
+        <FilaVuelo key={v.id} v={v} ahora={ahora} anterior={v.fecha < hoy} tramite={tramiteDe(v)} equipos={data?.equipos.get(atencionDe(v)?.id ?? '') ?? 0} />
+      ))}
+    </ul>
+  );
+
+  const supervisa = rol === 'supervisor';
+  const piden: Pide[] = [
+    ...sinTomar.map((v): Pide => ({ id: `st-${v.id}`, tono: 'bad', icono: <PlaneLanding size={19} />, titulo: `${v.numero} aterrizó y nadie lo ha tomado`, detalle: [v.llegadaHora ? `Llegó a las ${hhmm(v.llegadaHora)}` : '', v.posicion ? `Posición ${v.posicion}` : '', v.asignados ? `Le toca a ${v.asignados}` : ''].filter(Boolean).join(' · '), boton: rol === 'gerencia' ? 'Ver vuelo' : v.asignados ? 'Cambiar persona' : 'Asignar a alguien', ir: () => irA(rol === 'gerencia' ? 'vuelo' : 'asignar', { vuelo: v.id }) })),
+    ...urgentes.map((t): Pide => {
+      const x = semaforo(t, ahora);
+      return { id: `tr-${t.id}`, tono: x.vencido ? 'bad' : 'warn', icono: <Clock3 size={19} />, titulo: `${t.tramite} de ${t.vuelo}`, detalle: `DIAN · ${x.texto}`, boton: esDocumental(rol) ? 'Preparar' : 'Ver', ir: () => irA('vuelo', { vuelo: t.vueloId, tab: 'tramites' }) };
+    }),
+    ...criticos.map((e): Pide => ({ id: `ev-${e.id}`, tono: 'bad', icono: <ShieldAlert size={19} />, titulo: `${e.tipo}${e.vuelo ? ` en ${e.vuelo}` : ''}`, detalle: [e.descripcion, e.operario, hhmm(e.hora)].filter(Boolean).join(' · '), boton: rol === 'documental' ? 'Ver vuelo' : 'Revisar', ir: () => (rol === 'documental' ? irA('vuelo', { vuelo: e.vueloId }) : irA('eventos')) })),
+    ...(data?.porAprobar.length
+      ? [{ id: 'pa', tono: 'warn', icono: <ClipboardCheck size={19} />, titulo: data.porAprobar.length === 1 ? `${data.porAprobar[0]?.vuelo} está contado y falta cerrarlo` : `${data.porAprobar.length} vuelos contados y sin cerrar`, detalle: data.porAprobar.map((a) => a.vuelo).join(', '), ...(supervisa ? { boton: 'Revisar y cerrar', ir: () => irA('aprobar') } : {}) } as Pide]
+      : []),
+  ];
+  const n = (k: number, uno: string, varios: string) => `${k} ${k === 1 ? uno : varios}`;
 
   return (
     <Pantalla activa="tablero"
-      titulo="Tablero"
-      sub={fechaLarga(hoy)}
+      titulo="Vuelos de hoy"
+      sub={
+        <>
+          {fechaLarga(hoy)}
+          {data ? ` · ${n(vuelosHoy.length, 'vuelo', 'vuelos')}, ${n(grupos.en.length, 'en tierra', 'en tierra')}, ${n(grupos.vienen.length, 'por llegar', 'por llegar')}` : ''}
+        </>
+      }
       acciones={
         <>
           {esDocumental(rol) ? (
@@ -136,69 +163,56 @@ export default function Tablero() {
       }
     >
       {error && data ? <ErrorCaja mensaje={`No se pudo actualizar: ${error}`} reintentar={() => void refresh()} /> : null}
+      <Piden lista={piden} />
 
-      {data ? (
-        <Frase tono={atrasados || sinTomar.length || criticos.length ? 'bad' : data.porAprobar.length ? 'warn' : 'good'} icono={hayExcepcion ? <AlertTriangle size={20} /> : <CheckCircle2 size={20} />}>
-          Hoy: <b>{vuelosHoy.length} {vuelosHoy.length === 1 ? 'vuelo' : 'vuelos'}</b>
-          {atrasados ? <>, <b>{atrasados} {atrasados === 1 ? 'atrasado' : 'atrasados'}</b></> : ', ninguno atrasado'}
-          {sinTomar.length ? <>, <b>{sinTomar.length} sin tomar</b></> : null}
-          {data.porAprobar.length ? <>, <b>{data.porAprobar.length} por aprobar</b></> : null}
-          {criticos.length ? <>, <b>{criticos.length} {criticos.length === 1 ? 'evento crítico' : 'eventos críticos'}</b></> : null}.
-          {!hayExcepcion ? ' Todo en orden.' : ' Toca una cifra para ver cuáles.'}
-        </Frase>
-      ) : null}
+      <Estado
+        cargando={loading}
+        error={error}
+        vacio={vacio || !todos.length}
+        tituloVacio="No hay vuelos para hoy"
+        textoVacio={<p>Cuando se registren los vuelos del día, aparecen aquí por hora de llegada.</p>}
+        reintentar={() => void refresh()}
+      >
+        <Filtros
+          valor={filtro}
+          onChange={setFiltro}
+          opciones={[
+            { id: 'todos', texto: 'Todos', n: todos.length },
+            { id: 'en', texto: 'En tierra', n: grupos.en.length },
+            { id: 'vienen', texto: 'Por llegar', n: grupos.vienen.length },
+            { id: 'atrasados', texto: 'Demorados', n: retrasados.length },
+            { id: 'listos', texto: 'Terminados', n: grupos.listos.length },
+          ]}
+        />
+        {filtro === 'todos' ? (
+          <>
+            {grupos.en.length ? <><Titulo>En tierra</Titulo>{lista(grupos.en)}</> : null}
+            {grupos.vienen.length ? <><Titulo>Por llegar</Titulo>{lista(grupos.vienen)}</> : null}
+            {grupos.listos.length ? <><Titulo>Terminados</Titulo>{lista(grupos.listos)}</> : null}
+          </>
+        ) : (
+          <div style={{ marginTop: 14 }}>
+            {(filtro === 'atrasados' ? retrasados : grupos[filtro]).length ? lista(filtro === 'atrasados' ? retrasados : grupos[filtro]) : <p className="oc-sub">Ninguno por ahora.</p>}
+          </div>
+        )}
+      </Estado>
 
-      <div className="oc-kpis" style={{ marginTop: error && data ? 14 : 0 }}>
-        <Metrica etiqueta="Vuelos de hoy" valor={vuelosHoy.length} spark={ultimosDias.vuelos} pista="Últimos 7 días" onClick={() => setFiltro('todos')} activo={filtro === 'todos'} />
-        <Metrica etiqueta="Avance del día" valor={`${vuelosHoy.filter((v) => ['Recibido', 'Cerrado'].includes(v.estado)).length} de ${vuelosHoy.length}`} anillo={vuelosHoy.length ? (vuelosHoy.filter((v) => ['Recibido', 'Cerrado'].includes(v.estado)).length / vuelosHoy.length) * 100 : 0} pista="Vuelos recibidos o cerrados" />
-        <Metrica etiqueta="Atrasados" valor={atrasados} tono={atrasados ? 'bad' : undefined} onClick={() => alternar('atrasados')} activo={filtro === 'atrasados'} pista={atrasados ? 'Ver cuáles' : 'Todo en hora'} />
-        <Metrica etiqueta="Sin tomar" valor={sinTomar.length} tono={sinTomar.length ? 'bad' : undefined} onClick={() => alternar('sin-tomar')} activo={filtro === 'sin-tomar'} pista="Aterrizaron" />
-        <Metrica etiqueta="En atención" valor={data?.enAtencion.length ?? 0} tono="info" onClick={() => alternar('en-atencion')} activo={filtro === 'en-atencion'} />
-        <Metrica etiqueta="Por aprobar" valor={data?.porAprobar.length ?? 0} tono={data?.porAprobar.length ? 'warn' : undefined} onClick={() => irA('aprobar')} pista="Abrir la cola" />
-        <Metrica etiqueta="Críticos abiertos" valor={criticos.length} tono={criticos.length ? 'bad' : undefined} onClick={() => irA('eventos')} pista="Abrir eventos" />
-      </div>
-
-      {visibles ? (
-        <div className="oc-sec">
-          <Tarjeta titulo={filtro === 'sin-tomar' ? 'Aterrizaron y nadie los ha tomado' : filtro === 'en-atencion' ? 'En atención ahora' : 'Vuelos atrasados'} derecha={<Boton chico tono="suave" onClick={() => setFiltro('todos')}>Quitar filtro</Boton>}>
-            {!visibles.length ? <p className="oc-sub">Ninguno por ahora.</p> : <ul className="oc-lista">{visibles.map((v) => <FilaVuelo key={v.id} v={v} anterior={v.fecha < hoy} resaltar={retrasados.includes(v) || v.estado === 'Aterrizó'} />)}</ul>}
-          </Tarjeta>
+      <Titulo>Más del día</Titulo>
+      <Pliegue titulo="Línea de tiempo" icono={<Plane size={18} />} nota="Los vuelos hora por hora">
+        {vuelosHoy.length ? <Pista vuelos={vuelosHoy} onAbrir={(v) => irA('vuelo', { vuelo: v.id })} /> : <p className="oc-sub">No hay vuelos para hoy.</p>}
+      </Pliegue>
+      <Pliegue titulo="Cifras del día" icono={<Gauge size={18} />} nota={`${grupos.listos.length} de ${todos.length} terminados`}>
+        <div className="oc-kpis">
+          <Metrica etiqueta="Vuelos de hoy" valor={vuelosHoy.length} spark={ultimosDias.vuelos} pista="Últimos 7 días" />
+          <Metrica etiqueta="Kilos recibidos" valor={kg(ultimosDias.kilos[6] ?? 0)} spark={ultimosDias.kilos} pista="Últimos 7 días" />
+          <Metrica etiqueta="Demorados" valor={retrasados.length} tono={retrasados.length ? 'bad' : undefined} />
+          <Metrica etiqueta="Sin tomar" valor={sinTomar.length} tono={sinTomar.length ? 'bad' : undefined} />
+          <Metrica etiqueta="En atención" valor={data?.enAtencion.length ?? 0} tono="info" />
+          <Metrica etiqueta="Por cerrar" valor={data?.porAprobar.length ?? 0} tono={data?.porAprobar.length ? 'warn' : undefined} />
+          <Metrica etiqueta="Eventos críticos" valor={criticos.length} tono={criticos.length ? 'bad' : undefined} />
         </div>
-      ) : null}
-
-      <div className="oc-sec">
-        <h2>
-          <Plane size={20} /> Gantt del día
-        </h2>
-        <Estado
-          cargando={loading}
-          error={error}
-          vacio={vacio || (!vuelosHoy.length && !abiertosAntes.length)}
-          tituloVacio="No hay vuelos para hoy"
-          textoVacio={<p>Cuando el documental cree los vuelos del día, aparecerán aquí por hora.</p>}
-          reintentar={() => void refresh()}
-        >
-          {vuelosHoy.length ? <Pista vuelos={vuelosHoy} onAbrir={(v) => irA('vuelo', { vuelo: v.id })} /> : null}
-          <div style={{ height: 14 }} />
-          <Tarjeta titulo="Vuelo por vuelo" derecha={<span className="oc-sub">{enAtencionHoy.length ? `${enAtencionHoy.length} en atención` : 'Nada en atención'}</span>}>
-            <ul className="oc-lista">
-              {abiertosAntes.map((v) => (
-                <FilaVuelo key={v.id} v={v} anterior resaltar />
-              ))}
-              {lineaConAhora(vuelosHoy, horaTxt).map((x) =>
-                x.ahora ? (
-                  <li key="ahora" className="oc-ahora-linea" aria-label={`Ahora ${horaTxt}`}>
-                    AHORA {horaTxt}
-                  </li>
-                ) : (
-                  <FilaVuelo key={x.v.id} v={x.v} resaltar={retrasados.includes(x.v) || x.v.estado === 'Aterrizó'} />
-                ),
-              )}
-            </ul>
-          </Tarjeta>
-        </Estado>
-      </div>
-
+      </Pliegue>
+      <Pliegue titulo="Documentos, aprobaciones y eventos" icono={<FileCheck2 size={18} />} nota={`${n(activos.length, 'trámite activo', 'trámites activos')}`}>
       {data?.tramites ? (
         <div className="oc-sec">
           <Tarjeta
@@ -266,7 +280,7 @@ export default function Tablero() {
 
       <div className="oc-grid oc-g2 oc-sec">
         <Tarjeta
-          titulo="Por aprobar"
+          titulo="Por cerrar"
           derecha={
             data?.porAprobar.length ? (
               <Boton chico tono="suave" onClick={() => irA('aprobar')} icono={<ArrowRight size={15} />}>
@@ -341,62 +355,47 @@ export default function Tablero() {
           </Tarjeta>
         </div>
       ) : null}
+      </Pliegue>
     </Pantalla>
   );
 }
 
-type Filtro = 'todos' | 'atrasados' | 'sin-tomar' | 'en-atencion';
+type Filtro = 'todos' | 'en' | 'vienen' | 'atrasados' | 'listos';
 
-/** Mezcla el marcador «Ahora» en la lista de vuelos del día ordenada por hora. */
-function lineaConAhora(vs: Vuelo[], ahora: string): ({ v: Vuelo; ahora?: false } | { ahora: true })[] {
-  const out: ({ v: Vuelo; ahora?: false } | { ahora: true })[] = [];
-  let puesto = false;
-  for (const v of vs) {
-    if (!puesto && v.horaActual && hhmm(v.horaActual) > ahora) {
-      out.push({ ahora: true });
-      puesto = true;
-    }
-    out.push({ v });
-  }
-  if (!puesto && vs.length) out.push({ ahora: true });
-  return out;
-}
-
-function FilaVuelo({ v, anterior, resaltar }: { v: Vuelo; anterior?: boolean; resaltar?: boolean }) {
-  const r = retraso(v);
-  const sig = SIGUIENTE[v.estado];
-  const tomar = v.estado === 'Aterrizó';
-  const cls = resaltar ? (tomar || v.estado === 'Demorado' || r >= 15 ? 'bad' : 'hot') : v.estado === 'Cerrado' || v.estado === 'Recibido' ? 'normal' : '';
+function FilaVuelo({ v, ahora, anterior, tramite, equipos }: { v: Vuelo; ahora: number; anterior?: boolean; tramite?: Tramite; equipos: number }) {
+  const m = marchaDe(v, ahora);
+  const x = tramite ? semaforo(tramite, ahora) : null;
+  const quien = v.atendidoPor || v.asignados;
+  const llego = v.llegadaHora && !SIN_LLEGAR.includes(v.estado);
+  const cambio = !llego && v.hora && v.horaActual && hhmm(v.hora) !== hhmm(v.horaActual);
   return (
     <li>
-      <button type="button" className={`oc-fila ${cls}`} onClick={() => irA('vuelo', { vuelo: v.id })}>
-        <span className="h">{anterior ? fechaLarga(v.fecha).slice(0, 8) : hhmm(v.horaActual) || '—'}</span>
-        <span className="t">
+      <button type="button" className="cm-vuelo" onClick={() => irA('vuelo', { vuelo: v.id })}>
+        <span className="cm-hora">
+          {hhmm(llego ? v.llegadaHora : v.horaActual) || '—'}
+          <small>{anterior ? fechaCorta(v.fecha) : llego ? 'llegó' : cambio ? <s>{hhmm(v.hora)}</s> : 'estimada'}</small>
+        </span>
+        <span className="cm-dos">
           <b>{v.numero}</b>
-          <small>
-            {[v.aerolinea, v.origen, v.posicion ? `Posición ${v.posicion}` : '', v.kilosEsp > 0 ? kg(v.kilosEsp) : '', v.atendidoPor ? `Atiende ${v.atendidoPor}` : ''].filter(Boolean).join(' · ')}
-          </small>
+          <span>{[v.aerolinea, v.origen].filter(Boolean).join(' · ')}</span>
         </span>
-        <span className="d">
-          {r >= 5 ? <Chip tono="warn">+{minTxt(r)}</Chip> : null}
-          <Chip tono={tono(TONO_VUELO, v.estado)} vivo={ES_VIVO.has(v.estado)}>{v.estado}</Chip>
-        </span>
-        {sig && cls !== 'normal' ? (
-          <span className="sig">
-            <ArrowRight size={14} /> {tomar && v.llegadaHora ? `Aterrizó ${hhmm(v.llegadaHora)} · ${sig}` : sig}
+        <span className={`cm-va ${m.tono}`}>
+          <b>{m.frase}</b>
+          {m.pasos[0] ? (
+          <span className="cm-pasos" role="img" aria-label={PASOS.map((p, i) => `${p}: ${m.pasos[i] === 1 ? 'sí' : m.pasos[i] ? 'en eso' : 'no'}`).join(', ')}>
+            {m.pasos.map((p, i) => (
+              <i key={PASOS[i]} className={p === 1 ? 'si' : p ? 'va' : ''} style={p && p < 1 ? { ['--p' as string]: `${Math.round(p * 100)}%` } : undefined} />
+            ))}
           </span>
-        ) : null}
+          ) : null}
+        </span>
+        <span className="cm-dos cm-quien">
+          <b>{quien || (SIN_LLEGAR.includes(v.estado) ? 'Sin asignar' : '')}</b>
+          <span>{[v.palletsEsp ? `${v.palletsEsp} pallets` : kg(v.kilosEsp), equipos ? `${equipos} ${equipos === 1 ? 'equipo' : 'equipos'}` : ''].filter(Boolean).join(' · ')}</span>
+          {x && (x.vencido || x.porVencer) ? <span className={`cm-dian ${x.vencido ? 'bad' : ''}`}>DIAN: {x.texto.toLowerCase()}</span> : null}
+        </span>
+        <ChevronRight size={18} aria-hidden="true" color="#8b8b93" />
       </button>
     </li>
   );
 }
-
-/** Qué sigue en cada estado del vuelo. */
-const SIGUIENTE: Record<string, string> = {
-  Programado: 'Esperar llegada',
-  'En camino': 'Preparar posición y operarios',
-  Demorado: 'Avisar al operario de turno la nueva hora',
-  Aterrizó: 'Un operario debe tomarlo',
-  'En atención': 'Seguir el conteo',
-  Recibido: 'Aprobar y cerrar',
-};

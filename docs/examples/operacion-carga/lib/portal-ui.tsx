@@ -10,6 +10,7 @@ import { AlertCircle, AlertOctagon, AlertTriangle, CheckCircle2, CircleDot, Cloc
 import type { Tono } from './portal-datos';
 import './tema.css';
 import './vidrio.css';
+import './calma.css';
 import { MARCA, Reloj } from './vidrio';
 
 const ICONO: Record<Tono, ReactNode> = {

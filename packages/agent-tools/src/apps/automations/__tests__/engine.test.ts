@@ -75,6 +75,14 @@ describe('variables {{campo}}', () => {
       ),
     ).toEqual({ n: 5, peso: 12, t: 'Guía A' });
   });
+  it('renderValues no daña identificadores: ceros a la izquierda y más de 15 dígitos', () => {
+    expect(
+      renderValues(
+        { tel: '{{tel}}', largo: '{{largo}}', cero: '{{cero}}', dec: '{{dec}}' },
+        { after: { tel: '0571234', largo: '11657501234567890', cero: '0', dec: '0.5' } },
+      ),
+    ).toEqual({ tel: '0571234', largo: '11657501234567890', cero: 0, dec: 0.5 });
+  });
 });
 
 describe('disparadores', () => {

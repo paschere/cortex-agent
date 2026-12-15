@@ -338,7 +338,7 @@ export default function Centro() {
     <div ref={raiz} className={`cn-raiz ${tv ? 'tv' : ''} ${oscuro === 'si' ? 'oscuro' : ''}`}>
       <Pantalla activa="centro"
         clase={`centro ${tv ? 'tv' : ''} ${oscuro === 'si' ? 'oscuro' : ''}`}
-        titulo="Centro de atención"
+        titulo="En vivo"
         sub={tv ? `${fechaLarga(hoy)} · ${hhmm(new Date(ahora).toISOString())}` : `${fechaLarga(hoy)} · atención y novedades en vivo`}
         acciones={
           <>

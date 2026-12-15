@@ -43,6 +43,7 @@ import {
   todo,
 } from '../lib/datos';
 import { cop, dia, entero, hoyIso, kg, tarifaTxt, trmTxt, usd } from '../lib/formato';
+import { type Llegada, Llegadas, cargarLlegadas, pasarAManifiesto } from '../lib/llegadas';
 import { Pegar, mensaje } from '../lib/pegar';
 import '../lib/tema.css';
 
@@ -213,6 +214,8 @@ export default function Prefactura() {
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [acciones, setAcciones] = useState<string[] | null>(null);
+  const [llegadas, setLlegadas] = useState<Llegada[]>([]);
+  const [rol, setRol] = useState('');
   const [buscar, setBuscar] = useState('');
   const [filtro, setFiltro] = useState<Filtro>('todo');
   const [elegidas, setElegidas] = useState<Set<string>>(new Set());
@@ -238,6 +241,10 @@ export default function Prefactura() {
 
   const cargar = useCallback(async (paginas = 2) => {
     setCargando(true);
+    // Aparte: si Operación todavía no está unida o el rol no ve los vuelos, la mesa abre igual.
+    cargarLlegadas()
+      .then(setLlegadas)
+      .catch(() => setLlegadas([]));
     const v0 = version.current;
     try {
       const [ms, cat, ...gs] = await Promise.all([
@@ -264,6 +271,10 @@ export default function Prefactura() {
 
   useEffect(() => {
     void cargar();
+    cortex.user
+      .me()
+      .then((u) => setRol(u.role))
+      .catch(() => setRol(''));
     cortex.tables
       .listActions(T_GUIAS)
       .then((a) => setAcciones(a.map((x) => x.key)))
@@ -396,7 +407,7 @@ export default function Prefactura() {
     const out: { g: Grupo; guias: Guia[]; porManifiesto: boolean }[] = [];
     for (const g of grupos) {
       const m = g.m;
-      const tm = plano([m.nombre, m.numero, m.fva, m.factura].join(' '));
+      const tm = plano([m.nombre, m.numero, m.fva, m.factura, m.vuelo].join(' '));
       const delManifiesto = fichas.length > 0 && fichas.every((t) => tm.includes(t));
       const guias = g.guias.filter((x) => {
         if (!pasa(x, filtro)) return false;
@@ -791,6 +802,20 @@ export default function Prefactura() {
         </div>
       </div>
 
+      {!activo && datos && (
+        <Llegadas
+          lista={llegadas}
+          puedePasar={rol !== 'aprobador'}
+          ocupado={ocupado}
+          pasar={(l) =>
+            void correr(
+              () => pasarAManifiesto(l, datos.manifiestos),
+              `Las guías de ${l.vuelo.numero} ya están en su manifiesto.`,
+            )
+          }
+        />
+      )}
+
       {error && (
         <div className="aviso rosa" role="alert">
           <AlertTriangle size={16} /> {error}
@@ -1156,6 +1181,7 @@ function Bloque({
             <Resalta texto={m.numero || m.nombre} fichas={fichas} />
           </span>
           <span className="tenue num" style={{ fontSize: 12 }}>
+            {m.vuelo ? `${m.vuelo} · ` : ''}
             {dia(g.fecha)} · {entero(g.guias.length)} {g.guias.length === 1 ? 'guía' : 'guías'} ·{' '}
             {kg(g.kilos)} kg
           </span>

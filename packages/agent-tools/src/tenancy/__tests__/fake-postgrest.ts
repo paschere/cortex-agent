@@ -332,7 +332,7 @@ class Query implements PromiseLike<Result<unknown>> {
             const created = { ...row };
             // Como `default gen_random_uuid()` de las filas de tablas propias.
             if (this.table === 'tracker_rows' && created.id === undefined)
-              created.id = `row-${this.rows().length + 1}-${Math.random().toString(36).slice(2, 8)}`;
+              created.id = crypto.randomUUID();
             this.rows().push(created);
             written.push(created);
           }

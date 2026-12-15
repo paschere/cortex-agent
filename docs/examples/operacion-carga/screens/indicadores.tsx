@@ -158,6 +158,7 @@ export default function Indicadores() {
   const nombrePeriodo = { mes: 'Este mes', mespasado: 'El mes pasado', '30': 'En 30 días', '7': 'En 7 días', todo: 'En total' }[periodo];
   return (
     <Pantalla
+      activa="indicadores"
       titulo="Indicadores"
       sub="Cómo va la operación: tiempos, kilos y diferencias."
       acciones={<Boton onClick={() => void refresh()}>Actualizar</Boton>}

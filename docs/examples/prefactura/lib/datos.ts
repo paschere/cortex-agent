@@ -15,6 +15,7 @@ export const T_GUIAS = 'prefacturacion';
 export const T_MANIFIESTOS = 'manifiestos_prefactura';
 export const T_CLIENTES = 'clientes_facturacion';
 export const T_TARIFAS = 'tarifas_prefactura';
+export const T_VUELOS = 'vuelos';
 
 export const PARCIALES = ['No', 'P.A', 'P.B', 'P.FINAL'] as const;
 
@@ -92,6 +93,8 @@ export interface Guia {
   motivo: string;
   alerta: string;
   etapa: string;
+  /** El vuelo de Operación en el que viene (vacío = se registró a mano). */
+  vueloId: string;
 }
 
 export interface Manifiesto {
@@ -109,6 +112,9 @@ export interface Manifiesto {
   cruce: string;
   difCop: number | null;
   error: string;
+  vueloId: string;
+  /** «AV 245», si el manifiesto nació de un vuelo de Operación. */
+  vuelo: string;
 }
 
 export interface Cliente {
@@ -153,6 +159,7 @@ export function aGuia(r: SdkRow): Guia {
     motivo: txt(v.motivo_rechazo),
     alerta: txt(v.alerta_duplicada),
     etapa: txt(v.etapa),
+    vueloId: rel(v.vuelo)?.id ?? '',
   };
 }
 
@@ -173,6 +180,8 @@ export function aManifiesto(r: SdkRow): Manifiesto {
     cruce: txt(v.estado_cruce),
     difCop: num(v.dif_cop),
     error: txt(v.fact_error),
+    vueloId: rel(v.vuelo)?.id ?? '',
+    vuelo: txt(rel(v.vuelo)?.label),
   };
 }
 

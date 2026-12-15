@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, ChangeEvent } from 'react';
-import { cortex } from '@cortex/app-sdk';
+import { cortex, useUser } from '@cortex/app-sdk';
 import { AlertCircle, AlertOctagon, Plane, AlertTriangle, ArrowDownRight, ArrowUpRight, Camera, CheckCircle2, CircleDot, Clock3, FileText, Minus, Paperclip, RefreshCw, Search, X } from 'lucide-react';
 import type { Tono } from './estados';
 import type { Archivo } from './datos';
@@ -9,9 +9,10 @@ import { reducirImagen } from './archivos';
 import { Sparkline } from './graficos';
 import { BarraComandos } from './Comandos';
 import { textoHace, useVivo } from './vivo';
-import { subirSS } from './enVivo';
+import { esEncolado, subirSS } from './enVivo';
 import './tema.css';
 import './vidrio.css';
+import './calma.css';
 import { MARCA, Reloj } from './vidrio';
 export { Anillo, MARCA, Reloj, Vidrio } from './vidrio';
 import { Anillo } from './vidrio';
@@ -34,17 +35,36 @@ export function Actualizado() {
 
 /* ───── v8 · Torre de vidrio: piezas reutilizables (estilos en vidrio.css) ───── */
 
-/** Secciones de la navegación en píldoras (las de la operación diaria). */
-const SECCIONES: { id: string; titulo: string }[] = [
-  { id: 'tablero', titulo: 'Tablero' },
-  { id: 'centro', titulo: 'Centro' },
-  { id: 'vuelos', titulo: 'Vuelos' },
-  { id: 'asignar', titulo: 'Asignar' },
-  { id: 'costos', titulo: 'Costos' },
-];
+/** Lo que más usa cada rol, a un toque. El menú de Cortex tiene todas las pantallas. */
+const SECCIONES: Record<string, { id: string; titulo: string }[]> = {
+  supervisor: [
+    { id: 'tablero', titulo: 'Vuelos de hoy' },
+    { id: 'asignar', titulo: 'Asignar' },
+    { id: 'aprobar', titulo: 'Cerrar vuelos' },
+    { id: 'turnos', titulo: 'Turnos' },
+    { id: 'centro', titulo: 'En vivo' },
+    { id: 'costos', titulo: 'Costos' },
+  ],
+  documental: [
+    { id: 'tablero', titulo: 'Vuelos de hoy' },
+    { id: 'bandeja', titulo: 'Mi bandeja' },
+    { id: 'prealertas', titulo: 'Prealertas' },
+    { id: 'vuelos', titulo: 'Vuelos' },
+    { id: 'tramites', titulo: 'DIAN' },
+  ],
+  gerencia: [
+    { id: 'tablero', titulo: 'Vuelos de hoy' },
+    { id: 'turnos', titulo: 'Turnos' },
+    { id: 'costos', titulo: 'Costos' },
+    { id: 'indicadores', titulo: 'Indicadores' },
+    { id: 'tramites', titulo: 'DIAN' },
+  ],
+};
 
 /** Barra superior de vidrio: logo, navegación en píldoras (escritorio), «actualizado», reloj. */
 export function BarraSuperior({ activa, nav = true, insignias }: { activa?: string; nav?: boolean; insignias?: Record<string, number> }) {
+  const { user } = useUser();
+  const secciones = SECCIONES[user?.role ?? ''] ?? [];
   return (
     <div className="oc-top" role="banner">
       <div className="oc-top-in">
@@ -53,7 +73,7 @@ export function BarraSuperior({ activa, nav = true, insignias }: { activa?: stri
         </span>
         {nav ? (
           <nav aria-label="Secciones principales">
-            {SECCIONES.map((s) => (
+            {secciones.map((s) => (
               <button key={s.id} type="button" aria-current={activa === s.id ? 'page' : undefined} onClick={() => activa !== s.id && void cortex.nav.go({ screen: s.id }).catch(() => undefined)}>
                 {s.titulo}
                 {insignias?.[s.id] ? <em aria-label={`${insignias[s.id]} pendientes`}>{insignias[s.id]}</em> : null}
@@ -526,11 +546,12 @@ export async function subirArchivo(
   file: File,
   destino: { table: string; id: string; field: string },
   opts: { sinSenal?: boolean } = {},
-): Promise<void> {
+): Promise<boolean> {
   const f = await reducirImagen(file);
   // `sinSenal`: si no hay red, la foto queda en la cola del aparato y se sube sola (id = localId de la fila que espera).
-  if (opts.sinSenal) await subirSS(f, { ...destino, name: f.name });
-  else await cortex.files.upload(f, { ...destino, name: f.name });
+  if (opts.sinSenal) return esEncolado(await subirSS(f, { ...destino, name: f.name }));
+  await cortex.files.upload(f, { ...destino, name: f.name });
+  return false;
 }
 
 /** Campo numérico que acepta coma o punto; entrega el texto tal cual para no pelear con el cursor. */
