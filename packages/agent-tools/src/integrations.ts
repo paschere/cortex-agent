@@ -193,8 +193,9 @@ export function pickRequestedAccount<T extends IntegrationAccountRow>(
   const wanted = account.trim().toLowerCase();
   if (!wanted) return null;
   const visible = rows.filter((r) => {
-    if (organizationId && r.organization_id && r.organization_id !== organizationId) return false;
-    return r.user_id === userId || r.shared;
+    if (r.user_id === userId) return true;
+    // Una ajena sólo sirve si está compartida Y es, con certeza, de la misma empresa.
+    return r.shared && !!organizationId && r.organization_id === organizationId;
   });
   const matches = visible.filter(
     (r) => r.id.toLowerCase() === wanted || (r.account_email ?? '').toLowerCase() === wanted,
@@ -253,7 +254,8 @@ export function createIntegrationsClient(
     // `db` ya está fijado a la empresa (tenancy/scoped-client); `orgId` se vuelve a
     // comprobar en la selección por si alguien pasa un cliente sin fijar.
     let q = db.from('integrations').select(columns).eq('provider', provider);
-    q = wanted ? q.or(`user_id.eq.${userId},shared.eq.true`) : q.eq('user_id', userId);
+    // Las compartidas sólo se miran con la empresa fijada: sin ella, sólo las propias.
+    q = wanted && orgId ? q.or(`user_id.eq.${userId},shared.eq.true`) : q.eq('user_id', userId);
     if (orgId) q = q.eq('organization_id', orgId);
     const { data, error } = await q.order('created_at', { ascending: true });
     if (error || !data) return null;
@@ -335,12 +337,11 @@ export function createIntegrationsClient(
       return scopes.every((s) => have.has(s));
     },
     async listAccounts(provider) {
-      let q = db
-        .from('integrations')
-        .select(ACCOUNT_COLUMNS)
-        .eq('provider', provider)
-        .or(`user_id.eq.${userId},shared.eq.true`);
-      if (orgId) q = q.eq('organization_id', orgId);
+      let q = db.from('integrations').select(ACCOUNT_COLUMNS).eq('provider', provider);
+      // Las compartidas sólo se listan con la empresa fijada: sin ella, sólo las propias.
+      q = orgId
+        ? q.or(`user_id.eq.${userId},shared.eq.true`).eq('organization_id', orgId)
+        : q.eq('user_id', userId);
       const { data } = await q.order('created_at', { ascending: true });
       const rows = ((data ?? []) as unknown as IntegrationAccountRow[]).filter(
         (r) => !orgId || !r.organization_id || r.organization_id === orgId,
