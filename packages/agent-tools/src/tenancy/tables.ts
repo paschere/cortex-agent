@@ -549,6 +549,9 @@ export const TABLE_TENANCY: Readonly<Record<string, TableTenancy>> = {
   // cobrar que trae. Tenant las dos: la primera guarda la llave cifrada de la
   // empresa en ese programa; la segunda, su cartera.
   accounting_connections: tenant(),
+  // El cuadre de totales contra el programa contable (0255). Sin esta línea el
+  // cliente con alcance rechazaba la tabla y el cuadre nunca se guardaba ni se leía.
+  accounting_crosschecks: tenant(),
   accounting_invoices: tenant(),
   // 0217: líneas de los comprobantes de nómina traídos del programa contable.
   // Tenant en el sentido más fuerte: llevan salarios por persona.
@@ -864,6 +867,8 @@ export const TABLE_TENANCY: Readonly<Record<string, TableTenancy>> = {
   ba_organization: shared(
     'The workspaces themselves. Scoping this by workspace would be circular.',
   ),
+  // Constancia de la salida de un miembro; la fila es de la empresa.
+  member_offboarding_events: tenant(),
   ba_member: shared('Which people belong to which workspace. This table IS the tenancy graph.'),
   ba_invitation: shared(
     'Pending invitations. Carries its own organizationId and is only ever read through better-auth, which checks the inviter belongs to it.',
