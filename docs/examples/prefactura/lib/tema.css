@@ -66,7 +66,8 @@ textarea {
 .pf {
   max-width: 1320px;
   margin: 0 auto;
-  padding: 20px 20px 80px;
+  /* Va dentro del marco de Cortex, que ya trae su margen: aquí sólo el aire de las sombras. */
+  padding: 4px 8px 80px;
 }
 .num {
   font-variant-numeric: tabular-nums lining-nums;

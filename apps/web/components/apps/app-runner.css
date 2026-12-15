@@ -233,3 +233,29 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
+
+/*
+ * Márgenes de una app dentro del espacio de trabajo: el marco suelta el ancho
+ * máximo del resto de Cortex y casi todo su relleno, así el riel de la app queda
+ * pegado al menú principal y la pantalla usa el ancho que hay (en un monitor
+ * grande ya no quedan dos franjas vacías a los lados).
+ */
+.app-shell-main:has(.app-frame) {
+  max-width: none;
+  padding: 0.75rem 0.75rem 0;
+}
+@media (min-width: 768px) {
+  .app-shell-main:has(.app-frame) {
+    padding: 0.75rem 1rem 0;
+  }
+}
+/* El riel: una tarjeta de arriba abajo. Sola ocupa la ventana; dentro de Cortex
+ * descuenta la barra de arriba y el relleno del marco. */
+.app-rail {
+  top: 1rem;
+  min-height: calc(100dvh - 2rem);
+}
+.app-shell-main .app-rail {
+  top: 0;
+  min-height: calc(100dvh - var(--app-rail-off, 5.5rem));
+}

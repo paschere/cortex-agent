@@ -1161,8 +1161,16 @@ function Bloque({
           </span>
         </button>
         <div className="chips" style={{ marginTop: 0 }}>
-          {g.incompletas > 0 && <Chip tono="rosa">{g.incompletas} incompletas</Chip>}
-          {g.rechazadas > 0 && <Chip tono="rosa">{g.rechazadas} rechazadas</Chip>}
+          {g.incompletas > 0 && (
+            <Chip tono="rosa">
+              {g.incompletas} {g.incompletas === 1 ? 'incompleta' : 'incompletas'}
+            </Chip>
+          )}
+          {g.rechazadas > 0 && (
+            <Chip tono="rosa">
+              {g.rechazadas} {g.rechazadas === 1 ? 'rechazada' : 'rechazadas'}
+            </Chip>
+          )}
           {m.cobroUsd ? <Chip>Cobro adicional {usd(m.cobroUsd)}</Chip> : null}
           {m.fva && <Chip>FVA {m.fva}</Chip>}
           {m.factura &&

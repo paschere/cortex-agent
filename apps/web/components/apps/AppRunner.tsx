@@ -393,28 +393,30 @@ export function AppRunner({
                 <aside
                   className={clsx(
                     'view-no-print hidden shrink-0 transition-[width] duration-200 md:block',
-                    compact ? 'w-14' : 'w-52',
+                    compact ? 'w-[4.25rem]' : 'w-64',
                   )}
                 >
-                  <div className="sticky top-4 flex flex-col gap-3">
+                  {/* Riel flotante: una sola tarjeta con la app, sus pantallas y la cuenta. */}
+                  <div
+                    className={clsx(
+                      'app-rail sticky flex flex-col rounded-[1.625rem] bg-surface shadow-card',
+                      compact ? 'items-center p-2' : 'p-3',
+                    )}
+                  >
                     <div
                       className={clsx(
-                        'app-hero flex items-center rounded-card border border-border shadow-card',
-                        compact ? 'justify-center p-1.5' : 'gap-2.5 p-2.5',
+                        'flex items-center rounded-[1.125rem] bg-surface-2',
+                        compact ? 'justify-center p-1.5' : 'gap-2.5 p-2',
                       )}
                       title={compact ? `${app.name} · ${role.name}` : undefined}
                     >
-                      <AppMark
-                        app={app}
-                        iconUrl={look?.iconUrl ?? null}
-                        className={compact ? 'h-9 w-9' : 'h-9 w-9'}
-                      />
+                      <AppMark app={app} iconUrl={look?.iconUrl ?? null} className="h-9 w-9" />
                       {!compact && (
                         <div className="min-w-0 leading-tight">
-                          <p className="truncate text-sm font-extrabold tracking-tight text-ink">
+                          <p className="truncate text-sm font-bold tracking-tight text-ink">
                             {app.name}
                           </p>
-                          <p className="mt-0.5 truncate text-micro font-semibold text-ink-muted">
+                          <p className="mt-0.5 truncate text-xs font-medium text-ink-muted">
                             {role.name}
                             {session?.external ? ` · ${session.name}` : ''}
                           </p>
@@ -423,7 +425,7 @@ export function AppRunner({
                     </div>
                     <nav
                       aria-label={`Pantallas de ${app.name}`}
-                      className="flex flex-col gap-0.5 rounded-card border border-border bg-surface p-1 shadow-card"
+                      className={clsx('mt-3 flex flex-col gap-0.5', compact && 'w-full')}
                     >
                       {screens.map((s) => {
                         const active = s.slug === current;
@@ -435,24 +437,18 @@ export function AppRunner({
                             aria-label={compact ? s.title : undefined}
                             title={compact ? s.title : undefined}
                             className={clsx(
-                              'app-press relative flex min-h-10 items-center rounded-sm text-sm font-semibold',
-                              compact ? 'justify-center px-0' : 'gap-2.5 px-2.5',
+                              'app-press relative flex min-h-11 items-center rounded-[0.875rem] text-sm font-semibold transition-colors',
+                              compact ? 'justify-center px-0' : 'gap-2.5 px-3',
                               active
-                                ? 'bg-primary-soft text-primary-ink'
+                                ? 'bg-ink text-canvas'
                                 : 'text-ink-muted hover:bg-surface-2 hover:text-ink',
                             )}
                           >
-                            {active && (
-                              <span
-                                aria-hidden
-                                className="absolute inset-y-2.5 left-0 w-1 rounded-r-pill bg-primary"
-                              />
-                            )}
                             <Glyph name={s.icon} className="h-5 w-5 shrink-0" />
                             {!compact && <span className="min-w-0 flex-1 truncate">{s.title}</span>}
                             <NoticeBadge
                               slugs={[s.slug]}
-                              className={compact ? 'absolute right-0.5 top-0.5' : undefined}
+                              className={compact ? 'absolute right-1 top-1' : undefined}
                             />
                           </Link>
                         );
@@ -460,39 +456,42 @@ export function AppRunner({
                     </nav>
                     <div
                       className={clsx(
-                        'flex flex-col gap-3 px-1',
-                        compact ? 'items-center' : 'items-start',
+                        'mt-auto flex flex-col gap-3 pt-3',
+                        compact ? 'items-center' : 'border-t border-border',
                       )}
                     >
                       {!compact && accountActions}
                       {!compact && standalone && <AppThemeToggle className="w-full" />}
-                      {canManage && (
-                        <Link
-                          href={editHref}
-                          title={compact ? 'Editar la app' : undefined}
-                          aria-label={compact ? 'Editar la app' : undefined}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted transition-colors hover:text-ink"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden />
-                          {!compact && 'Editar la app'}
-                        </Link>
-                      )}
-                      <button
-                        type="button"
-                        onClick={toggleRail}
-                        title={compact ? 'Mostrar el menú' : 'Plegar el menú'}
-                        aria-label={compact ? 'Mostrar el menú' : 'Plegar el menú'}
-                        aria-expanded={!compact}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted transition-colors hover:text-ink"
-                      >
-                        {compact ? (
-                          <PanelLeftOpen className="h-4 w-4" aria-hidden />
-                        ) : (
-                          <>
-                            <PanelLeftClose className="h-3.5 w-3.5" aria-hidden /> Plegar el menú
-                          </>
+                      <div className={clsx('flex gap-1.5', compact ? 'flex-col' : 'items-center')}>
+                        {canManage && (
+                          <Link
+                            href={editHref}
+                            title="Editar la app"
+                            aria-label="Editar la app"
+                            className={clsx(
+                              'app-press inline-flex h-10 items-center justify-center gap-1.5 rounded-pill bg-surface-2 text-xs font-semibold text-ink-muted transition-colors hover:text-ink',
+                              compact ? 'w-10' : 'flex-1 px-3',
+                            )}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden />
+                            {!compact && 'Editar la app'}
+                          </Link>
                         )}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={toggleRail}
+                          title={compact ? 'Mostrar el menú' : 'Plegar el menú'}
+                          aria-label={compact ? 'Mostrar el menú' : 'Plegar el menú'}
+                          aria-expanded={!compact}
+                          className="app-press ml-auto grid h-10 w-10 place-items-center rounded-pill bg-surface-2 text-ink-muted transition-colors hover:text-ink"
+                        >
+                          {compact ? (
+                            <PanelLeftOpen className="h-4 w-4" aria-hidden />
+                          ) : (
+                            <PanelLeftClose className="h-4 w-4" aria-hidden />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </aside>
