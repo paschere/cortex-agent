@@ -792,17 +792,17 @@ function confirmationSummaryBase(toolId: string, input: Record<string, unknown>)
     case 'accounting_invoice_draft_discard':
       return 'Descartar el borrador: no se crea nada en Siigo';
     case 'sales_quote_accept':
-      return `Anotar la cotización ${input.quote} como aceptada`;
+      return `Anotar la cotización ${input.quote} como aceptada${input.acceptedBy ? ` por ${input.acceptedBy}` : ''}`;
     case 'sales_quote_reject':
-      return `Anotar la cotización ${input.quote} como rechazada`;
+      return `Anotar la cotización ${input.quote} como rechazada${input.reason ? ` («${String(input.reason).slice(0, 120)}»)` : ''}`;
     case 'sales_quote_to_order':
       return `Convertir la cotización ${input.quote} en pedido`;
     case 'sales_cancel':
-      return `Anular ${input.document}`;
+      return `Anular ${input.document} — queda sin efecto`;
     case 'clients_archive':
-      return `${input.action === 'delete' ? 'Borrar' : input.action === 'restore' ? 'Restaurar' : 'Archivar'} al cliente ${input.client}`;
+      return `${input.action === 'delete' ? 'Borrar (sólo si no tiene nada colgado)' : input.action === 'restore' ? 'Devolver a la lista' : 'Archivar'} al cliente ${input.client}`;
     case 'clients_import':
-      return `${input.dryRun === true ? 'Revisar' : 'Importar'} ${Array.isArray(input.rows) ? input.rows.length : 0} cliente(s)`;
+      return `${input.dryRun === true ? 'Revisar' : 'Importar'} ${Array.isArray(input.rows) ? input.rows.length : 0} cliente(s) detectando duplicados por NIT y nombre`;
     case 'sales_invoice_emit':
       return `Emitir la factura electrónica de ${input.document} en ${input.provider === 'siigo' ? 'Siigo' : input.provider === 'alegra' ? 'Alegra' : 'el programa contable'} — sale con su CUFE a la DIAN`;
     case 'crm_create_opportunity':
