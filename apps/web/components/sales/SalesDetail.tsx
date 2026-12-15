@@ -65,10 +65,13 @@ export function SalesDetail({
   brand,
   handlers,
   initialPanel,
+  canManage = true,
 }: {
   view: SalesDetailView;
   brand: ViewBrand;
   handlers: SalesDetailHandlers;
+  /** Emitir la factura y anular son de administradores; para el resto no se ofrecen. */
+  canManage?: boolean;
   /** Abrir un panel de entrada (`?facturar=1` o el escaparate). */
   initialPanel?: 'send' | 'invoice';
 }) {
@@ -244,7 +247,12 @@ export function SalesDetail({
         />
       )}
       {panel === 'invoice' && (
-        <InvoicePanel docId={doc.id} handlers={handlers} uncertain={doc.emissionUncertain} />
+        <InvoicePanel
+          docId={doc.id}
+          handlers={handlers}
+          uncertain={doc.emissionUncertain}
+          canEmit={canManage}
+        />
       )}
 
       {doc.kind === 'invoice' && (doc.providerNumber || doc.providerError) && (
@@ -369,7 +377,7 @@ export function SalesDetail({
               </ol>
             )}
           </Card>
-          {doc.can.cancel && (
+          {doc.can.cancel && canManage && (
             <button
               type="button"
               disabled={pending}
@@ -544,10 +552,12 @@ function InvoicePanel({
   docId,
   handlers,
   uncertain,
+  canEmit,
 }: {
   docId: string;
   handlers: SalesDetailHandlers;
   uncertain: boolean;
+  canEmit: boolean;
 }) {
   const router = useRouter();
   const [preview, setPreview] = useState<InvoicePreviewView | null>(null);
@@ -646,7 +656,13 @@ function InvoicePanel({
       {result && (
         <p className="mt-3 rounded-sm bg-emerald-soft px-3 py-2 text-sm text-emerald">{result}</p>
       )}
-      {s && !result && (
+      {s && !result && !canEmit && (
+        <p className="mt-3 rounded-sm bg-amber-soft px-3 py-2 text-sm text-amber">
+          Sólo una persona administradora del espacio puede emitir la factura electrónica. Pídele
+          que la apruebe.
+        </p>
+      )}
+      {s && !result && canEmit && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
             type="button"

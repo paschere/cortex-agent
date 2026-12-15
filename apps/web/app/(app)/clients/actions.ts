@@ -12,10 +12,22 @@ import type { ActionResult } from '@/lib/clients/types';
 import { deleteGridView, saveGridView } from '@/lib/datagrid/views-store';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
+import { parseSpreadsheet } from '@cortex/agent-tools/src/kb/spreadsheets';
 import {
+  type ClientImportResult,
+  type ImportMapping,
+  type ImportPlanRow,
   addAlias,
   addDomain,
   applyOrPropose,
+  archiveClient,
+  clientDependents,
+  deleteClientIfEmpty,
+  deleteRefusal,
+  guessMapping,
+  planImportFor,
+  runImport,
+  unarchiveClient,
   confirmClientLinks,
   confirmLink,
   createCommitment,
@@ -623,4 +635,169 @@ export async function saveClientView(view: GridView): Promise<GridView> {
 
 export async function deleteClientView(id: string): Promise<void> {
   return deleteGridView(id);
+}
+
+
+// ---------------------------------------------------------------------------
+// Archivar, restaurar y borrar (0254)
+// ---------------------------------------------------------------------------
+
+/** Archivar uno o varios desde la lista. Tira si alguno falla: la grilla deshace. */
+export async function archiveClientsAction(ids: string[]): Promise<void> {
+  const user = await requireSession();
+  const db = getOrgScopedClient(user.organization.id);
+  for (const id of ids.slice(0, 200)) {
+    await archiveClient(db, { clientId: id, userId: user.id });
+  }
+  revalidatePath(PATH);
+}
+
+export async function restoreClientsAction(ids: string[]): Promise<void> {
+  const user = await requireSession();
+  const db = getOrgScopedClient(user.organization.id);
+  for (const id of ids.slice(0, 200)) {
+    await unarchiveClient(db, { clientId: id, userId: user.id });
+  }
+  revalidatePath(PATH);
+}
+
+/** Desde la ficha. */
+export async function archiveClientAction(clientId: string): Promise<ActionResult> {
+  const user = await requireSession();
+  try {
+    const db = getOrgScopedClient(user.organization.id);
+    const c = await archiveClient(db, { clientId, userId: user.id });
+    revalidatePath(PATH);
+    revalidatePath(`${PATH}/${clientId}`);
+    return { ok: true, clientId, note: `${c.name} quedó archivado. Se recupera desde «Archivados».` };
+  } catch (err) {
+    return { ok: false, error: describe(err, 'No se pudo archivar.') };
+  }
+}
+
+export async function restoreClientAction(clientId: string): Promise<ActionResult> {
+  const user = await requireSession();
+  try {
+    const db = getOrgScopedClient(user.organization.id);
+    const c = await unarchiveClient(db, { clientId, userId: user.id });
+    revalidatePath(PATH);
+    revalidatePath(`${PATH}/${clientId}`);
+    return { ok: true, clientId, note: `${c.name} volvió a la lista.` };
+  } catch (err) {
+    return { ok: false, error: describe(err, 'No se pudo restaurar.') };
+  }
+}
+
+/** Borrar de verdad: sólo si no tiene nada colgado. Si no, dice qué y sugiere archivar. */
+export async function deleteEmptyClientAction(clientId: string): Promise<ActionResult> {
+  const user = await requireSession();
+  try {
+    const db = getOrgScopedClient(user.organization.id);
+    const { found } = await clientDependents(db, clientId);
+    const client = await getClient(db, clientId);
+    if (!client) return { ok: false, error: 'Ese cliente ya no existe.' };
+    const refusal = deleteRefusal(client.name, found);
+    if (refusal) return { ok: false, error: refusal };
+    await deleteClientIfEmpty(db, { clientId });
+    revalidatePath(PATH);
+    return { ok: true, note: `Borré a ${client.name}.` };
+  } catch (err) {
+    return { ok: false, error: describe(err, 'No se pudo borrar.') };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Importar desde CSV / Excel
+// ---------------------------------------------------------------------------
+
+const IMPORT_MAX_ROWS = 2000;
+const IMPORT_MAX_COLS = 60;
+
+function cleanTable(table: string[][]): string[][] {
+  return table
+    .slice(0, IMPORT_MAX_ROWS + 1)
+    .map((r) => r.slice(0, IMPORT_MAX_COLS).map((c) => String(c ?? '').slice(0, 400)));
+}
+
+export interface ImportPreview {
+  ok: boolean;
+  error?: string;
+  rows: ImportPlanRow[];
+  counts: { new: number; duplicate: number; repeated: number; invalid: number };
+  shown: number;
+}
+
+/** Un Excel (.xlsx) a filas de texto; el CSV se lee en el navegador. */
+export async function readClientSpreadsheetAction(
+  form: FormData,
+): Promise<{ ok: boolean; error?: string; table?: string[][]; mapping?: ImportMapping }> {
+  await requireSession();
+  const file = form.get('file');
+  if (!(file instanceof File)) return { ok: false, error: 'Elige un archivo.' };
+  if (file.size > 5 * 1024 * 1024) return { ok: false, error: 'El archivo pesa más de 5 MB.' };
+  try {
+    const mime =
+      file.type ||
+      (file.name.toLowerCase().endsWith('.csv')
+        ? 'text/csv'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const sheets = await parseSpreadsheet(Buffer.from(await file.arrayBuffer()), mime);
+    const first = sheets[0];
+    if (!first || first.rows.length < 2)
+      return { ok: false, error: 'No encontré filas: la primera debe ser el encabezado.' };
+    const table = cleanTable(first.rows.map((r) => r.map((c) => (c == null ? '' : String(c)))));
+    return { ok: true, table, mapping: guessMapping(table[0] ?? []) };
+  } catch (err) {
+    return { ok: false, error: describe(err, 'No pude leer el archivo. Sirve .xlsx o .csv.') };
+  }
+}
+
+export async function previewClientImportAction(
+  table: string[][],
+  mapping: ImportMapping,
+): Promise<ImportPreview> {
+  const user = await requireSession();
+  const empty = { new: 0, duplicate: 0, repeated: 0, invalid: 0 };
+  if (mapping.name == null)
+    return { ok: false, error: 'Dime qué columna es el nombre.', rows: [], counts: empty, shown: 0 };
+  try {
+    const db = getOrgScopedClient(user.organization.id);
+    const plan = await planImportFor(db, cleanTable(table), mapping);
+    // Primero lo que necesita ojo; las nuevas, de muestra.
+    const rank = { invalid: 0, duplicate: 1, repeated: 2, new: 3 } as const;
+    const rows = [...plan.rows].sort((a, b) => rank[a.state] - rank[b.state] || a.line - b.line);
+    return { ok: true, rows: rows.slice(0, 150), counts: plan.counts, shown: Math.min(rows.length, 150) };
+  } catch (err) {
+    return {
+      ok: false,
+      error: describe(err, 'No pude revisar el archivo.'),
+      rows: [],
+      counts: empty,
+      shown: 0,
+    };
+  }
+}
+
+export async function importClientsAction(
+  table: string[][],
+  mapping: ImportMapping,
+  onDuplicate: 'skip' | 'update',
+): Promise<{ ok: boolean; error?: string; result?: ClientImportResult }> {
+  const user = await requireSession();
+  if (mapping.name == null) return { ok: false, error: 'Dime qué columna es el nombre.' };
+  try {
+    const db = getOrgScopedClient(user.organization.id);
+    const result = await runImport(db, {
+      table: cleanTable(table),
+      mapping,
+      userId: user.id,
+      onDuplicate,
+    });
+    // Los vencimientos que ya nombraban a un cliente nuevo se le cuelgan solos.
+    if (result.created > 0) await matchCommitmentsToClients(db, {}).catch(() => undefined);
+    revalidatePath(PATH);
+    return { ok: true, result };
+  } catch (err) {
+    return { ok: false, error: describe(err, 'No se pudo importar.') };
+  }
 }

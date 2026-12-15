@@ -31,13 +31,17 @@ import {
   loadCrmStages,
 } from '@cortex/agent-tools';
 import { notFound } from 'next/navigation';
+import { ClientArchiveControls } from '../_components/ClientArchiveControls';
 import { ClientAside } from '../_components/ClientAside';
 import { dayOf, stamp } from '../_components/format';
 import type { ContactView, DomainView, LinkView } from '../_components/types';
 import {
   addAliasAction,
   addClientNote,
+  archiveClientAction,
   createClientCommitment,
+  deleteEmptyClientAction,
+  restoreClientAction,
   setClientOwner,
   setClientTags,
   splitAliasAction,
@@ -187,14 +191,24 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         splitAlias: splitAliasAction,
       }}
       aside={
-        <ClientAside
-          clientId={hub.client.id}
-          clientName={hub.client.name}
-          status={hub.client.status as ClientStatus}
-          contacts={contacts}
-          domains={domains}
-          proposals={proposals}
-        />
+        <>
+          <ClientAside
+            clientId={hub.client.id}
+            clientName={hub.client.name}
+            status={hub.client.status as ClientStatus}
+            contacts={contacts}
+            domains={domains}
+            proposals={proposals}
+          />
+          <ClientArchiveControls
+            clientId={hub.client.id}
+            clientName={hub.client.name}
+            archived={Boolean(hub.client.archived_at)}
+            onArchive={archiveClientAction}
+            onRestore={restoreClientAction}
+            onDelete={deleteEmptyClientAction}
+          />
+        </>
       }
     />
   );

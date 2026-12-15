@@ -28,6 +28,9 @@ export interface ClientsListHandlers {
   onSaveView?: (view: GridView) => Promise<GridView>;
   onDeleteView?: (id: string) => Promise<void>;
   onRunLinking?: () => Promise<ActionResult>;
+  /** «Archivar» (o «Restaurar» en la vista de archivados) los seleccionados. */
+  onRemove?: (rowIds: string[]) => Promise<void>;
+  removeCopy?: { verb: string; doneOne: string; doneMany: string; body: string };
 }
 
 export interface ClientsListProps extends ClientsListHandlers {
@@ -145,6 +148,8 @@ export function ClientsList(props: ClientsListProps) {
         onDeleteView={props.onDeleteView}
         onEdit={props.onEdit}
         onBulkEdit={props.onBulkEdit}
+        onDelete={props.onRemove}
+        removeCopy={props.removeCopy}
         onCreate={props.onCreate}
         exportName="clientes"
         noun={{ one: 'cliente', many: 'clientes' }}

@@ -1,4 +1,5 @@
 import type { GridView } from '@/components/datagrid/types';
+import { QuoteFollowups } from '@/components/sales/QuoteFollowups';
 import { SalesList } from '@/components/sales/SalesList';
 import { PageHeader } from '@/components/ui/page-header';
 import { listGridViews } from '@/lib/datagrid/views-store';
@@ -16,11 +17,13 @@ import {
   type SalesKind,
   bogotaToday,
   listSalesDocuments,
+  quoteFollowups,
+  salesDocumentNumber,
   salesEffectiveStatus,
 } from '@cortex/agent-tools';
 import { formatMoney } from '@cortex/agent-tools/src/sales/totals';
 import { Receipt } from 'lucide-react';
-import { deleteSalesView, saveSalesView } from './actions';
+import { deleteSalesView, saveSalesView, sendQuoteAction } from './actions';
 
 /**
  * VENTAS (migración 0182): cotizaciones → pedidos → facturas electrónicas.
@@ -74,6 +77,19 @@ export default async function SalesPage({
     (d) => d.status === 'emitida' && (d.emitted_at ?? '').slice(0, 7) === month,
   );
 
+  const followups = quoteFollowups({ quotes: byKind('quote'), today }).map((f) => {
+    const doc = docs.find((d) => d.id === f.id) as SalesDocumentRow;
+    return {
+      id: f.id,
+      number: salesDocumentNumber(doc),
+      clientName: f.clientName,
+      email: f.clientEmail,
+      total: formatMoney(f.total, f.currency),
+      sentence: f.sentence,
+      reason: f.reason,
+    };
+  });
+
   return (
     <div className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 sm:py-8">
       <PageHeader
@@ -91,6 +107,11 @@ export default async function SalesPage({
         <p role="alert" className="mb-4 rounded-sm bg-rose-soft px-3 py-2 text-sm text-rose">
           No se pudieron leer las ventas. Si es la primera vez, falta aplicar la migración 0182.
         </p>
+      )}
+      {kind === 'quote' && (
+        <div className="mb-4">
+          <QuoteFollowups items={followups} onResend={(id) => sendQuoteAction(id, [], null)} />
+        </div>
       )}
       <SalesList
         tabs={(['quote', 'order', 'invoice'] as SalesKind[]).map((k) => ({
