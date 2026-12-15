@@ -109,7 +109,8 @@ export function fechaHora(v: unknown): string {
 export function minTxt(min: number | null | undefined): string {
   if (min === null || min === undefined || Number.isNaN(min)) return '—';
   const m = Math.round(Math.abs(min));
-  const t = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  // De dos días en adelante las horas ya no dicen nada: «24 días».
+  const t = m >= 2880 ? `${Math.round(m / 1440)} días` : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
   return min < 0 && m ? `-${t}` : t;
 }
 

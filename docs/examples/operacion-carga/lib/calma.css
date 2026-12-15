@@ -294,3 +294,4 @@
 .oc .oc-kpis:has(.con-anillo),.oc .oc-kpis-q{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 .oc .oc-kpis .con-anillo{grid-column:auto}
 .oc .oc-kpis-q .oc-kpi .spark{position:static;display:block;margin-top:8px}
+.oc .cm-filtros+.oc-vacio,.oc .cm-filtros~.oc-vacio{margin-top:16px}
