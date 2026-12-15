@@ -22,6 +22,7 @@ import {
   recordsForMonth,
   stockLinesFromProduct,
 } from './derived';
+import { runCrosscheck } from './crosscheck/store';
 import { partyBalanceLines, productPriceLines } from './providers/siigo-more';
 import { getAccountingProvider } from './providers';
 import type { NormalizedPurchase } from './providers/purchases';
@@ -1555,6 +1556,16 @@ export async function runAccountingSync(
       await scanInvoiceDuplicates(db);
     } catch {
       // se reintenta en la próxima corrida y al abrir la cola
+    }
+  }
+
+  // El repaso diario también compara los totales de Cortex con los del programa (0255): ventas,
+  // compras, cartera y por pagar por periodo. Una vez al día; si falla, la sincronización ya quedó bien.
+  if (entities.includes('invoices')) {
+    try {
+      await runCrosscheck(db, { provider: provider.id, programName: provider.name, today });
+    } catch {
+      // se reintenta en la próxima corrida
     }
   }
 
