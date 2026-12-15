@@ -101,6 +101,7 @@ Operaciones fase 1 (`packages/agent-tools/src/apps/code/sdk.ts`, `runSdkOp(db, a
 | `tables.get` | `{table, id}` | igual |
 | `tables.insert` | `{table, values}` | `canCreateIn` + `writableFieldsFor`; `prepareValues`; emite `row_created` |
 | `tables.update` | `{table, id, values}` | `editAccessFor`/`canEditRow` + campos; emite `row_updated` |
+| `tables.delete` | `{table, id}` | como `update`, y además: sin campos vedados para el rol, fila sin `external_key`, con flujo sólo si está al inicio o el rol tiene un salto desde su estado; `removeRows` (emite `row_deleted`), auditoría `kind='delete'`. Sólo con señal, nunca en la cola |
 | `locations.live` | – | solo `canViewLocations`; última ubicación por persona |
 | `geofences.list` | – | zonas de la app |
 | `ai.ask` | `{prompt, data?}` | modelo rápido, medidor `answers`, tope por minuto; texto |

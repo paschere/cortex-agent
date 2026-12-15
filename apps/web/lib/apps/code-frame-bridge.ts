@@ -29,6 +29,7 @@ import type { PrefillSource, ThenNav } from '@/lib/apps/after-submit';
 const WRITE_OPS = new Set([
   'tables.insert',
   'tables.update',
+  'tables.delete',
   'tables.action',
   'files.upload',
   'db.query',
@@ -324,6 +325,12 @@ export async function handleFrameMessage(ctx: FrameBridgeCtx, event: MessageEven
     if (ro && WRITE_OPS.has(op)) {
       return reply({ ok: false, error: 'Estás viendo como otro rol: nada se guarda.' });
     }
+    // Borrar nunca se encola: sin señal se rechaza (no hay forma de saber si la fila cambió mientras tanto).
+    if (op === 'tables.delete' && !online())
+      return reply({
+        ok: false,
+        error: 'Sin señal: borrar una fila necesita conexión. Inténtalo cuando vuelva.',
+      });
     if (READ_OPS.has(op)) {
       return await serveRead({
         cache: readCache,

@@ -19,12 +19,7 @@ import {
   validateDuplicateRule,
 } from './duplicates';
 import { flowOf } from './flow';
-import {
-  type TrackerOrigin,
-  isSyncedTable,
-  mergeOrigin,
-  parseOrigins,
-} from './origin';
+import { type TrackerOrigin, isSyncedTable, mergeOrigin, parseOrigins } from './origin';
 import { assertDefineAllowed, assertRowWriteAllowed } from './origin-guard';
 import { guardFlowWrite } from './flow-guard';
 import {
@@ -568,7 +563,8 @@ async function assertMatchSources(
     const m = f.match;
     if (!m || m.source.startsWith('cortex.')) continue;
     const cols = [m.key, ...Object.values(m.fills)];
-    const other = m.source === slug ? { name: 'esta tabla', fields } : await getTrackerBySlug(db, m.source);
+    const other =
+      m.source === slug ? { name: 'esta tabla', fields } : await getTrackerBySlug(db, m.source);
     if (!other)
       throw new ValidationError(
         `Buscar en lista de «${f.label}»: la tabla «${m.source}» no existe (ni es una lista de la plataforma: ${referenceListsGrammar()}).`,
@@ -846,7 +842,14 @@ export async function removeRows(
   db: SupabaseClient,
   tracker: { id: string; slug?: string },
   rowIds: string[],
-  options: { userId?: string | null } = {},
+  options: {
+    userId?: string | null;
+    /** Quién borra: por omisión un miembro. Un usuario externo de una app es `app_user`. */
+    actorKind?: 'member' | 'app_user';
+    viewId?: string;
+    blockId?: string;
+    screen?: string;
+  } = {},
 ): Promise<string[]> {
   if (!rowIds.length) return [];
   const watched = await watchesTracker(db, tracker.id);
@@ -891,7 +894,10 @@ export async function removeRows(
         after: p.values,
         label: p.label,
         version,
-        actor: { kind: 'member', id: options.userId ?? null },
+        actor: { kind: options.actorKind ?? 'member', id: options.userId ?? null },
+        ...(options.viewId ? { viewId: options.viewId } : {}),
+        ...(options.blockId ? { blockId: options.blockId } : {}),
+        ...(options.screen ? { screen: options.screen } : {}),
       });
     }
   }

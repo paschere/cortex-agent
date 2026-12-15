@@ -104,6 +104,7 @@ export async function POST(
     readOnly &&
     (op === 'tables.insert' ||
       op === 'tables.update' ||
+      op === 'tables.delete' ||
       op === 'tables.action' ||
       op === 'files.upload')
   )

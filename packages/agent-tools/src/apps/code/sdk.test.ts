@@ -388,6 +388,116 @@ describe('tables.update', () => {
   });
 });
 
+describe('tables.delete', () => {
+  type Fake = Awaited<ReturnType<typeof setup>>['fake'];
+  const rows = (fake: Fake) => (fake.tables.tracker_rows ?? []).map((r) => r.id);
+  const setRole = (fake: Fake, key: string, patch: Record<string, unknown>) => {
+    const role = (fake.tables.custom_app_roles ?? []).find((r) => r.key === key) as {
+      permissions: { tables: Record<string, Record<string, unknown>> };
+    };
+    Object.assign(role.permissions.tables.guias as Record<string, unknown>, patch);
+  };
+
+  it('el supervisor borra una fila, queda la auditoría y la fila se va', async () => {
+    const { db, fake, as } = await setup();
+    const out = await runSdkOp(
+      db,
+      await as(SOFIA),
+      'tables.delete',
+      { table: 'guias', id: 'r3' },
+      { screen: SCREEN },
+    );
+    expect(out).toEqual({ id: 'r3' });
+    expect(rows(fake)).not.toContain('r3');
+    expect(rows(fake)).toContain('r1');
+    expect(fake.tables.custom_view_events?.[0]).toMatchObject({
+      kind: 'delete',
+      block_id: 'code',
+      actor: SOFIA,
+      actor_kind: 'member',
+    });
+  });
+  it('un rol sin edición, o «Ver como…», no borra', async () => {
+    const { db, fake, as } = await setup();
+    await expect(
+      runSdkOp(db, await as(GERENTE), 'tables.delete', { table: 'guias', id: 'r1' }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      runSdkOp(
+        db,
+        await as(SOFIA),
+        'tables.delete',
+        { table: 'guias', id: 'r1' },
+        { readOnly: true },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(rows(fake)).toContain('r1');
+  });
+  it('una fila fuera del alcance es «no existe»', async () => {
+    const { db, fake, as } = await setup();
+    await expect(
+      runSdkOp(db, await as(ANA), 'tables.delete', { table: 'guias', id: 'r3' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(rows(fake)).toContain('r3');
+  });
+  it('un rol con campos vedados no borra, aunque la fila sea suya', async () => {
+    const { db, fake, as } = await setup();
+    await expect(
+      runSdkOp(db, await as(ANA), 'tables.delete', { table: 'guias', id: 'r1' }),
+    ).rejects.toThrow(/campos/);
+    expect(rows(fake)).toContain('r1');
+  });
+  it('con edición «own» sólo borra lo propio', async () => {
+    const { db, fake, as } = await setup();
+    // Sin campos vedados y con lectura de todo, pero editando sólo lo suyo.
+    setRole(fake, 'operario', { read: 'all', fields: undefined });
+    await expect(
+      runSdkOp(db, await as(ANA), 'tables.delete', { table: 'guias', id: 'r3' }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(rows(fake)).toContain('r3');
+    await runSdkOp(db, await as(ANA), 'tables.delete', { table: 'guias', id: 'r1' });
+    expect(rows(fake)).not.toContain('r1');
+  });
+  it('una fila traída por una sincronización externa no se borra', async () => {
+    const { db, fake, as } = await setup();
+    (fake.tables.tracker_rows?.find((r) => r.id === 'r2') as Record<string, unknown>).external_key =
+      'siigo:42';
+    await expect(
+      runSdkOp(db, await as(SOFIA), 'tables.delete', { table: 'guias', id: 'r2' }),
+    ).rejects.toThrow(/sincronización/);
+    expect(rows(fake)).toContain('r2');
+  });
+  it('con flujo: una fila ya aprobada no se borra; una al inicio sí', async () => {
+    const { db, fake, as } = await setup();
+    const tracker = fake.tables.trackers?.find((t) => t.id === 'trk-guias') as {
+      fields: Array<Record<string, unknown>>;
+    };
+    tracker.fields = tracker.fields.map((f) =>
+      f.key === 'estado'
+        ? {
+            ...f,
+            flow: {
+              states: ['Pendiente', 'Aprobada', 'Rechazada'],
+              transitions: [
+                { from: 'Pendiente', to: 'Aprobada', roles: ['supervisor'] },
+                { from: 'Aprobada', to: 'Rechazada', roles: ['gerencia'] },
+              ],
+            },
+          }
+        : f,
+    );
+    (
+      fake.tables.tracker_rows?.find((r) => r.id === 'r2') as { values: Record<string, unknown> }
+    ).values.estado = 'Aprobada';
+    await expect(
+      runSdkOp(db, await as(SOFIA), 'tables.delete', { table: 'guias', id: 'r2' }),
+    ).rejects.toThrow(/flujo/);
+    expect(rows(fake)).toContain('r2');
+    await runSdkOp(db, await as(SOFIA), 'tables.delete', { table: 'guias', id: 'r3' });
+    expect(rows(fake)).not.toContain('r3');
+  });
+});
+
 describe('ubicaciones, zonas y lo que llega después', () => {
   it('locations.live exige el permiso de ver ubicaciones', async () => {
     const { db, as } = await setup();

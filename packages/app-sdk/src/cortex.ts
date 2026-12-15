@@ -98,6 +98,19 @@ export const cortex = {
         ...(opts?.offline ? { offline: true } : {}),
       }),
     /**
+     * Borra una fila. SOLO con señal: no se encola sin conexión (sin señal rechaza). El servidor
+     * lo permite si el rol edita la tabla (con `edit: 'own'`, solo filas propias), no tiene
+     * campos vedados, la fila no viene de una sincronización externa y, si la tabla tiene flujo,
+     * la fila sigue al inicio o en un estado desde el que ese rol puede avanzarla.
+     */
+    delete: (table: string, id: string): Promise<{ id: string }> => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false)
+        return Promise.reject(
+          new Error('Sin señal: borrar una fila necesita conexión. Inténtalo cuando vuelva.'),
+        );
+      return call<{ id: string }>('tables.delete', { table, id });
+    },
+    /**
      * Corre el botón de flujo con esa clave (`'tomar'`, `'cerrar'`, `'aprobar'`, `'rechazar'`…)
      * sobre una fila, igual que en las pantallas de bloques: mismo rol, mismos efectos y
      * mismas reglas. `reason` es el motivo (por ejemplo al rechazar).

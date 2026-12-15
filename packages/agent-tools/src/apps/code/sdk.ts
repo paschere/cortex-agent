@@ -8,7 +8,7 @@ import { checkMeter } from '../../billing/usage';
 import { NO_THINKING, simpleModel } from '../../model';
 import { consumeToken } from '../../rate-limit';
 import { applyDuplicateRule, duplicateMessage, getDuplicateRule } from '../../trackers/duplicates';
-import type { FlowActor } from '../../trackers/flow';
+import { type FlowActor, flowOf } from '../../trackers/flow';
 import { currentFlowActor, guardFlowWrite, withFlowActor } from '../../trackers/flow-guard';
 import { assertRowWriteAllowed } from '../../trackers/origin-guard';
 import { parseFileValue, rowLabel } from '../../trackers/schema';
@@ -18,6 +18,7 @@ import {
   getTrackerBySlug,
   listTrackers,
   prepareValues,
+  removeRows,
 } from '../../trackers/store';
 import { APPROVE_ACTION_ID, REJECT_ACTION_ID, approvalFor } from '../../views/spec';
 import type { CustomViewRow } from '../../views/store';
@@ -92,6 +93,7 @@ export const SDK_OPS = [
   'tables.get',
   'tables.insert',
   'tables.update',
+  'tables.delete',
   'locations.live',
   'geofences.list',
   'ai.ask',
@@ -169,6 +171,7 @@ const updateSchema = z.object({
   id: idSchema,
   values: z.record(z.string(), z.unknown()),
 });
+const deleteSchema = z.object({ table: tableName, id: idSchema });
 const actionSchema = z.object({
   table: tableName,
   id: idSchema,
@@ -565,6 +568,86 @@ async function tablesUpdate(
       screen: ctx.screen?.slug,
     });
   return { ...rowOut(row), ...(duplicate ? { duplicate } : {}) };
+}
+
+/**
+ * `tables.delete`: borra UNA fila. Más estricta que `tables.update`: además de editar la tabla,
+ * el rol no puede tener campos vedados (borrar toca todos), la fila no puede venir de una
+ * sincronización externa y, si la tabla tiene flujo, sólo se borra una fila que aún está al
+ * inicio o desde la que este rol tiene algún salto (nada de borrar lo aprobado o enviado).
+ */
+async function tablesDelete(
+  db: SupabaseClient,
+  access: AppAccess,
+  ctx: SdkCallContext,
+  args: unknown,
+) {
+  assertWritable(ctx);
+  const { table, id } = parseArgs(deleteSchema, args);
+  const edit = editAccessFor(access.role, table);
+  if (edit === 'none') throw new ForbiddenError('Tu rol en esta aplicación no edita esta tabla.');
+  const scope = rowAccessFor(access.role, access.user, table);
+  const tracker = await getTrackerBySlug(db, table);
+  if (!tracker) throw new NotFoundError(`La tabla «${table}» no existe.`);
+  const current = await oneRow(db, tracker, id);
+  // No se toca lo que no se ve.
+  if (!current || !rowVisible(scope, current))
+    throw new NotFoundError('Esa fila ya no está en la tabla.');
+  if (edit === 'own' && !canEditRow(access.role, access.user, table, current))
+    throw new ForbiddenError('Sólo puedes borrar lo que registraste tú o te tocó a ti.');
+  if ((current as unknown as { external_key?: string | null }).external_key)
+    throw new ForbiddenError(
+      'Esta fila viene de una sincronización externa: no se borra desde aquí.',
+    );
+  // Borrar quita todos los campos: quien no puede escribir alguno no borra.
+  const restricted = fieldsOutside(
+    access.role,
+    table,
+    tracker.fields.map((f) => f.key),
+  );
+  if (restricted.length)
+    throw new ForbiddenError(
+      'Tu rol no puede tocar todos los campos de esta tabla, así que no borra filas.',
+    );
+  const f = flowOf(tracker.fields);
+  if (f) {
+    const state = String((current.values as Record<string, unknown>)[f.field.key] ?? '').trim();
+    const may =
+      state === '' ||
+      state === f.flow.states[0] ||
+      f.flow.transitions.some(
+        (t) =>
+          t.from === state &&
+          (access.role.admin || t.roles.length === 0 || t.roles.includes(access.role.key)),
+      );
+    if (!may)
+      throw new ForbiddenError(
+        `Una fila en «${state}» ya no se borra: el flujo de «${f.field.label}» la dejó avanzar.`,
+      );
+  }
+  await assertExternalBudget(db, access, 'write');
+
+  const byApp = Boolean(access.user.external);
+  const removed = await removeRows(db, tracker, [id], {
+    userId: access.user.id,
+    actorKind: byApp ? 'app_user' : 'member',
+    viewId: ctx.screen?.view_id,
+    blockId: CODE_BLOCK_ID,
+    screen: ctx.screen?.slug,
+  });
+  if (!removed.includes(id)) throw new NotFoundError('Esa fila ya no está en la tabla.');
+  if (ctx.screen)
+    await db.from('custom_view_events').insert({
+      view_id: ctx.screen.view_id,
+      block_id: CODE_BLOCK_ID,
+      kind: 'delete',
+      // La fila ya no existe (la llave es `on delete set null`): el id y el nombre van en el cambio.
+      tracker_row_id: null,
+      changes: { fila: { from: `${current.label} (${id})`, to: null } },
+      actor: access.user.id,
+      actor_kind: byApp ? 'app_user' : 'member',
+    });
+  return { id };
 }
 
 async function locationsLive(db: SupabaseClient, access: AppAccess) {
@@ -996,6 +1079,8 @@ export async function runSdkOp(
       return tablesInsert(db, access, ctx, args);
     case 'tables.update':
       return tablesUpdate(db, access, ctx, args);
+    case 'tables.delete':
+      return tablesDelete(db, access, ctx, args);
     case 'locations.live':
       return locationsLive(db, access);
     case 'geofences.list':

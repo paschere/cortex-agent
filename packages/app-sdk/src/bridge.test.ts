@@ -43,6 +43,17 @@ describe('puente', () => {
     await expect(p).resolves.toEqual({ rows: [] });
   });
 
+  it('borrar una fila viaja como tables.delete y, sin señal, se rechaza sin llamar al host', async () => {
+    const { sent, reply } = setup();
+    const p = cortex.tables.delete('guias', 'r1');
+    expect(sent[0]).toMatchObject({ op: 'tables.delete', args: { table: 'guias', id: 'r1' } });
+    reply({ cortex: 1, id: sent[0]?.id, ok: true, data: { id: 'r1' } });
+    await expect(p).resolves.toEqual({ id: 'r1' });
+    vi.stubGlobal('navigator', { onLine: false });
+    await expect(cortex.tables.delete('guias', 'r2')).rejects.toThrow(/Sin señal/);
+    expect(sent).toHaveLength(1);
+  });
+
   it('rechaza con el mensaje de error del host', async () => {
     const { sent, reply } = setup();
     const p = call('user.me');

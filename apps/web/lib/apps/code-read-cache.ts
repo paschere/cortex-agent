@@ -36,6 +36,7 @@ export const READ_OPS = new Set([
 export const INVALIDATING_OPS = new Set([
   'tables.insert',
   'tables.update',
+  'tables.delete',
   'tables.action',
   'files.upload',
   'functions.call',
