@@ -25,6 +25,7 @@ import {
   decideRecurringAction,
   declareRecurringAction,
   deleteScenarioAction,
+  saveFxRatesAction,
   saveMinimumCashAction,
   saveScenarioAction,
   updateBalance,
@@ -105,12 +106,28 @@ export default async function FinancePage({
     .then((rows) => rows[0] ?? null)
     .catch(() => null);
 
+  // La proyección se baja con lo mismo que se está viendo: escenario, ventas estimadas y mínimo.
+  const exportParams = new URLSearchParams();
+  if (params.scenarioId) exportParams.set('escenario', params.scenarioId);
+  if (!params.includeEstimatedSales) exportParams.set('estimadas', '0');
+  if (params.minimumCash) exportParams.set('minimo', String(params.minimumCash));
+  const exportQuery = exportParams.size ? `?${exportParams.toString()}` : '';
+
   const links: FinanceLinks = {
     self: href('/finance'),
     chat: href('/chat'),
     payments: href('/payments'),
     bankImport: href('/payments#extractos'),
     accounting: href('/integrations#programas-contables'),
+    classifyIncome: href(
+      `/chat?prompt=${encodeURIComponent('Muéstrame los ingresos sin categoría de los últimos meses, propón la categoría de cada uno y, si estoy de acuerdo, clasifícalos.')}`,
+    ),
+    exports: {
+      movementsXlsx: href('/api/finance/export/movimientos/xlsx'),
+      movementsCsv: href('/api/finance/export/movimientos/csv'),
+      forecastXlsx: href(`/api/finance/export/proyeccion/xlsx${exportQuery}`),
+      forecastCsv: href(`/api/finance/export/proyeccion/csv${exportQuery}`),
+    },
   };
 
   const kpis = financeKpis({
@@ -135,6 +152,7 @@ export default async function FinancePage({
         declareRecurring: declareRecurringAction,
         decideRecurring: decideRecurringAction,
         saveMinimumCash: saveMinimumCashAction,
+        saveFxRates: saveFxRatesAction,
       }}
       documents={
         <>

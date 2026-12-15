@@ -92,6 +92,8 @@ export interface PnlMonth {
   month: string;
   sales: number;
   otherIncome: number;
+  /** Ingresos sin categoría: renglón aparte, no son ventas hasta clasificarlos. */
+  unclassifiedIncome?: number;
   expenses: number;
   byCategory: Record<string, number>;
   margin: number;
@@ -174,6 +176,11 @@ export interface FinanceDashboard {
   companyMinimumCash: number | null;
   /** Puede guardar la caja mínima de la empresa: administra o es dueño. */
   canSaveMinimum: boolean;
+  /**
+   * Otras monedas: las que aparecen en cuentas o movimientos abiertos y las
+   * tasas fijadas por la empresa (0256). La TRM oficial rige el dólar si no hay una fijada.
+   */
+  fx?: { currencies: string[]; manual: Record<string, number> };
   /** Empresa sin nada en el libro: se muestra una sola tarjeta de bienvenida. */
   empty: boolean;
   cash: Piece<CashToday>;

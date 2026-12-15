@@ -75,12 +75,81 @@ describe('la proyección de 13 semanas de Transportes del Valle', () => {
       'Caja inicial $ 60.500.000: 2 cuentas en COP (Bancolombia corriente, Davivienda ahorros).',
     );
     expect(r.assumptions).toContain(
-      'Quedaron por fuera 1 cuenta en otra moneda (12.000 USD): la proyección es sólo en COP, sin convertir.',
+      'Quedaron por fuera 1 cuenta en otra moneda (12.000 USD): la proyección es sólo en COP y no hay tasa para convertirlas: fíjala en Finanzas.',
     );
   });
 
   it('las cuentas cuadran semana a semana, en pesos enteros', () => {
     checkArithmetic(r);
+  });
+
+  it('con una tasa, la cuenta en dólares se convierte, suma a la caja y se dice a qué tasa', () => {
+    const c = forecast(base({ fxRates: { USD: { rate: 4_000, source: 'manual' } } }));
+    expect(c.startingCash).toBe(60_500_000 + 48_000_000);
+    expect(c.accountCount).toBe(3);
+    expect(c.fx).toEqual([
+      expect.objectContaining({
+        currency: 'USD',
+        rate: 4_000,
+        source: 'manual',
+        accounts: 1,
+        balanceOriginal: 12_000,
+        balanceConverted: 48_000_000,
+      }),
+    ]);
+    expect(c.assumptions.some((a) => a.includes('Convertido de USD a COP a $ 4.000 por USD'))).toBe(
+      true,
+    );
+    expect(c.assumptions.some((a) => a.includes('Quedaron por fuera 1 cuenta'))).toBe(false);
+    checkArithmetic(c);
+  });
+
+  it('con la TRM oficial lo dice así; las tasas inválidas se ignoran', () => {
+    const t = forecast(
+      base({ fxRates: { USD: { rate: 3_900, source: 'trm', asOf: '2026-10-05' } } }),
+    );
+    expect(t.assumptions.some((a) => a.includes('la TRM oficial del'))).toBe(true);
+    const bad = forecast(base({ fxRates: { USD: { rate: 0, source: 'manual' } } }));
+    expect(bad.startingCash).toBe(60_500_000);
+    expect(bad.fx).toBeUndefined();
+  });
+
+  it('un cobro abierto en dólares entra a la proyección convertido', () => {
+    const usdInvoice = invoice('FV-USD', 'Exportadora Andes', 1_000, '2026-10-01', '2026-10-20', {
+      currency: 'USD',
+    });
+    const sin = forecast(base({ movements: [...company().movements, usdInvoice] }));
+    const con = forecast(
+      base({
+        movements: [...company().movements, usdInvoice],
+        fxRates: { USD: { rate: 4_000, source: 'manual' } },
+      }),
+    );
+    expect(itemsOf(sin, 'FV-USD')).toHaveLength(0);
+    const it = itemsOf(con, 'FV-USD');
+    expect(it).toHaveLength(1);
+    expect(it[0]?.amount).toBe(4_000_000);
+    expect(con.fx?.[0]?.movements).toBe(1);
+  });
+
+  it('los ingresos sin categoría no son ventas: renglón aparte, sin proyectarse', () => {
+    const noCat = ['2026-05-10', '2026-06-10', '2026-07-10', '2026-08-10', '2026-09-10'].map(
+      (d, i) =>
+        paid(`SC-${i}`, d, 5_000_000, {
+          kind: 'income',
+          direction: 'in',
+          category: null,
+          counterpartyName: 'Cliente sin clasificar',
+        }),
+    );
+    const r2 = forecast(
+      base({ includeEstimatedSales: true, movements: [...company().movements, ...noCat] }),
+    );
+    expect(
+      allItems(r2).some((i) => i.from === 'estimate' && i.label.includes('sin clasificar')),
+    ).toBe(false);
+    expect(r2.unclassifiedIncome?.count).toBeGreaterThan(0);
+    expect(r2.assumptions.some((a) => a.startsWith('Ingresos sin clasificar:'))).toBe(true);
   });
 
   it('cada cobro dice por qué está en esa semana', () => {
@@ -204,7 +273,9 @@ describe('la proyección de 13 semanas de Transportes del Valle', () => {
     expect(r.assumptions[0]).toBe(
       'Semanas de lunes a domingo en días de Bogotá, del 28 sep al 27 dic; la primera cuenta desde hoy, 2 oct.',
     );
-    expect(r.assumptions).toContain('Caja mínima: $ 35.822.667, un mes de los gastos que se repiten.');
+    expect(r.assumptions).toContain(
+      'Caja mínima: $ 35.822.667, un mes de los gastos que se repiten.',
+    );
     expect(r.assumptions).toContain(
       'No se proyectan ventas que todavía no se han facturado, salvo ingresos que se repiten.',
     );
@@ -400,7 +471,9 @@ describe('casos de borde', () => {
     // El 28 dic ya cae después del domingo 27 dic.
     expect(rec.map((i) => i.expectedDate)).toEqual(['2026-10-28', '2026-11-28']);
     expect(rec[0]?.reason).toBe('se declaró que pasa cada mes hacia el día 28');
-    expect(r.assumptions).toContain('Caja mínima: $ 2.000.000, un mes de los gastos que se repiten.');
+    expect(r.assumptions).toContain(
+      'Caja mínima: $ 2.000.000, un mes de los gastos que se repiten.',
+    );
   });
 
   it('caja mínima fijada: el umbral decide la alerta', () => {

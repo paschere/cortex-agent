@@ -4,8 +4,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { isCompanyManager } from '../directory/store';
 import { withPayablesOverlay } from '../payables/overlay';
+import { ambientTrm, trmOn } from '../trackers/trm';
+import { ensureTrm } from '../trackers/trm-store';
 import { forecast } from './forecast';
 import { compareScenarios } from './forecast-explain';
+import { cleanFxRates, normCurrency } from './fx';
 import { PAYROLL_CONFIDENTIAL_KEY, isPayrollCategory } from './privacy';
 import { detectRecurring } from './recurring';
 import { addDays, monthOf, num, round2, toCategoryKey } from './shape';
@@ -13,6 +16,7 @@ import { listMovements, loadLedger } from './store';
 import type {
   ForecastInput,
   ForecastResult,
+  FxRate,
   LedgerDirection,
   RecurringFlow,
   Scenario,
@@ -419,6 +423,8 @@ export interface LedgerSettings {
   /** La caja con la que la empresa está tranquila. `null` = sin decidir. */
   minimumCash: number | null;
   currency: string;
+  /** Pesos por unidad de cada otra moneda, fijados por la empresa (migración 0256). */
+  fxRates: Record<string, number>;
   updatedBy: string | null;
   updatedAt: string | null;
 }
@@ -426,6 +432,7 @@ export interface LedgerSettings {
 const EMPTY_SETTINGS: LedgerSettings = {
   minimumCash: null,
   currency: 'COP',
+  fxRates: {},
   updatedBy: null,
   updatedAt: null,
 };
@@ -433,11 +440,24 @@ const EMPTY_SETTINGS: LedgerSettings = {
 interface SettingsRow {
   minimum_cash: number | string | null;
   currency: string | null;
+  fx_rates?: unknown;
   updated_by: string | null;
   updated_at: string | null;
 }
 
-const SETTINGS_COLUMNS = 'minimum_cash, currency, updated_by, updated_at';
+const SETTINGS_COLUMNS = 'minimum_cash, currency, fx_rates, updated_by, updated_at';
+const SETTINGS_COLUMNS_LEGACY = 'minimum_cash, currency, updated_by, updated_at';
+
+function parseFxRates(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const c = k.trim().toUpperCase();
+    const n = typeof v === 'number' ? v : Number(v);
+    if (/^[A-Z]{3}$/.test(c) && Number.isFinite(n) && n > 0) out[c] = n;
+  }
+  return out;
+}
 
 function rowToSettings(row: SettingsRow | null): LedgerSettings {
   if (!row) return { ...EMPTY_SETTINGS };
@@ -445,6 +465,7 @@ function rowToSettings(row: SettingsRow | null): LedgerSettings {
   return {
     minimumCash: min !== null && min >= 0 ? min : null,
     currency: (row.currency ?? 'COP').toUpperCase(),
+    fxRates: parseFxRates(row.fx_rates),
     updatedBy: row.updated_by ?? null,
     updatedAt: row.updated_at ?? null,
   };
@@ -453,8 +474,80 @@ function rowToSettings(row: SettingsRow | null): LedgerSettings {
 /** La caja mínima guardada de la empresa. Sin fila, nada decidido. */
 export async function getLedgerSettings(db: SupabaseClient): Promise<LedgerSettings> {
   const { data, error } = await db.from('ledger_settings').select(SETTINGS_COLUMNS).maybeSingle();
-  if (error) throw error;
+  if (error) {
+    // Migración 0256 sin aplicar: la caja mínima sigue funcionando sin tasas.
+    const legacy = await db.from('ledger_settings').select(SETTINGS_COLUMNS_LEGACY).maybeSingle();
+    if (legacy.error) throw error;
+    return rowToSettings((legacy.data as SettingsRow | null) ?? null);
+  }
   return rowToSettings((data as SettingsRow | null) ?? null);
+}
+
+/**
+ * Guardar las tasas de cambio de la empresa (pesos por unidad de cada moneda).
+ * Un mapa vacío las quita todas y vuelve a regir la TRM oficial para el dólar.
+ * Misma regla que la caja mínima: sólo quien administra o es dueño.
+ */
+export async function saveFxRates(
+  db: SupabaseClient,
+  input: { rates: Record<string, number>; userId: string },
+): Promise<LedgerSettings> {
+  if (!(await isCompanyManager(db, input.userId)))
+    throw new ForbiddenError(
+      'Sólo quien administra la empresa o es su dueño puede fijar las tasas.',
+    );
+  const clean: Record<string, number> = {};
+  for (const [k, v] of Object.entries(input.rates)) {
+    const c = k.trim().toUpperCase();
+    if (c === 'COP') continue;
+    if (!/^[A-Z]{3}$/.test(c))
+      throw new ValidationError('La moneda tiene que ser de tres letras (USD, EUR…).');
+    if (!Number.isFinite(v) || v <= 0 || v > 1e9)
+      throw new ValidationError(`La tasa de ${c} tiene que ser un número mayor que cero.`);
+    clean[c] = round2(v);
+  }
+  const { data, error } = await db
+    .from('ledger_settings')
+    .upsert(
+      { fx_rates: clean, updated_by: input.userId, updated_at: new Date().toISOString() },
+      { onConflict: 'organization_id' },
+    )
+    .select(SETTINGS_COLUMNS)
+    .single();
+  if (error) throw error;
+  return rowToSettings(data as SettingsRow);
+}
+
+/**
+ * Las tasas que valen para una proyección en `currency`: la que fijó la
+ * empresa, y para el dólar, sin ésa, la TRM oficial del día (si está cargada).
+ * Sólo se consulta lo que hace falta: monedas que de verdad aparecen.
+ */
+export async function resolveFxRates(
+  db: SupabaseClient,
+  opts: {
+    currency: string;
+    today: string;
+    present: Iterable<string>;
+    manual: Record<string, number>;
+  },
+): Promise<Record<string, FxRate>> {
+  const base = normCurrency(opts.currency);
+  const out: Record<string, FxRate> = {};
+  const needTrm: string[] = [];
+  for (const raw of opts.present) {
+    const c = normCurrency(raw);
+    if (!c || c === base || out[c]) continue;
+    const manual = opts.manual[c];
+    if (manual && manual > 0) out[c] = { rate: manual, source: 'manual', asOf: null };
+    else if (c === 'USD' && base === 'COP') needTrm.push(c);
+  }
+  if (needTrm.length) {
+    await ensureTrm(db);
+    const hit = trmOn(ambientTrm(), opts.today);
+    if (hit.ok) out.USD = { rate: hit.value, source: 'trm', asOf: hit.from };
+  }
+  return cleanFxRates(out, base);
 }
 
 /**
@@ -546,10 +639,11 @@ export async function buildForecastInput(
   const currency = (opts.currency ?? 'COP').trim().toUpperCase();
   const explicitMinimum = opts.minimumCash ?? null;
   const [ledger, decisions, saved, settings] = await Promise.all([
-    loadLedger(db, { today: opts.today, historyDays: 400, currency }),
+    // Todas las monedas: lo de otra moneda se convierte con su tasa en el motor.
+    loadLedger(db, { today: opts.today, historyDays: 400, currency: null }),
     listRecurringDecisions(db),
     !opts.scenario && opts.scenarioId ? getScenario(db, opts.scenarioId) : Promise.resolve(null),
-    explicitMinimum === null ? getLedgerSettings(db) : Promise.resolve(EMPTY_SETTINGS),
+    getLedgerSettings(db).catch(() => EMPTY_SETTINGS),
   ]);
   if (!opts.scenario && opts.scenarioId && !saved) throw new Error('No encontré ese escenario.');
   const keysOf = (status: RecurringStatus) =>
@@ -559,18 +653,31 @@ export async function buildForecastInput(
   // 0181: las facturas de proveedor programadas salen el día programado y por
   // el neto; las pagadas o rechazadas ya no salen (payables/overlay.ts).
   const movements = await withPayablesOverlay(db, ledger.movements);
+  const decisionsAll = decisions.filter((d) => d.status === 'declared');
+  const present = new Set<string>([
+    ...ledger.accounts.map((a) => a.currency),
+    ...movements.filter((m) => m.status === 'expected').map((m) => m.currency),
+    ...decisionsAll.map((d) => d.currency),
+  ]);
+  const fxRates = await resolveFxRates(db, {
+    currency,
+    today: opts.today,
+    present,
+    manual: settings.fxRates,
+  }).catch(() => ({}));
   return {
     asOf: opts.today,
     currency,
     accounts: ledger.accounts,
     movements,
     recurring: decisions
-      .filter((d) => d.status === 'declared' && d.currency === currency)
+      .filter((d) => d.status === 'declared')
       .map(({ status: _s, ...flow }) => flow),
     ignoredRecurring: keysOf('ignored'),
     confirmedRecurring: keysOf('confirmed'),
     scenario: opts.scenario ?? saved ?? null,
     includeEstimatedSales: opts.includeEstimatedSales ?? true,
+    fxRates,
     minimumCash: effectiveMinimumCash(explicitMinimum, settings, currency),
     ...(opts.horizonWeeks ? { horizonWeeks: opts.horizonWeeks } : {}),
   };
@@ -600,6 +707,8 @@ export interface PnlMonth {
   month: string;
   sales: number;
   otherIncome: number;
+  /** Ingresos sin categoría: no son ventas hasta que alguien los clasifica. */
+  unclassifiedIncome?: number;
   expenses: number;
   /** Gastos por categoría (clave del libro; 'sin_categoria' lo que falta). */
   byCategory: Record<string, number>;
@@ -609,8 +718,9 @@ export interface PnlMonth {
 /**
  * Ventas, otros ingresos, gastos por categoría y margen de cada uno de los
  * últimos `months` meses (contando el actual), de lo ya liquidado: es caja,
- * no contabilidad. Ventas = ingresos de la categoría ventas y los que aún no
- * tienen categoría (casi siempre abonos de clientes); otros ingresos = el
+ * no contabilidad. Ventas = ingresos de la categoría ventas; los que aún no tienen
+ * categoría (casi siempre abonos de clientes) van en su propio renglón,
+ * `unclassifiedIncome`, para que no inflen las ventas; otros ingresos = el
  * resto. Las devoluciones y reintegros restan. Con `includePayroll = false`,
  * la nómina se dobla en un solo total `'nomina (confidencial)'`.
  */
@@ -637,7 +747,15 @@ export async function monthlyPnl(
   const byMonth = new Map<string, PnlMonth>(
     keys.map((month) => [
       month,
-      { month, sales: 0, otherIncome: 0, expenses: 0, byCategory: {}, margin: 0 },
+      {
+        month,
+        sales: 0,
+        otherIncome: 0,
+        unclassifiedIncome: 0,
+        expenses: 0,
+        byCategory: {},
+        margin: 0,
+      },
     ]),
   );
   for (const r of rows) {
@@ -646,7 +764,8 @@ export async function monthlyPnl(
     const amount = num(r.amount) ?? 0;
     if (r.kind === 'income') {
       const signed = r.direction === 'in' ? amount : -amount;
-      if (!r.category || r.category === 'ventas') bucket.sales += signed;
+      if (!r.category) bucket.unclassifiedIncome = (bucket.unclassifiedIncome ?? 0) + signed;
+      else if (r.category === 'ventas') bucket.sales += signed;
       else bucket.otherIncome += signed;
     } else {
       const signed = r.direction === 'out' ? amount : -amount;
@@ -660,10 +779,11 @@ export async function monthlyPnl(
     month: b.month,
     sales: round2(b.sales),
     otherIncome: round2(b.otherIncome),
+    unclassifiedIncome: round2(b.unclassifiedIncome ?? 0),
     expenses: round2(b.expenses),
     byCategory: Object.fromEntries(
       Object.entries(b.byCategory).map(([k, v]) => [k, round2(v)] as const),
     ),
-    margin: round2(b.sales + b.otherIncome - b.expenses),
+    margin: round2(b.sales + b.otherIncome + (b.unclassifiedIncome ?? 0) - b.expenses),
   }));
 }

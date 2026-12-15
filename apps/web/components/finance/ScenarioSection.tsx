@@ -15,7 +15,7 @@ import { categoryLabel } from '@cortex/agent-tools/src/ledger/forecast-shared';
 import { describeScenario } from '@cortex/agent-tools/src/ledger/scenario';
 import { LEDGER_CATEGORIES, type ScenarioAdjustment } from '@cortex/agent-tools/src/ledger/types';
 import { clsx } from 'clsx';
-import { GitBranch, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { FileUp, GitBranch, Plug, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
@@ -38,7 +38,11 @@ export function ScenarioSection({
   currency,
   counterparties,
   actions,
+  bankImport,
+  accounting,
 }: {
+  bankImport?: string;
+  accounting?: string;
   scenarios: Piece<ScenarioChip[]>;
   activeId: string | null;
   self: string;
@@ -144,9 +148,31 @@ export function ScenarioSection({
             </div>
           )}
           {scenarios.data.length === 0 && !building && (
-            <p className="text-xs text-ink-muted">
-              Todavía no hay escenarios guardados. Arma uno o pídeselo a Cortex en el chat.
-            </p>
+            <div className="space-y-2">
+              <p className="text-xs text-ink-muted">
+                Todavía no hay escenarios guardados. Arma uno o pídeselo a Cortex en el chat. Entre
+                más movimientos tenga Cortex del banco o de tu programa contable, más fiel sale la
+                comparación.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={pillPrimary} onClick={() => setBuilding(true)}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                  Armar un escenario
+                </button>
+                {bankImport && (
+                  <Link href={bankImport} className={pillLink}>
+                    <FileUp className="h-3.5 w-3.5" aria-hidden />
+                    Subir el extracto
+                  </Link>
+                )}
+                {accounting && (
+                  <Link href={accounting} className={pillLink}>
+                    <Plug className="h-3.5 w-3.5" aria-hidden />
+                    Conectar mi programa contable
+                  </Link>
+                )}
+              </div>
+            </div>
           )}
 
           {building && (

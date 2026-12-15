@@ -26,6 +26,7 @@ const actions: FinanceActions = {
   declareRecurring: ok,
   decideRecurring: ok,
   saveMinimumCash: ok,
+  saveFxRates: ok,
 };
 
 const base: Parameters<typeof fixtureDashboard>[0] = {

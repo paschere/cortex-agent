@@ -18,9 +18,10 @@ import {
   shiftMonth,
 } from '@/lib/finance/dashboard-shape';
 import { clsx } from 'clsx';
-import { BarChart3, Lock } from 'lucide-react';
+import { BarChart3, FileUp, HelpCircle, Lock, Plug } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
-import { NoData, Section } from './pieces';
+import { NoData, Section, pillLink, pillPrimary } from './pieces';
 
 /**
  * RESULTADOS DEL MES: ventas, gastos y margen del mes que se mira contra el
@@ -28,7 +29,20 @@ import { NoData, Section } from './pieces';
  * de doce meses (tocar un mes lo pone arriba) y en qué se fue la plata, por
  * categoría. La nómina, para quien no administra, es sólo un total.
  */
-export function PnlSection({ pnl }: { pnl: Piece<PnlPanel> }) {
+export function PnlSection({
+  pnl,
+  classifyIncome,
+  bankImport,
+  accounting,
+}: {
+  pnl: Piece<PnlPanel>;
+  /** Pedirle a Cortex que clasifique los ingresos sin categoría. */
+  classifyIncome?: string;
+  /** Subir el extracto del banco. */
+  bankImport?: string;
+  /** Conectar el programa contable. */
+  accounting?: string;
+}) {
   const [focus, setFocus] = useState(pnl.ok ? pnl.data.focus : '');
   if (!pnl.ok) {
     return (
@@ -45,7 +59,10 @@ export function PnlSection({ pnl }: { pnl: Piece<PnlPanel> }) {
   const current = findMonth(months, focus);
   // Un mes sin un solo movimiento no es «cero»: es que no hay con qué comparar.
   const withData = (m: PnlMonth | null) =>
-    m && (m.sales !== 0 || m.otherIncome !== 0 || m.expenses !== 0) ? m : null;
+    m &&
+    (m.sales !== 0 || m.otherIncome !== 0 || (m.unclassifiedIncome ?? 0) !== 0 || m.expenses !== 0)
+      ? m
+      : null;
   const previous = withData(findMonth(months, shiftMonth(focus, -1)));
   const lastYear = withData(findMonth(months, shiftMonth(focus, -12)));
   const trend = months.slice(-12);
@@ -55,8 +72,10 @@ export function PnlSection({ pnl }: { pnl: Piece<PnlPanel> }) {
   // Ventas sin un solo gasto: el margen sería el 100 % de lo que entró, una
   // cifra inventada por lo que falta. Se dice que faltan los gastos.
   const noExpenses = current
-    ? current.sales + current.otherIncome > 0 && current.expenses <= 0
+    ? current.sales + current.otherIncome + (current.unclassifiedIncome ?? 0) > 0 &&
+      current.expenses <= 0
     : false;
+  const unclassified = current?.unclassifiedIncome ?? 0;
   const isCurrentMonth = focus === pnl.data.months[pnl.data.months.length - 1]?.month;
 
   return (
@@ -73,7 +92,10 @@ export function PnlSection({ pnl }: { pnl: Piece<PnlPanel> }) {
       }
     >
       {!current ? (
-        <p className="text-sm text-ink-muted">No hay movimientos en {monthLabel(focus)}.</p>
+        <div className="space-y-3">
+          <p className="text-sm text-ink-muted">No hay movimientos en {monthLabel(focus)}.</p>
+          <FeedActions bankImport={bankImport} accounting={accounting} />
+        </div>
       ) : (
         <div className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -115,6 +137,23 @@ export function PnlSection({ pnl }: { pnl: Piece<PnlPanel> }) {
             />
           </div>
 
+          {unclassified > 0 && (
+            <div className="rounded-sm border border-amber/25 bg-amber-soft px-4 py-3">
+              <p className="text-sm text-ink">
+                <span className="font-semibold">Ingresos sin clasificar:</span>{' '}
+                <span className="tabular font-mono font-semibold">{fm(unclassified)}</span>. No
+                cuentan como ventas hasta que les pongas categoría; sí suman al margen porque la
+                plata ya entró.
+              </p>
+              {classifyIncome && (
+                <Link href={classifyIncome} className={`${pillLink} mt-2`}>
+                  <HelpCircle className="h-3.5 w-3.5" aria-hidden />
+                  Clasificarlos con Cortex
+                </Link>
+              )}
+            </div>
+          )}
+
           <div>
             <h3 className="mb-2 text-xs font-semibold text-ink-muted">Los últimos 12 meses</h3>
             <Trend months={trend} focus={focus} onFocus={setFocus} currency={currency} />
@@ -126,7 +165,10 @@ export function PnlSection({ pnl }: { pnl: Piece<PnlPanel> }) {
               {previous ? ` · contra ${monthLabel(previous.month, false)}` : ''}
             </h3>
             {categories.length === 0 ? (
-              <p className="text-sm text-ink-muted">Sin gastos registrados ese mes.</p>
+              <div className="space-y-3">
+                <p className="text-sm text-ink-muted">Sin gastos registrados ese mes.</p>
+                <FeedActions bankImport={bankImport} accounting={accounting} />
+              </div>
             ) : (
               <ul className="space-y-3">
                 {categories.map((c) => (
@@ -170,8 +212,34 @@ export function PnlSection({ pnl }: { pnl: Piece<PnlPanel> }) {
   );
 }
 
+/** Qué hacer cuando faltan movimientos: subir el extracto o conectar el programa contable. */
+function FeedActions({ bankImport, accounting }: { bankImport?: string; accounting?: string }) {
+  if (!bankImport && !accounting) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {bankImport && (
+        <Link href={bankImport} className={pillPrimary}>
+          <FileUp className="h-3.5 w-3.5" aria-hidden />
+          Subir el extracto
+        </Link>
+      )}
+      {accounting && (
+        <Link href={accounting} className={pillLink}>
+          <Plug className="h-3.5 w-3.5" aria-hidden />
+          Conectar mi programa contable
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** Todo lo que entró en el mes, con lo que aún no tiene categoría. */
+function cashIn(m: PnlMonth): number {
+  return m.sales + m.otherIncome + (m.unclassifiedIncome ?? 0);
+}
+
 function marginNote(m: PnlMonth): string | null {
-  const income = m.sales + m.otherIncome;
+  const income = m.sales + m.otherIncome + (m.unclassifiedIncome ?? 0);
   if (income <= 0) return null;
   return `${Math.round((m.margin / income) * 100)} % de lo que entró`;
 }
@@ -288,8 +356,8 @@ function Trend({
           id: 'in',
           label: 'Entró',
           color: CHART_COLOR.emerald,
-          values: months.map((m) => m.sales + m.otherIncome),
-          display: months.map((m) => fm(m.sales + m.otherIncome)),
+          values: months.map(cashIn),
+          display: months.map((m) => fm(cashIn(m))),
         },
         {
           id: 'out',
@@ -308,7 +376,7 @@ function Trend({
       formatValue={fm}
       tooltipHint="Toca para ver el mes"
       height={220}
-      ariaLabel={`Entradas y salidas por mes: ${months.map((m) => `${monthLabel(m.month)} entró ${fm(m.sales + m.otherIncome)}, salió ${fm(m.expenses)}, margen ${fm(m.margin)}`).join('; ')}. Con las flechas se recorre mes por mes y con Enter se elige.`}
+      ariaLabel={`Entradas y salidas por mes: ${months.map((m) => `${monthLabel(m.month)} entró ${fm(cashIn(m))}, salió ${fm(m.expenses)}, margen ${fm(m.margin)}`).join('; ')}. Con las flechas se recorre mes por mes y con Enter se elige.`}
     />
   );
 }

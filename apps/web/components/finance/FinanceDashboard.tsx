@@ -2,7 +2,7 @@
 
 import { PageHeader } from '@/components/ui/page-header';
 import { type FinanceDashboard as Data, financeContext } from '@/lib/finance/dashboard-shape';
-import { Landmark } from 'lucide-react';
+import { Download, Landmark } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AskFinance } from './AskFinance';
 import { CashToday } from './CashToday';
@@ -12,6 +12,7 @@ import { ForecastSection } from './ForecastSection';
 import { PnlSection } from './PnlSection';
 import { RecurringSection } from './RecurringSection';
 import { ScenarioSection } from './ScenarioSection';
+import { pillLink } from './pieces';
 import type { FinanceActions, FinanceLinks } from './types';
 
 /**
@@ -48,6 +49,19 @@ export function FinanceDashboard({
           title="Finanzas"
           subtitle="Tu caja de hoy, si te alcanza las próximas 13 semanas y cómo va el mes. Lo que no veas aquí, pídeselo a Cortex."
           icon={<Landmark className="h-5 w-5" aria-hidden />}
+          actions={
+            links.exports && !data.empty ? (
+              <>
+                <a href={links.exports.movementsXlsx} className={pillLink} download>
+                  <Download className="h-3.5 w-3.5" aria-hidden />
+                  Movimientos en Excel
+                </a>
+                <a href={links.exports.movementsCsv} className={pillLink} download>
+                  CSV
+                </a>
+              </>
+            ) : undefined
+          }
         />
         <div className="-mt-3">
           <AskFinance chat={links.chat} context={financeContext(data)} />
@@ -66,6 +80,8 @@ export function FinanceDashboard({
               isAdmin={data.isAdmin}
               actions={actions}
               bankImport={links.bankImport}
+              accounting={links.accounting}
+              fx={data.forecast.ok ? data.forecast.data.base.fx : undefined}
             />
             <ForecastSection
               forecast={data.forecast}
@@ -74,6 +90,10 @@ export function FinanceDashboard({
               {...params}
               companyMinimumCash={data.companyMinimumCash}
               saveMinimumCash={data.canSaveMinimum ? actions.saveMinimumCash : undefined}
+              fx={data.fx}
+              saveFxRates={data.canSaveMinimum ? actions.saveFxRates : undefined}
+              classifyIncome={links.classifyIncome}
+              exports={links.exports}
             />
           </div>
           <ScenarioSection
@@ -86,14 +106,23 @@ export function FinanceDashboard({
             currency={data.currency}
             counterparties={data.counterparties}
             actions={actions}
+            bankImport={links.bankImport}
+            accounting={links.accounting}
           />
-          <PnlSection pnl={data.pnl} />
+          <PnlSection
+            pnl={data.pnl}
+            classifyIncome={links.classifyIncome}
+            bankImport={links.bankImport}
+            accounting={links.accounting}
+          />
           <DueSection due={data.due} payments={links.payments} chat={links.chat} />
           <RecurringSection
             recurring={data.recurring}
             isAdmin={data.isAdmin}
             currency={data.currency}
             actions={actions}
+            bankImport={links.bankImport}
+            accounting={links.accounting}
           />
         </>
       )}

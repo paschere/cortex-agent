@@ -18,6 +18,7 @@ import {
   listScenarios,
   monthlyPnl,
   runForecast,
+  saveFxRates,
   saveLedgerSettings,
   saveScenario,
 } from './plans';
@@ -280,6 +281,7 @@ describe('pérdidas y ganancias por mes', () => {
       month: '2026-09',
       sales: 20_000_000,
       otherIncome: 0,
+      unclassifiedIncome: 0,
       expenses: 9_500_000,
       byCategory: { arriendo: 6_500_000, nomina: 3_000_000 },
       margin: 10_500_000,
@@ -290,6 +292,47 @@ describe('pérdidas y ganancias por mes', () => {
       [PAYROLL_CONFIDENTIAL_KEY]: 3_000_000,
     });
     expect(folded[2]).toMatchObject({ sales: 0, expenses: 0, margin: 0 });
+  });
+});
+
+describe('ingresos sin clasificar en pérdidas y ganancias', () => {
+  it('no inflan las ventas: van en su propio renglón y el margen los cuenta', async () => {
+    const w = world();
+    await upsertMovements(
+      w.db,
+      [
+        draft({
+          ref: 'sc-1',
+          direction: 'in',
+          kind: 'income',
+          amount: 4_000_000,
+          date: '2026-09-10',
+          settledAt: '2026-09-10',
+          description: 'Abono sin identificar',
+          category: null,
+        }),
+        draft({
+          ref: 'v-1',
+          direction: 'in',
+          kind: 'income',
+          amount: 10_000_000,
+          date: '2026-09-12',
+          settledAt: '2026-09-12',
+          description: 'Venta',
+          category: 'ventas',
+          categorySource: 'person',
+        }),
+      ],
+      { skipDedup: true },
+    );
+    const sep = (await monthlyPnl(w.db, { months: 2, today: TODAY, includePayroll: true })).find(
+      (m) => m.month === '2026-09',
+    );
+    expect(sep).toMatchObject({
+      sales: 10_000_000,
+      unclassifiedIncome: 4_000_000,
+      margin: 14_000_000,
+    });
   });
 });
 
@@ -513,6 +556,24 @@ describe('la caja mínima de la empresa (0175)', () => {
     await expect(
       saveLedgerSettings(notOwner.db, { minimumCash: 7_000_000, userId: MEMBER }),
     ).rejects.toThrow(/dueño/);
+  });
+
+  it('las tasas de cambio: las fija quien administra, se validan y no pisan la caja mínima', async () => {
+    const w = world();
+    await expect(saveFxRates(w.db, { rates: { USD: 4_000 }, userId: MEMBER })).rejects.toThrow(
+      /administra la empresa o es su dueño/,
+    );
+    await saveLedgerSettings(w.db, { minimumCash: 9_000_000, userId: ADMIN });
+    const saved = await saveFxRates(w.db, { rates: { usd: 4_123.456, COP: 1 }, userId: ADMIN });
+    expect(saved.fxRates).toEqual({ USD: 4_123.46 });
+    expect(saved.minimumCash).toBe(9_000_000);
+    await expect(saveFxRates(w.db, { rates: { USD: 0 }, userId: ADMIN })).rejects.toThrow(
+      /mayor que cero/,
+    );
+    await expect(saveFxRates(w.db, { rates: { DOLAR: 4_000 }, userId: ADMIN })).rejects.toThrow(
+      /tres letras/,
+    );
+    expect((await saveFxRates(w.db, { rates: {}, userId: ADMIN })).fxRates).toEqual({});
   });
 
   it('la proyección mide contra la guardada cuando nadie pide otra', async () => {

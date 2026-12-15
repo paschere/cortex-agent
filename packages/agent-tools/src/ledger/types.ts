@@ -197,6 +197,45 @@ export interface ForecastInput {
   ignoredRecurring?: string[];
   /** `detectedKey` de recurrentes detectados que una persona confirmó. */
   confirmedRecurring?: string[];
+  /**
+   * Pesos por una unidad de cada otra moneda (clave: «USD»). Con tasa, las
+   * cuentas y movimientos de esa moneda se convierten a `currency` y cuentan;
+   * sin tasa quedan por fuera, y se dice.
+   */
+  fxRates?: Record<string, FxRate>;
+}
+
+/** Una tasa para convertir a la moneda de la proyección. */
+export interface FxRate {
+  /** Unidades de la moneda de la proyección por una unidad de la otra. */
+  rate: number;
+  /** `manual`: la fijó la empresa; `trm`: la TRM oficial del día. */
+  source: 'manual' | 'trm';
+  /** Día de la TRM (sólo `trm`). */
+  asOf?: string | null;
+}
+
+/** Qué parte de la caja viene de otra moneda y a qué tasa se convirtió. */
+export interface ForecastFx {
+  currency: string;
+  rate: number;
+  source: 'manual' | 'trm';
+  asOf?: string | null;
+  accounts: number;
+  /** Saldo en la moneda de origen y ya convertido. */
+  balanceOriginal: number;
+  balanceConverted: number;
+  /** Movimientos abiertos y gastos que se repiten convertidos. */
+  movements: number;
+  flows: number;
+}
+
+/** Ingresos liquidados sin categoría: no cuentan como ventas hasta clasificarlos. */
+export interface UnclassifiedIncome {
+  count: number;
+  amount: number;
+  /** Meses que mira (los últimos). */
+  months: number;
 }
 
 /** Una línea de la proyección: por qué ese peso está en esa semana. */
@@ -259,4 +298,8 @@ export interface ForecastResult {
   minimumCash?: number;
   /** Cuántas cuentas en la moneda pedida suman la caja inicial. */
   accountCount?: number;
+  /** Lo que se convirtió de otra moneda (vacío o ausente: nada). */
+  fx?: ForecastFx[];
+  /** Ingresos sin categoría de los últimos meses: renglón aparte, no son ventas. */
+  unclassifiedIncome?: UnclassifiedIncome;
 }
