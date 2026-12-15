@@ -12,14 +12,22 @@ import {
 } from '@/lib/finance/dashboard-shape';
 import type { ForecastAlert } from '@cortex/agent-tools/src/ledger/types';
 import { clsx } from 'clsx';
-import { AlertOctagon, AlertTriangle, CalendarRange, Info } from 'lucide-react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  CalendarRange,
+  Download,
+  HelpCircle,
+  Info,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { CashFlowChart } from './CashFlowChart';
+import { FxPanel } from './FxPanel';
 import { WeekDrawer } from './WeekDrawer';
 import { NoData, Section, fieldClass, pillLink } from './pieces';
-import type { FinanceActions } from './types';
+import type { FinanceActions, FinanceLinks } from './types';
 
 const ALERT_STYLE: Record<ForecastAlert['severity'], { box: string; icon: typeof Info }> = {
   critical: { box: 'border-rose/25 bg-rose-soft text-rose', icon: AlertOctagon },
@@ -40,6 +48,10 @@ export function ForecastSection({
   minimumCash,
   companyMinimumCash = null,
   saveMinimumCash,
+  fx,
+  saveFxRates,
+  classifyIncome,
+  exports,
 }: {
   forecast: Piece<ForecastPanel>;
   self: string;
@@ -51,6 +63,13 @@ export function ForecastSection({
   companyMinimumCash?: number | null;
   /** Sólo para quien administra o es dueño; sin ella no hay botón de guardar. */
   saveMinimumCash?: FinanceActions['saveMinimumCash'];
+  /** Otras monedas presentes y las tasas fijadas por la empresa. */
+  fx?: { currencies: string[]; manual: Record<string, number> };
+  /** Sólo para quien administra o es dueño. */
+  saveFxRates?: FinanceActions['saveFxRates'];
+  /** Enlace para que Cortex clasifique los ingresos sin categoría. */
+  classifyIncome?: string;
+  exports?: FinanceLinks['exports'];
 }) {
   const [week, setWeek] = useState<string | null>(null);
   const data = forecast.ok ? forecast.data : null;
@@ -73,36 +92,49 @@ export function ForecastSection({
           : undefined
       }
       right={
-        <Link
-          href={dashboardHref(
-            self,
-            { ...params, includeEstimatedSales: !includeEstimatedSales },
-            'flujo',
+        <>
+          {exports && (
+            <>
+              <a href={exports.forecastXlsx} className={pillLink} download>
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                Excel
+              </a>
+              <a href={exports.forecastCsv} className={pillLink} download>
+                CSV
+              </a>
+            </>
           )}
-          role="switch"
-          aria-checked={includeEstimatedSales}
-          scroll={false}
-          className={clsx(
-            pillLink,
-            includeEstimatedSales && 'border-primary/30 bg-primary-soft text-primary-ink',
-          )}
-        >
-          <span
-            aria-hidden
+          <Link
+            href={dashboardHref(
+              self,
+              { ...params, includeEstimatedSales: !includeEstimatedSales },
+              'flujo',
+            )}
+            role="switch"
+            aria-checked={includeEstimatedSales}
+            scroll={false}
             className={clsx(
-              'relative inline-block h-4 w-7 rounded-pill transition-colors',
-              includeEstimatedSales ? 'bg-primary' : 'bg-border-strong',
+              pillLink,
+              includeEstimatedSales && 'border-primary/30 bg-primary-soft text-primary-ink',
             )}
           >
             <span
+              aria-hidden
               className={clsx(
-                'absolute top-0.5 h-3 w-3 rounded-pill bg-surface transition-all',
-                includeEstimatedSales ? 'left-3.5' : 'left-0.5',
+                'relative inline-block h-4 w-7 rounded-pill transition-colors',
+                includeEstimatedSales ? 'bg-primary' : 'bg-border-strong',
               )}
-            />
-          </span>
-          Incluir ventas estimadas
-        </Link>
+            >
+              <span
+                className={clsx(
+                  'absolute top-0.5 h-3 w-3 rounded-pill bg-surface transition-all',
+                  includeEstimatedSales ? 'left-3.5' : 'left-0.5',
+                )}
+              />
+            </span>
+            Incluir ventas estimadas
+          </Link>
+        </>
       }
     >
       {!data ? (
@@ -152,6 +184,36 @@ export function ForecastSection({
               })}
             </ul>
           )}
+
+          {data.base.unclassifiedIncome && data.base.unclassifiedIncome.count > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-amber/25 bg-amber-soft px-3.5 py-2.5 text-sm text-ink">
+              <p>
+                <span className="font-semibold">Ingresos sin clasificar:</span>{' '}
+                <span className="tabular font-mono font-semibold">
+                  {formatMoney(data.base.unclassifiedIncome.amount, data.currency)}
+                </span>{' '}
+                en {data.base.unclassifiedIncome.count}{' '}
+                {data.base.unclassifiedIncome.count === 1 ? 'ingreso' : 'ingresos'} de los últimos{' '}
+                {data.base.unclassifiedIncome.months} meses. No cuentan como ventas ni se proyectan
+                hasta que los clasifiques.
+              </p>
+              {classifyIncome && (
+                <Link href={classifyIncome} className={pillLink}>
+                  <HelpCircle className="h-3.5 w-3.5" aria-hidden />
+                  Clasificarlos
+                </Link>
+              )}
+            </div>
+          )}
+
+          <FxPanel
+            fx={data.base.fx ?? []}
+            currencies={fx?.currencies ?? []}
+            manual={fx?.manual ?? {}}
+            currency={data.currency}
+            startingCash={data.base.startingCash}
+            save={saveFxRates}
+          />
 
           <CashFlowChart
             weeks={weeks}

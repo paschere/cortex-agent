@@ -8,6 +8,7 @@ import {
   decideDetectedRecurring,
   declareRecurring,
   deleteScenario,
+  saveFxRates,
   saveLedgerSettings,
   saveScenario,
 } from '@cortex/agent-tools/src/ledger/plans';
@@ -215,6 +216,57 @@ export async function decideRecurringAction(input: {
     };
   } catch (err) {
     return { ok: false, error: message(err, 'No se pudo guardar la decisión.') };
+  }
+}
+
+/**
+ * Las tasas de cambio de la empresa (0256): pesos por unidad de cada moneda.
+ * Misma regla que la caja mínima: quien administra o es dueño, y la base lo
+ * vuelve a revisar (`saveFxRates`).
+ */
+export async function saveFxRatesAction(input: {
+  rates: Record<string, string>;
+}): Promise<FinanceActionResult> {
+  const started = performance.now();
+  try {
+    const user = await requireSession();
+    const owner = user.organization.kind === 'company' && user.organization.role === 'owner';
+    if (user.role !== 'org_admin' && !owner)
+      return {
+        ok: false,
+        error: 'Sólo quien administra la empresa o es su dueño puede fijar las tasas.',
+      };
+    const rates: Record<string, number> = {};
+    for (const [code, raw] of Object.entries(input?.rates ?? {})) {
+      const text = String(raw ?? '').trim();
+      if (!text) continue;
+      const value = parseMoneyInput(text);
+      if (value == null || value <= 0)
+        return { ok: false, error: `Escribe la tasa de ${code}, por ejemplo 4.000.` };
+      rates[code.trim().toUpperCase()] = value;
+    }
+    const db = getOrgScopedClient(user.organization.id);
+    const saved = await saveFxRates(db, { rates, userId: user.id });
+    await writeAuditEvent({
+      db,
+      userId: user.id as UUID,
+      toolId: 'ledger.set_fx_rates',
+      input: { rates: saved.fxRates },
+      status: 'ok',
+      latencyMs: Math.round(performance.now() - started),
+      surface: 'web',
+      decision: 'confirmed',
+      metadata: { from: 'finance' },
+    });
+    revalidatePath(PATH);
+    return {
+      ok: true,
+      note: Object.keys(saved.fxRates).length
+        ? 'Listo: la caja convierte con esas tasas.'
+        : 'Quité las tasas fijadas: rige la TRM oficial para el dólar.',
+    };
+  } catch (err) {
+    return { ok: false, error: message(err, 'No pude guardar las tasas.') };
   }
 }
 

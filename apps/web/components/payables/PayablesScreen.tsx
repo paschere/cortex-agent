@@ -716,8 +716,83 @@ function RecordForm({
 // El programa de pagos
 // ---------------------------------------------------------------------------
 
+/**
+ * «Marcar pagada» en la fila del programa de pagos, sin abrir la factura. Usa la
+ * misma acción que el detalle (`actions.markPaid` → `markPaid` →
+ * `payable_mark_paid`, atómica): la factura y su fila del libro quedan saldadas
+ * juntas, y pide el comprobante porque sin evidencia no se marca pagada.
+ */
+function MarkPaidInline({
+  id,
+  label,
+  today,
+  actions,
+  onResult,
+}: {
+  id: string;
+  label: string;
+  today: string;
+  actions: PayablesActions;
+  onResult: (r: Result) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(today);
+  const [reference, setReference] = useState('');
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  if (!open) {
+    return (
+      <Button variant="ghost" aria-label={`Marcar pagada: ${label}`} onClick={() => setOpen(true)}>
+        <CheckCircle2 className="h-4 w-4" aria-hidden />
+        Marcar pagada
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="mt-1 flex w-full flex-wrap items-center gap-2 rounded-sm border border-border p-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = await actions.markPaid({ id, date: date || today, reference });
+          onResult(r);
+          if (r.ok) {
+            setOpen(false);
+            router.refresh();
+          }
+        });
+      }}
+    >
+      <input
+        type="date"
+        max={today}
+        aria-label={`Fecha del pago de ${label}`}
+        className="rounded-sm border border-border bg-surface px-2 py-1.5 text-sm"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+      />
+      <input
+        aria-label={`Comprobante del pago de ${label}`}
+        className="min-w-0 flex-1 rounded-sm border border-border bg-surface px-2 py-1.5 text-sm"
+        value={reference}
+        onChange={(e) => setReference(e.target.value)}
+        placeholder="Comprobante de la transferencia"
+        required
+      />
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Guardando…' : 'Guardar'}
+      </Button>
+      <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+        Cancelar
+      </Button>
+    </form>
+  );
+}
+
 function Plan({ data, actions }: { data: PayablesScreenData; actions: PayablesActions }) {
-  const { pending, flash, run } = useAction();
+  const { pending, flash, setFlash, run } = useAction();
+  const showResult = (r: Result) =>
+    setFlash(r.ok ? { tone: 'ok', text: r.note } : { tone: 'error', text: r.error });
   const plan = data.plan;
   if (!plan) {
     return (
@@ -831,13 +906,23 @@ function Plan({ data, actions }: { data: PayablesScreenData; actions: PayablesAc
                 )}
                 <ul className="mt-3 divide-y divide-border text-sm">
                   {w.items.map((i) => (
-                    <li key={i.id} className="flex justify-between gap-3 py-1.5">
+                    <li
+                      key={i.id}
+                      className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-1.5"
+                    >
                       <span className="min-w-0 truncate text-ink">
                         <span className="text-ink-muted">{day(i.date)} · </span>
                         {i.supplierName} · {i.docNumber}
                       </span>
-                      <span className="shrink-0 tabular-nums text-ink">
-                        {money(i.amount, i.currency)}
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="tabular-nums text-ink">{money(i.amount, i.currency)}</span>
+                        <MarkPaidInline
+                          id={i.id}
+                          label={`${i.supplierName} ${i.docNumber}`}
+                          today={data.today}
+                          actions={actions}
+                          onResult={showResult}
+                        />
                       </span>
                     </li>
                   ))}

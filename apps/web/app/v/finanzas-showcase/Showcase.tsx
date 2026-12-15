@@ -34,6 +34,10 @@ const ACTIONS: FinanceActions = {
         input.status === 'confirmed' ? 'Confirmado (de mentira).' : 'Ya no es fijo (de mentira).',
     };
   },
+  async saveFxRates() {
+    await wait();
+    return { ok: true, note: 'Guardé las tasas (de mentira).' };
+  },
   async saveMinimumCash(input) {
     await wait();
     return {

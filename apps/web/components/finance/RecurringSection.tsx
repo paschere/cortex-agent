@@ -10,7 +10,8 @@ import type { StatusTone } from '@/lib/status-chip';
 import { categoryLabel } from '@cortex/agent-tools/src/ledger/forecast-shared';
 import { LEDGER_CATEGORIES } from '@cortex/agent-tools/src/ledger/types';
 import { clsx } from 'clsx';
-import { Check, Lock, Plus, Repeat, X } from 'lucide-react';
+import { Check, FileUp, Lock, Plug, Plus, Repeat, X } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import {
@@ -34,11 +35,17 @@ export function RecurringSection({
   isAdmin,
   currency,
   actions,
+  bankImport,
+  accounting,
 }: {
   recurring: Piece<RecurringRow[]>;
   isAdmin: boolean;
   currency: string;
   actions: FinanceActions;
+  /** Subir el extracto del banco. */
+  bankImport?: string;
+  /** Conectar el programa contable. */
+  accounting?: string;
 }) {
   const [adding, setAdding] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -93,10 +100,28 @@ export function RecurringSection({
             />
           )}
           {live.length === 0 ? (
-            <p className="text-sm text-ink-muted">
-              Todavía no se ve nada que se repita. Con unos meses de extractos o del programa
-              contable, Cortex encuentra la nómina, el arriendo y los servicios solo.
-            </p>
+            <div className="space-y-3">
+              <p className="text-sm text-ink-muted">
+                Todavía no se ve nada que se repita. Con unos meses de extractos o del programa
+                contable, Cortex encuentra la nómina, el arriendo y los servicios solo.
+              </p>
+              {(bankImport || accounting) && (
+                <div className="flex flex-wrap gap-2">
+                  {bankImport && (
+                    <Link href={bankImport} className={pillPrimary}>
+                      <FileUp className="h-3.5 w-3.5" aria-hidden />
+                      Subir el extracto
+                    </Link>
+                  )}
+                  {accounting && (
+                    <Link href={accounting} className={pillLink}>
+                      <Plug className="h-3.5 w-3.5" aria-hidden />
+                      Conectar mi programa contable
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
           ) : (
             <ul className="divide-y divide-border/70">
               {live.map((r) => (

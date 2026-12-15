@@ -1,7 +1,8 @@
 'use client';
 
 import { type CashToday as Cash, type Piece, fullMoney } from '@/lib/finance/dashboard-shape';
-import { FileUp, Pencil, Plus, Wallet } from 'lucide-react';
+import type { ForecastFx } from '@cortex/agent-tools/src/ledger/types';
+import { FileUp, Pencil, Plug, Plus, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
@@ -26,11 +27,17 @@ export function CashToday({
   isAdmin,
   actions,
   bankImport,
+  accounting,
+  fx,
 }: {
   cash: Piece<Cash>;
   isAdmin: boolean;
   actions: FinanceActions;
   bankImport: string;
+  /** Conectar el programa contable (/integrations#programas-contables). */
+  accounting?: string;
+  /** Lo que la proyección convirtió de otra moneda, para decir cuánto y a qué tasa. */
+  fx?: ForecastFx[];
 }) {
   const [adding, setAdding] = useState(false);
   return (
@@ -59,13 +66,29 @@ export function CashToday({
             </p>
             {cash.data.others.length > 0 && (
               <p className="mt-1 text-xs text-ink-muted">
-                Aparte, sin convertir:{' '}
-                {cash.data.others.map((o, i) => (
-                  <span key={o.currency}>
-                    {i > 0 && ' · '}
-                    <span className="tabular font-mono">{fullMoney(o.total, o.currency)}</span>
-                  </span>
-                ))}
+                En otra moneda:{' '}
+                {cash.data.others.map((o, i) => {
+                  const f = fx?.find((x) => x.currency === o.currency);
+                  return (
+                    <span key={o.currency}>
+                      {i > 0 && ' · '}
+                      <span className="tabular font-mono">{fullMoney(o.total, o.currency)}</span>
+                      {f ? (
+                        <>
+                          {' '}
+                          ={' '}
+                          <span className="tabular font-mono">
+                            {fullMoney(f.balanceConverted, cash.data.currency)}
+                          </span>{' '}
+                          a {fullMoney(f.rate, cash.data.currency)}
+                          {f.source === 'trm' ? ' (TRM)' : ''}
+                        </>
+                      ) : (
+                        ' (sin tasa: no cuenta en la proyección)'
+                      )}
+                    </span>
+                  );
+                })}
               </p>
             )}
           </div>
@@ -81,6 +104,12 @@ export function CashToday({
                   <FileUp className="h-3.5 w-3.5" aria-hidden />
                   Importar extracto
                 </Link>
+                {accounting && (
+                  <Link href={accounting} className={pillLink}>
+                    <Plug className="h-3.5 w-3.5" aria-hidden />
+                    Conectar mi programa contable
+                  </Link>
+                )}
                 {isAdmin && !adding && (
                   <button type="button" className={pillLink} onClick={() => setAdding(true)}>
                     <Plus className="h-3.5 w-3.5" aria-hidden />
