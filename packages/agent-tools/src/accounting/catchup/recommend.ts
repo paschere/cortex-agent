@@ -101,7 +101,7 @@ export function buildRecommendations(input: RecommendationInput): Recommendation
       key: 'por-pagar-vencido',
       tone: 'bad',
       title: `${plural(late.length, 'factura de proveedor ya venció', 'facturas de proveedor ya vencieron')}`,
-      detail: `${cop(late.reduce((s, p) => s + p.amount, 0))} de ${plural(new Set(late.map((p) => p.supplier)).size, 'proveedor')}. Pagar tarde suele traer intereses y deja mal parado al proveedor.`,
+      detail: `${cop(late.reduce((s, p) => s + p.amount, 0))} de ${plural(new Set(late.map((p) => p.supplier)).size, 'proveedor', 'proveedores')}. Pagar tarde suele traer intereses y deja mal parado al proveedor.`,
       source: 'facturas de proveedor sin pagar con fecha de vencimiento pasada',
       href: '/pagar',
     });

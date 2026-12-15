@@ -120,6 +120,11 @@ export async function quoteLinkAction(id: string): Promise<SalesActionResult<{ u
   }
 }
 
+/** Reenviar una cotización desde «Por hacer seguimiento»: al mismo correo, sin mensaje nuevo. */
+export async function resendQuoteAction(id: string): Promise<SalesActionResult> {
+  return sendQuoteAction(id, [], null);
+}
+
 export async function sendQuoteAction(
   id: string,
   to: string[],

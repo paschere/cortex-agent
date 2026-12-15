@@ -23,7 +23,7 @@ import {
 } from '@cortex/agent-tools';
 import { formatMoney } from '@cortex/agent-tools/src/sales/totals';
 import { Receipt } from 'lucide-react';
-import { deleteSalesView, saveSalesView, sendQuoteAction } from './actions';
+import { deleteSalesView, resendQuoteAction, saveSalesView } from './actions';
 
 /**
  * VENTAS (migración 0182): cotizaciones → pedidos → facturas electrónicas.
@@ -110,7 +110,7 @@ export default async function SalesPage({
       )}
       {kind === 'quote' && (
         <div className="mb-4">
-          <QuoteFollowups items={followups} onResend={(id) => sendQuoteAction(id, [], null)} />
+          <QuoteFollowups items={followups} onResend={resendQuoteAction} />
         </div>
       )}
       <SalesList
