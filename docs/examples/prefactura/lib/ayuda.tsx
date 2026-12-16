@@ -95,7 +95,8 @@ export function useAyuda() {
           </ol>
           <p className="guia-solo">
             Cuando todas las guías de un manifiesto están aprobadas, el manifiesto queda aprobado
-            solo.
+            solo y Cortex crea su factura en Siigo (antes te pregunta). Queda sin enviar a la DIAN:
+            quien factura la revisa y la timbra desde Siigo.
           </p>
           <button type="button" className="btn tinta" onClick={cerrar} ref={enfocar}>
             Entendido

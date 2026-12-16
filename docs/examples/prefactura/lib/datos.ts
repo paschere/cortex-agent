@@ -112,6 +112,8 @@ export interface Manifiesto {
   cruce: string;
   difCop: number | null;
   error: string;
+  /** A quién sale la factura (lo suma la regla desde las guías). */
+  facturarA: string;
   vueloId: string;
   /** «AV 245», si el manifiesto nació de un vuelo de Operación. */
   vuelo: string;
@@ -180,6 +182,7 @@ export function aManifiesto(r: SdkRow): Manifiesto {
     cruce: txt(v.estado_cruce),
     difCop: num(v.dif_cop),
     error: txt(v.fact_error),
+    facturarA: txt(v.facturar_a),
     vueloId: rel(v.vuelo)?.id ?? '',
     vuelo: txt(rel(v.vuelo)?.label),
   };

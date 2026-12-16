@@ -133,6 +133,7 @@ const TONO: Record<string, Tono | undefined> = {
   OK: 'verde',
   Rechazado: 'rosa',
   'Enviado a Siigo': 'azul',
+  'Error al enviar a Siigo': 'rosa',
 };
 const estadoDe = (x: Guia): { texto: string; tono?: Tono } => {
   const f = faltas(x);
@@ -380,7 +381,7 @@ export default function Prefactura() {
     },
     [alVuelo],
   );
-  const aprobarUna = useCallback(
+  const aprobarUnaYa = useCallback(
     (x: Guia) =>
       void alVuelo(
         x,
@@ -399,6 +400,38 @@ export default function Prefactura() {
     [datos],
   );
   const porId = useMemo(() => new Map((datos?.guias ?? []).map((x) => [x.id, x])), [datos]);
+
+  /* Aprobar la última guía de un manifiesto lo deja aprobado, y la regla «Prefactura al aprobar el
+   * manifiesto» crea su factura en Siigo (sin enviarla a la DIAN). Se avisa antes, con el valor. */
+  const confirmarFactura = useCallback(
+    async (lista: Guia[]): Promise<boolean> => {
+      const ids = new Set(lista.filter((x) => x.estado === 'Pendiente').map((x) => x.id));
+      if (!ids.size) return true;
+      const salen = grupos.filter(
+        (g) =>
+          !g.m.factura &&
+          !g.m.cruce.startsWith('Cuadra') &&
+          g.m.cruce !== 'Diferencia' &&
+          g.guias.some((x) => ids.has(x.id)) &&
+          g.guias.every((x) => ids.has(x.id) || x.estado === 'OK' || x.estado === 'Enviado a Siigo'),
+      );
+      if (!salen.length) return true;
+      const total = salen.reduce((a, g) => a + g.cop, 0);
+      const uno = salen.length === 1 ? salen[0] : null;
+      const texto = uno
+        ? `Con esta aprobación queda completo el manifiesto ${uno.m.numero || uno.m.nombre}: Cortex crea su factura en Siigo por ${cop(total)}${uno.m.facturarA ? ` a ${uno.m.facturarA}` : ''}. Queda sin enviar a la DIAN: la timbra quien factura, desde Siigo.`
+        : `Con esta aprobación quedan completos ${salen.length} manifiestos: Cortex crea sus ${salen.length} facturas en Siigo por ${cop(total)} en total. Quedan sin enviar a la DIAN: las timbra quien factura, desde Siigo.`;
+      return cortex.ui.confirm(texto, { confirmLabel: uno ? 'Aprobar y crear la factura' : 'Aprobar y crear las facturas' });
+    },
+    [grupos],
+  );
+  const aprobarUna = useCallback(
+    (x: Guia) =>
+      void confirmarFactura([x]).then((si) => {
+        if (si) aprobarUnaYa(x);
+      }),
+    [confirmarFactura, aprobarUnaYa],
+  );
 
   // Lo que se ve: cada manifiesto con las guías que pasan la búsqueda y el filtro.
   // Varias palabras afinan: «tranexco 729» encuentra la guía 729… de ese cliente.
@@ -563,7 +596,10 @@ export default function Prefactura() {
         },
       );
   };
-  const aprobarVarias = (lista: Guia[]) =>
+  const aprobarVarias = async (lista: Guia[]) => {
+    if (await confirmarFactura(lista)) await aprobarVariasYa(lista);
+  };
+  const aprobarVariasYa = (lista: Guia[]) =>
     enLote(
       lista,
       (x) => cortex.tables.action(T_GUIAS, x.id, 'aprobar'),
@@ -1090,7 +1126,7 @@ export default function Prefactura() {
       {panel?.tipo === 'manifiesto' && (
         <PanelManifiesto
           key={panel.grupo?.m.id ?? 'nuevo'}
-          grupo={panel.grupo}
+          grupo={panel.grupo ? (grupos.find((g) => g.m.id === panel.grupo?.m.id) ?? panel.grupo) : null}
           ocupado={ocupado}
           correr={correr}
           cerrar={() => setPanel(null)}
@@ -2271,7 +2307,30 @@ function PanelManifiesto({ grupo, ocupado, correr, cerrar, decir, creado }: Pane
     >
       {m?.error && (
         <div className="aviso rosa" style={{ marginTop: 0 }}>
-          <AlertTriangle size={16} /> Siigo no recibió la factura: {m.error}
+          <AlertTriangle size={16} />
+          <span style={{ flex: 1 }}>
+            Siigo no recibió la factura: {m.error}
+            <br />
+            Corrige lo que dice y vuelve a intentarlo.
+          </span>
+          <button
+            type="button"
+            className="btn"
+            disabled={ocupado}
+            onClick={() =>
+              void correr(
+                () => cortex.tables.update(T_MANIFIESTOS, m.id, { estado: 'OK', fact_error: '' }),
+                'Se pidió otra vez la factura a Siigo.',
+              )
+            }
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+      {m && m.estado === 'Enviado a Siigo' && m.factura && !m.cruce.startsWith('Cuadra') && (
+        <div className="aviso ambar" style={{ marginTop: 0 }}>
+          <Check size={16} /> La factura {m.factura} quedó creada en Siigo. Falta timbrarla: ábrela en Siigo y envíala a la DIAN.
         </div>
       )}
       <Seccion titulo="El manifiesto">
