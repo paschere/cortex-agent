@@ -44,7 +44,7 @@ export function FilaVuelo({ v, ahora, anterior, tramite, equipos = 0, onAbrir }:
           <span>{[v.palletsEsp ? `${v.palletsEsp} pallets` : kg(v.kilosEsp), equipos ? `${equipos} ${equipos === 1 ? 'equipo' : 'equipos'}` : ''].filter(Boolean).join(' · ')}</span>
           {x && (x.vencido || x.porVencer) ? <span className={`cm-dian ${x.vencido ? 'bad' : ''}`}>DIAN: {x.texto.toLowerCase()}</span> : null}
         </span>
-        <ChevronRight size={18} aria-hidden="true" color="#8b8b93" />
+        <ChevronRight size={18} aria-hidden="true" color="var(--suave)" />
       </button>
     </li>
   );
@@ -80,7 +80,7 @@ export function FilaDoc({ v, r, ahora, hoy, plazos, paso }: { v: Vuelo; r: Recor
           <b>{r.accion}</b>
           {x && (x.vencido || x.porVencer || r.toca === 'dian') ? <span className={`cm-dian ${x.vencido ? 'bad' : ''}`}>DIAN: {x.texto.toLowerCase()}</span> : null}
         </span>
-        <ChevronRight size={18} aria-hidden="true" color="#8b8b93" />
+        <ChevronRight size={18} aria-hidden="true" color="var(--suave)" />
       </button>
     </li>
   );

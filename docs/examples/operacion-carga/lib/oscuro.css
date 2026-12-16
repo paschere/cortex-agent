@@ -1,0 +1,384 @@
+/* MODO OSCURO — sigue al tema de Cortex (`data-theme` en <html>, lo pone el marco).
+   Los nombres dicen para qué es cada color: cf- fondo, ct- texto, cl- línea, cs- sombra, y el valor
+   claro del que sale. El papel impreso siempre es claro. */
+:root{
+  --cf-0a0a0b:#0a0a0b;
+  --cf-16130f:#16130f;
+  --cf-26262b:#26262b;
+  --cf-2a2a2e:#2a2a2e;
+  --cf-8ec5ea:#8ec5ea;
+  --cf-bfe8f0:#bfe8f0;
+  --cf-c5a8ee:#c5a8ee;
+  --cf-c5e5d0:#c5e5d0;
+  --cf-c9c9cf:#c9c9cf;
+  --cf-cfcac0:#cfcac0;
+  --cf-cfe0f5:#cfe0f5;
+  --cf-d3d3d8:#d3d3d8;
+  --cf-d9d2bf:#d9d2bf;
+  --cf-dcdce1:#dcdce1;
+  --cf-dce7fa:#dce7fa;
+  --cf-ded2f0:#ded2f0;
+  --cf-dff0e2:#dff0e2;
+  --cf-e0f6ee:#e0f6ee;
+  --cf-e1f1e4:#e1f1e4;
+  --cf-e2e2e6:#e2e2e6;
+  --cf-e4e4e8:#e4e4e8;
+  --cf-e4ebfd:#e4ebfd;
+  --cf-e6eef6:#e6eef6;
+  --cf-e9e9ec:#e9e9ec;
+  --cf-e9f0f7:#e9f0f7;
+  --cf-eaf0f6:#EAF0F6;
+  --cf-ebe3f6:#ebe3f6;
+  --cf-ececef:#ececef;
+  --cf-eef3f9:#eef3f9;
+  --cf-efeadb:#efeadb;
+  --cf-efeff1:#efeff1;
+  --cf-f0787c:#f0787c;
+  --cf-f0f0f2:#f0f0f2;
+  --cf-f1f6fb:#f1f6fb;
+  --cf-f28b82:#f28b82;
+  --cf-f3f0e7:#f3f0e7;
+  --cf-f3f3f4:#f3f3f4;
+  --cf-f3f3f4f2:#f3f3f4f2;
+  --cf-f4f1e8:#f4f1e8;
+  --cf-f6f6f7:#f6f6f7;
+  --cf-f7c3d0:#f7c3d0;
+  --cf-f8dca9:#f8dca9;
+  --cf-f8f8f9:#f8f8f9;
+  --cf-faf7ee:#faf7ee;
+  --cf-fafafb:#fafafb;
+  --cf-fcefcf:#fcefcf;
+  --cf-fcfdff:#fcfdff;
+  --cf-fde4e0:#fde4e0;
+  --cf-fde8e9:#fde8e9;
+  --cf-fdf3dc:#fdf3dc;
+  --cf-fff:#fff;
+  --cf-fff7f5:#fff7f5;
+  --cf-fff8f6:#fff8f6;
+  --cf-fffaee:#fffaee;
+  --cf-fffaf0:#fffaf0;
+  --cf-rgb-10-10-11-42:rgb(10 10 11/.42);
+  --cf-rgba-247-251-255-94:rgba(247,251,255,.94);
+  --cf-rgba-255-200-200-95:rgba(255,200,200,.95);
+  --cf-rgba-255-236-160-95:rgba(255,236,160,.95);
+  --cf-rgba-255-255-255-06:rgba(255,255,255,.06);
+  --cf-rgba-255-255-255-15:rgba(255,255,255,.15);
+  --cf-rgba-255-255-255-22:rgba(255,255,255,.22);
+  --cf-rgba-255-255-255-35:rgba(255,255,255,.35);
+  --cf-rgba-255-255-255-4:rgba(255,255,255,.4);
+  --cf-rgba-255-255-255-42:rgba(255,255,255,.42);
+  --cf-rgba-255-255-255-45:rgba(255,255,255,.45);
+  --cf-rgba-255-255-255-5:rgba(255,255,255,.5);
+  --cf-rgba-255-255-255-55:rgba(255,255,255,.55);
+  --cf-rgba-255-255-255-7:rgba(255,255,255,.7);
+  --cf-rgba-255-255-255-72:rgba(255,255,255,.72);
+  --cf-rgba-255-255-255-74:rgba(255,255,255,.74);
+  --cf-rgba-255-255-255-8:rgba(255,255,255,.8);
+  --cf-rgba-255-255-255-85:rgba(255,255,255,.85);
+  --cf-rgba-255-255-255-88:rgba(255,255,255,.88);
+  --cf-rgba-255-255-255-9:rgba(255,255,255,.9);
+  --cf-rgba-255-255-255-92:rgba(255,255,255,.92);
+  --cf-rgba-31-27-22-45:rgba(31,27,22,.45);
+  --cl-0a0a0b:#0a0a0b;
+  --cl-26221b:#26221b;
+  --cl-8b8b93:#8b8b93;
+  --cl-9ccaa1:#9ccaa1;
+  --cl-9fb0c3:#9fb0c3;
+  --cl-9fb4c6:#9fb4c6;
+  --cl-b3c4d6:#b3c4d6;
+  --cl-b6e3d1:#b6e3d1;
+  --cl-b8d6e8:#b8d6e8;
+  --cl-b9b098:#b9b098;
+  --cl-b9b9c0:#b9b9c0;
+  --cl-b9d8bd:#b9d8bd;
+  --cl-c5d3e0:#c5d3e0;
+  --cl-cfc5ad:#cfc5ad;
+  --cl-d6cfba:#d6cfba;
+  --cl-d9857c:#d9857c;
+  --cl-e3c27a:#e3c27a;
+  --cl-e4e4e8:#e4e4e8;
+  --cl-e9b8b1:#e9b8b1;
+  --cl-eab4ad:#eab4ad;
+  --cl-ecd49a:#ecd49a;
+  --cl-ececef:#ececef;
+  --cl-f1d9a0:#f1d9a0;
+  --cl-f4c3c5:#f4c3c5;
+  --cl-fff:#fff;
+  --cs-0a0a0b:#0a0a0b;
+  --cs-7fa3c955:#7fa3c955;
+  --cs-d3d3d8:#d3d3d8;
+  --cs-d9a21b:#d9a21b;
+  --cs-fff:#fff;
+  --cs-rgb-10-10-11-1:rgb(10 10 11/.1);
+  --cs-rgb-10-10-11-14:rgb(10 10 11/.14);
+  --cs-rgba-11-122-143-16:rgba(11,122,143,.16);
+  --cs-rgba-11-122-143-18:rgba(11,122,143,.18);
+  --cs-rgba-11-122-143-2:rgba(11,122,143,.2);
+  --cs-rgba-11-122-143-4:rgba(11,122,143,.4);
+  --cs-rgba-15-34-54-05:rgba(15,34,54,.05);
+  --cs-rgba-15-34-54-06:rgba(15,34,54,.06);
+  --cs-rgba-15-47-102-3:rgba(15,47,102,.3);
+  --cs-rgba-15-47-102-55:rgba(15,47,102,.55);
+  --cs-rgba-163-40-31-0:rgba(163,40,31,.0);
+  --cs-rgba-163-40-31-28:rgba(163,40,31,.28);
+  --cs-rgba-18-54-95-7:rgba(18,54,95,.7);
+  --cs-rgba-18-54-95-8:rgba(18,54,95,.8);
+  --cs-rgba-217-162-27-35:rgba(217,162,27,.35);
+  --cs-rgba-22-163-122-2:rgba(22,163,122,.2);
+  --cs-rgba-22-163-122-3:rgba(22,163,122,.3);
+  --cs-rgba-22-163-122-45:rgba(22,163,122,.45);
+  --cs-rgba-229-72-77-25:rgba(229,72,77,.25);
+  --cs-rgba-229-72-77-3:rgba(229,72,77,.3);
+  --cs-rgba-229-72-77-4:rgba(229,72,77,.4);
+  --cs-rgba-229-72-77-45:rgba(229,72,77,.45);
+  --cs-rgba-229-72-77-5:rgba(229,72,77,.5);
+  --cs-rgba-232-163-23-28:rgba(232,163,23,.28);
+  --cs-rgba-232-163-23-35:rgba(232,163,23,.35);
+  --cs-rgba-232-163-23-45:rgba(232,163,23,.45);
+  --cs-rgba-26-58-92-06:rgba(26,58,92,.06);
+  --cs-rgba-26-58-92-07:rgba(26,58,92,.07);
+  --cs-rgba-26-58-92-08:rgba(26,58,92,.08);
+  --cs-rgba-26-58-92-1:rgba(26,58,92,.1);
+  --cs-rgba-26-58-92-12:rgba(26,58,92,.12);
+  --cs-rgba-26-58-92-15:rgba(26,58,92,.15);
+  --cs-rgba-30-24-8-25:rgba(30,24,8,.25);
+  --cs-rgba-40-30-10-05:rgba(40,30,10,.05);
+  --cs-rgba-40-30-10-2:rgba(40,30,10,.2);
+  --cs-rgba-40-30-10-3:rgba(40,30,10,.3);
+  --cs-rgba-40-30-10-35:rgba(40,30,10,.35);
+  --cs-rgba-59-108-240-25:rgba(59,108,240,.25);
+  --cs-rgba-59-108-240-35:rgba(59,108,240,.35);
+  --cs-rgba-59-108-240-4:rgba(59,108,240,.4);
+  --cs-rgba-59-108-240-45:rgba(59,108,240,.45);
+  --cs-rgba-60-45-20-15:rgba(60,45,20,.15);
+  --cs-rgba-60-45-20-18:rgba(60,45,20,.18);
+  --cs-rgba-91-63-140-35:rgba(91,63,140,.35);
+  --ct-06382a:#06382a;
+  --ct-0a0a0b:#0a0a0b;
+  --ct-0f2f66:#0f2f66;
+  --ct-123f72:#123f72;
+  --ct-12502b:#12502b;
+  --ct-16130f:#16130f;
+  --ct-17502a:#17502a;
+  --ct-1b5a2c:#1b5a2c;
+  --ct-3a3429:#3a3429;
+  --ct-43296f:#43296f;
+  --ct-43306b:#43306b;
+  --ct-4a2f7a:#4a2f7a;
+  --ct-4d3300:#4d3300;
+  --ct-5c3500:#5c3500;
+  --ct-6a7f94:#6a7f94;
+  --ct-6b3f00:#6b3f00;
+  --ct-6b6352:#6b6352;
+  --ct-7a4700:#7a4700;
+  --ct-7d1231:#7d1231;
+  --ct-8a1810:#8a1810;
+  --ct-8b8b93:#8b8b93;
+  --ct-9c1c12:#9c1c12;
+  --ct-fafafa:#fafafa;
+  --sobre-tinta:#fff;
+}
+@media screen{
+  :root[data-theme=dark]{
+    color-scheme:dark;background:#0a0a0b;
+    --cf-0a0a0b:#fafafa;/*#0a0a0b*/
+    --cf-16130f:#fafafa;/*#16130f*/
+    --cf-26262b:#e4e4e7;/*#26262b*/
+    --cf-2a2a2e:#e4e4e7;/*#2a2a2e*/
+    --cf-8ec5ea:#224359;/*#8ec5ea*/
+    --cf-bfe8f0:#1d444c;/*#bfe8f0*/
+    --cf-c5a8ee:#341f52;/*#c5a8ee*/
+    --cf-c5e5d0:#21492f;/*#c5e5d0*/
+    --cf-c9c9cf:#2a2a2e;/*#c9c9cf*/
+    --cf-cfcac0:#413c32;/*#cfcac0*/
+    --cf-cfe0f5:#1b2e46;/*#cfe0f5*/
+    --cf-d3d3d8:#2a2a2e;/*#d3d3d8*/
+    --cf-d9d2bf:#463f2a;/*#d9d2bf*/
+    --cf-dcdce1:#2a2a2e;/*#dcdce1*/
+    --cf-dce7fa:#192842;/*#dce7fa*/
+    --cf-ded2f0:#2c1b47;/*#ded2f0*/
+    --cf-dff0e2:#1e3f24;/*#dff0e2*/
+    --cf-e0f6ee:#194233;/*#e0f6ee*/
+    --cf-e1f1e4:#1d3f24;/*#e1f1e4*/
+    --cf-e2e2e6:#2a2a2e;/*#e2e2e6*/
+    --cf-e4e4e8:#2a2a2e;/*#e4e4e8*/
+    --cf-e4ebfd:#18233f;/*#e4ebfd*/
+    --cf-e6eef6:#182c40;/*#e6eef6*/
+    --cf-e9e9ec:#2a2a2e;/*#e9e9ec*/
+    --cf-e9f0f7:#2a2a2e;/*#e9f0f7*/
+    --cf-eaf0f6:#2a2a2e;/*#EAF0F6*/
+    --cf-ebe3f6:#2a1941;/*#ebe3f6*/
+    --cf-ececef:#2a2a2e;/*#ececef*/
+    --cf-eef3f9:#0a0a0b;/*#eef3f9*/
+    --cf-efeadb:#42381d;/*#efeadb*/
+    --cf-efeff1:#2a2a2e;/*#efeff1*/
+    --cf-f0787c:#5e2325;/*#f0787c*/
+    --cf-f0f0f2:#2a2a2e;/*#f0f0f2*/
+    --cf-f1f6fb:#1f1f22;/*#f1f6fb*/
+    --cf-f28b82:#5a2722;/*#f28b82*/
+    --cf-f3f0e7:#2a2a2e;/*#f3f0e7*/
+    --cf-f3f3f4:#0a0a0b;/*#f3f3f4*/
+    --cf-f3f3f4f2:rgb(10 10 11/0.949);/*#f3f3f4f2*/
+    --cf-f4f1e8:#2a2a2e;/*#f4f1e8*/
+    --cf-f6f6f7:#1f1f22;/*#f6f6f7*/
+    --cf-f7c3d0:#491c27;/*#f7c3d0*/
+    --cf-f8dca9:#4f3e1e;/*#f8dca9*/
+    --cf-f8f8f9:#1c1c1f;/*#f8f8f9*/
+    --cf-faf7ee:#0a0a0b;/*#faf7ee*/
+    --cf-fafafb:#1c1c1f;/*#fafafb*/
+    --cf-fcefcf:#44381a;/*#fcefcf*/
+    --cf-fcfdff:#161618;/*#fcfdff*/
+    --cf-fde4e0:#401e18;/*#fde4e0*/
+    --cf-fde8e9:#3e1719;/*#fde8e9*/
+    --cf-fdf3dc:#413519;/*#fdf3dc*/
+    --cf-fff:#161618;/*#fff*/
+    --cf-fff7f5:#1c1c1f;/*#fff7f5*/
+    --cf-fff8f6:#1c1c1f;/*#fff8f6*/
+    --cf-fffaee:#3c3117;/*#fffaee*/
+    --cf-fffaf0:#1f1f22;/*#fffaf0*/
+    --cf-rgb-10-10-11-42:rgb(0 0 0/0.588);/*rgb(10 10 11/.42)*/
+    --cf-rgba-247-251-255-94:rgb(28 28 31/0.94);/*rgba(247,251,255,.94)*/
+    --cf-rgba-255-200-200-95:rgb(69 26 26/0.95);/*rgba(255,200,200,.95)*/
+    --cf-rgba-255-236-160-95:rgb(80 70 30/0.95);/*rgba(255,236,160,.95)*/
+    --cf-rgba-255-255-255-06:rgb(255 255 255/0.0072);/*rgba(255,255,255,.06)*/
+    --cf-rgba-255-255-255-15:rgb(255 255 255/0.018);/*rgba(255,255,255,.15)*/
+    --cf-rgba-255-255-255-22:rgb(255 255 255/0.0264);/*rgba(255,255,255,.22)*/
+    --cf-rgba-255-255-255-35:rgb(255 255 255/0.042);/*rgba(255,255,255,.35)*/
+    --cf-rgba-255-255-255-4:rgb(255 255 255/0.048);/*rgba(255,255,255,.4)*/
+    --cf-rgba-255-255-255-42:rgb(255 255 255/0.0504);/*rgba(255,255,255,.42)*/
+    --cf-rgba-255-255-255-45:rgb(255 255 255/0.054);/*rgba(255,255,255,.45)*/
+    --cf-rgba-255-255-255-5:rgb(255 255 255/0.06);/*rgba(255,255,255,.5)*/
+    --cf-rgba-255-255-255-55:rgb(255 255 255/0.066);/*rgba(255,255,255,.55)*/
+    --cf-rgba-255-255-255-7:rgb(22 22 24/0.7);/*rgba(255,255,255,.7)*/
+    --cf-rgba-255-255-255-72:rgb(22 22 24/0.72);/*rgba(255,255,255,.72)*/
+    --cf-rgba-255-255-255-74:rgb(22 22 24/0.74);/*rgba(255,255,255,.74)*/
+    --cf-rgba-255-255-255-8:rgb(22 22 24/0.8);/*rgba(255,255,255,.8)*/
+    --cf-rgba-255-255-255-85:rgb(22 22 24/0.85);/*rgba(255,255,255,.85)*/
+    --cf-rgba-255-255-255-88:rgb(22 22 24/0.88);/*rgba(255,255,255,.88)*/
+    --cf-rgba-255-255-255-9:rgb(22 22 24/0.9);/*rgba(255,255,255,.9)*/
+    --cf-rgba-255-255-255-92:rgb(22 22 24/0.92);/*rgba(255,255,255,.92)*/
+    --cf-rgba-31-27-22-45:rgb(228 228 231/0.45);/*rgba(31,27,22,.45)*/
+    --cl-0a0a0b:#fafafa;/*#0a0a0b*/
+    --cl-26221b:#fafafa;/*#26221b*/
+    --cl-8b8b93:rgb(255 255 255/0.14);/*#8b8b93*/
+    --cl-9ccaa1:#35643a;/*#9ccaa1*/
+    --cl-9fb0c3:#3b4c5e;/*#9fb0c3*/
+    --cl-9fb4c6:#394e60;/*#9fb4c6*/
+    --cl-b3c4d6:#364c63;/*#b3c4d6*/
+    --cl-b6e3d1:#2a6f53;/*#b6e3d1*/
+    --cl-b8d6e8:#2a556f;/*#b8d6e8*/
+    --cl-b9b098:#5b533e;/*#b9b098*/
+    --cl-b9b9c0:rgb(255 255 255/0.14);/*#b9b9c0*/
+    --cl-b9d8bd:#37623c;/*#b9d8bd*/
+    --cl-c5d3e0:#354d64;/*#c5d3e0*/
+    --cl-cfc5ad:#615538;/*#cfc5ad*/
+    --cl-d6cfba:#605639;/*#d6cfba*/
+    --cl-d9857c:#6f312a;/*#d9857c*/
+    --cl-e3c27a:#6f592a;/*#e3c27a*/
+    --cl-e4e4e8:rgb(255 255 255/0.09);/*#e4e4e8*/
+    --cl-e9b8b1:#6f332a;/*#e9b8b1*/
+    --cl-eab4ad:#6f322a;/*#eab4ad*/
+    --cl-ecd49a:#6f5b2a;/*#ecd49a*/
+    --cl-ececef:rgb(255 255 255/0.09);/*#ececef*/
+    --cl-f1d9a0:#6f5b2a;/*#f1d9a0*/
+    --cl-f4c3c5:#6f2a2d;/*#f4c3c5*/
+    --cl-fff:rgb(255 255 255/0.09);/*#fff*/
+    --cs-0a0a0b:#000000;/*#0a0a0b*/
+    --cs-7fa3c955:rgb(255 255 255/0.06);/*#7fa3c955*/
+    --cs-d3d3d8:rgb(255 255 255/0.06);/*#d3d3d8*/
+    --cs-d9a21b:#000000;/*#d9a21b*/
+    --cs-fff:rgb(255 255 255/0.06);/*#fff*/
+    --cs-rgb-10-10-11-1:rgb(0 0 0/0.3);/*rgb(10 10 11/.1)*/
+    --cs-rgb-10-10-11-14:rgb(0 0 0/0.42);/*rgb(10 10 11/.14)*/
+    --cs-rgba-11-122-143-16:rgb(0 0 0/0.48);/*rgba(11,122,143,.16)*/
+    --cs-rgba-11-122-143-18:rgb(0 0 0/0.54);/*rgba(11,122,143,.18)*/
+    --cs-rgba-11-122-143-2:rgb(0 0 0/0.6);/*rgba(11,122,143,.2)*/
+    --cs-rgba-11-122-143-4:#000000;/*rgba(11,122,143,.4)*/
+    --cs-rgba-15-34-54-05:rgb(0 0 0/0.15);/*rgba(15,34,54,.05)*/
+    --cs-rgba-15-34-54-06:rgb(0 0 0/0.18);/*rgba(15,34,54,.06)*/
+    --cs-rgba-15-47-102-3:rgb(0 0 0/0.9);/*rgba(15,47,102,.3)*/
+    --cs-rgba-15-47-102-55:#000000;/*rgba(15,47,102,.55)*/
+    --cs-rgba-163-40-31-0:rgb(0 0 0/0);/*rgba(163,40,31,.0)*/
+    --cs-rgba-163-40-31-28:rgb(0 0 0/0.84);/*rgba(163,40,31,.28)*/
+    --cs-rgba-18-54-95-7:#000000;/*rgba(18,54,95,.7)*/
+    --cs-rgba-18-54-95-8:#000000;/*rgba(18,54,95,.8)*/
+    --cs-rgba-217-162-27-35:#000000;/*rgba(217,162,27,.35)*/
+    --cs-rgba-22-163-122-2:rgb(0 0 0/0.6);/*rgba(22,163,122,.2)*/
+    --cs-rgba-22-163-122-3:rgb(0 0 0/0.9);/*rgba(22,163,122,.3)*/
+    --cs-rgba-22-163-122-45:#000000;/*rgba(22,163,122,.45)*/
+    --cs-rgba-229-72-77-25:rgb(255 255 255/0.06);/*rgba(229,72,77,.25)*/
+    --cs-rgba-229-72-77-3:rgb(255 255 255/0.06);/*rgba(229,72,77,.3)*/
+    --cs-rgba-229-72-77-4:rgb(255 255 255/0.06);/*rgba(229,72,77,.4)*/
+    --cs-rgba-229-72-77-45:rgb(255 255 255/0.06);/*rgba(229,72,77,.45)*/
+    --cs-rgba-229-72-77-5:rgb(255 255 255/0.06);/*rgba(229,72,77,.5)*/
+    --cs-rgba-232-163-23-28:rgb(255 255 255/0.06);/*rgba(232,163,23,.28)*/
+    --cs-rgba-232-163-23-35:rgb(255 255 255/0.06);/*rgba(232,163,23,.35)*/
+    --cs-rgba-232-163-23-45:rgb(255 255 255/0.06);/*rgba(232,163,23,.45)*/
+    --cs-rgba-26-58-92-06:rgb(0 0 0/0.18);/*rgba(26,58,92,.06)*/
+    --cs-rgba-26-58-92-07:rgb(0 0 0/0.21);/*rgba(26,58,92,.07)*/
+    --cs-rgba-26-58-92-08:rgb(0 0 0/0.24);/*rgba(26,58,92,.08)*/
+    --cs-rgba-26-58-92-1:rgb(0 0 0/0.3);/*rgba(26,58,92,.1)*/
+    --cs-rgba-26-58-92-12:rgb(0 0 0/0.36);/*rgba(26,58,92,.12)*/
+    --cs-rgba-26-58-92-15:rgb(0 0 0/0.45);/*rgba(26,58,92,.15)*/
+    --cs-rgba-30-24-8-25:rgb(0 0 0/0.75);/*rgba(30,24,8,.25)*/
+    --cs-rgba-40-30-10-05:rgb(0 0 0/0.15);/*rgba(40,30,10,.05)*/
+    --cs-rgba-40-30-10-2:rgb(0 0 0/0.6);/*rgba(40,30,10,.2)*/
+    --cs-rgba-40-30-10-3:rgb(0 0 0/0.9);/*rgba(40,30,10,.3)*/
+    --cs-rgba-40-30-10-35:#000000;/*rgba(40,30,10,.35)*/
+    --cs-rgba-59-108-240-25:rgb(255 255 255/0.06);/*rgba(59,108,240,.25)*/
+    --cs-rgba-59-108-240-35:rgb(255 255 255/0.06);/*rgba(59,108,240,.35)*/
+    --cs-rgba-59-108-240-4:rgb(255 255 255/0.06);/*rgba(59,108,240,.4)*/
+    --cs-rgba-59-108-240-45:rgb(255 255 255/0.06);/*rgba(59,108,240,.45)*/
+    --cs-rgba-60-45-20-15:rgb(0 0 0/0.45);/*rgba(60,45,20,.15)*/
+    --cs-rgba-60-45-20-18:rgb(0 0 0/0.54);/*rgba(60,45,20,.18)*/
+    --cs-rgba-91-63-140-35:#000000;/*rgba(91,63,140,.35)*/
+    --ct-06382a:#8beed3;/*#06382a*/
+    --ct-0a0a0b:#fafafa;/*#0a0a0b*/
+    --ct-0f2f66:#8bb0ee;/*#0f2f66*/
+    --ct-123f72:#8cbaed;/*#123f72*/
+    --ct-12502b:#93e7b5;/*#12502b*/
+    --ct-16130f:#fafafa;/*#16130f*/
+    --ct-17502a:#98e1b0;/*#17502a*/
+    --ct-1b5a2c:#99e0ac;/*#1b5a2c*/
+    --ct-3a3429:#c8c0b1;/*#3a3429*/
+    --ct-43296f:#b59edb;/*#43296f*/
+    --ct-43306b:#b4a3d6;/*#43306b*/
+    --ct-4a2f7a:#b49fda;/*#4a2f7a*/
+    --ct-4d3300:#eecd8b;/*#4d3300*/
+    --ct-5c3500:#eec48b;/*#5c3500*/
+    --ct-6a7f94:#b2bdc8;/*#6a7f94*/
+    --ct-6b3f00:#eec68b;/*#6b3f00*/
+    --ct-6b6352:#c5c0b4;/*#6b6352*/
+    --ct-7a4700:#eec58b;/*#7a4700*/
+    --ct-7d1231:#ee8ba8;/*#7d1231*/
+    --ct-8a1810:#ee918b;/*#8a1810*/
+    --ct-8b8b93:#8f8f98;/*#8b8b93*/
+    --ct-9c1c12:#ee928b;/*#9c1c12*/
+    --ct-fafafa:#0a0a0b;/*#fafafa*/
+    --sobre-tinta:#0a0a0b;/*#fff*/
+  }
+  :root[data-theme=dark] .oc:not(.oscuro){
+  --bg:#0a0a0b;--papel:#0a0a0b;
+  --vidrio:#161618;--vidrio-fuerte:#161618;--vidrio-suave:#1f1f22;
+  --hoja:#161618;--hoja2:#1f1f22;--linea:#29292d;--linea2:#3a3a40;
+  --tinta:#fafafa;--tinta2:#d4d4da;--suave:#a1a1aa;
+  --acento:#fafafa;--acento-fuerte:#fafafa;--acento-fondo:#2a2a2e;--acento2:#8ab8ee;
+  --grad:#fafafa;--grad-h:#fafafa;--senal:#fafafa;
+  --ok:#6fd596;--ok-brillo:#3fae6c;--ok-fondo:#12301f;
+  --aviso:#f5b955;--aviso-brillo:#d98a1f;--aviso-fondo:#33260d;
+  --malo:#ff8fa8;--malo-brillo:#e5486e;--malo-fondo:#3a1620;
+  --info:#8ab8ee;--info-fondo:#13263c;--viol:#c3aef0;--viol-fondo:#271e3a;
+  --ahora:#ff6f8f;--foco:#fafafa;
+  --sombra:0 0 0 1px rgb(255 255 255/.05);--sombra-hover:0 0 0 1px rgb(255 255 255/.1);
+  }
+}
+/* A MANO */
+@media screen{
+  :root[data-theme=dark] .oc .oc-btn.ok,:root[data-theme=dark] .oc .oc-btn.malo{color:#fff}
+  :root[data-theme=dark] .oc [aria-pressed=true]>:is(i,b){color:inherit;background:rgb(0 0 0/.1)}
+  :root[data-theme=dark] .oc .oc-seg{background:#1f1f22}
+  :root[data-theme=dark] .oc .oc-seg button[aria-pressed=true]{background:#3a3a40;color:#fafafa}
+  :root[data-theme=dark] .leaflet-container{background:#1f1f22}
+  :root[data-theme=dark] .leaflet-bar a,:root[data-theme=dark] .leaflet-tooltip,:root[data-theme=dark] .leaflet-control-attribution{background:#1f1f22;color:#fafafa;border-color:#3a3a40}
+  :root[data-theme=dark] .leaflet-control-attribution a{color:#d4d4da}
+}

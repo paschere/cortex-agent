@@ -509,19 +509,27 @@ export async function deleteAutomation(
   forgetAutomationWatch();
 }
 
+export interface ScreenButton {
+  id: string;
+  label: string;
+  automationId: string;
+  next?: { screen: string; prefill?: Record<string, string | number> };
+}
+
 /** Los botones de acción manual de una pantalla (disparadores `button`, encendidos). */
 export async function screenButtons(
   db: SupabaseClient,
   appId: string,
   screenSlug: string,
-): Promise<
-  Array<{
-    id: string;
-    label: string;
-    automationId: string;
-    next?: { screen: string; prefill?: Record<string, string | number> };
-  }>
-> {
+): Promise<ScreenButton[]> {
+  return (await screenButtonsBySlug(db, appId))[screenSlug] ?? [];
+}
+
+/** Los de todas las pantallas de la app, en una sola consulta. */
+export async function screenButtonsBySlug(
+  db: SupabaseClient,
+  appId: string,
+): Promise<Record<string, ScreenButton[]>> {
   const { data, error } = await db
     .from('custom_app_automations')
     .select('id, trigger')
@@ -530,21 +538,18 @@ export async function screenButtons(
     .eq('trigger_kind', 'button')
     .limit(60);
   if (error) throw error;
-  const out: Array<{
-    id: string;
-    label: string;
-    automationId: string;
-    next?: { screen: string; prefill?: Record<string, string | number> };
-  }> = [];
+  const out: Record<string, ScreenButton[]> = {};
   for (const r of (data ?? []) as Array<{ id: string; trigger: unknown }>) {
     const t = automationTriggerSchema.safeParse(r.trigger);
-    if (t.success && t.data.type === 'button' && t.data.screen === screenSlug)
-      out.push({
-        id: t.data.id,
-        label: t.data.label,
-        automationId: r.id,
-        ...(t.data.next ? { next: t.data.next } : {}),
-      });
+    if (!t.success || t.data.type !== 'button') continue;
+    const list = out[t.data.screen] ?? [];
+    out[t.data.screen] = list;
+    list.push({
+      id: t.data.id,
+      label: t.data.label,
+      automationId: r.id,
+      ...(t.data.next ? { next: t.data.next } : {}),
+    });
   }
   return out;
 }

@@ -1,10 +1,6 @@
-import { ScreenSkeleton } from '@/components/apps/AppSkeleton';
+import { AppScreenLoading } from '@/components/apps/AppScreenLoading';
 
-/** Mientras llega la pantalla: su forma, no un círculo girando (0215). */
+/** Mientras llega la pantalla: el menú se queda y el contenido muestra su forma (0215). */
 export default function Loading() {
-  return (
-    <div className="mx-auto max-w-3xl pt-4">
-      <ScreenSkeleton />
-    </div>
-  );
+  return <AppScreenLoading />;
 }

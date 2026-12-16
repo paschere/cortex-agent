@@ -112,7 +112,7 @@ export default function Tramites() {
                     <span className="oc-sub">{act ? (t.vence ? `Vence ${fechaHora(t.vence)}` : '') : [t.radicado ? `Radicado ${t.radicado}` : '', t.presentadoPor].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className="cm-dos cm-quien"><b>{act && puede ? (t.borrador.trim() ? 'Presentar' : 'Preparar') : 'Ver'}</b></span>
-                  <ChevronRight size={18} aria-hidden="true" color="#8b8b93" />
+                  <ChevronRight size={18} aria-hidden="true" color="var(--suave)" />
                 </button>
               </li>
             );

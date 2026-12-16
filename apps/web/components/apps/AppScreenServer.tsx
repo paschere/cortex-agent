@@ -21,7 +21,7 @@ import {
   readScreenSample,
   recordAppEvent,
   requiredAttributes,
-  screenButtons,
+  screenButtonsBySlug,
   screenFor,
   tableroForRoute,
   visibleScreens,
@@ -103,13 +103,15 @@ export async function AppScreenServer({
         sampled: Boolean(sample),
       }
     : undefined;
-  const [read, home, brand, buttons, location] = await Promise.all([
+  const [read, home, brand, allButtons, location] = await Promise.all([
     screen && !sample && !isCode
       ? readScreen(db, access, screen, { readOnly, fila: query.fila, detail: query.d })
       : null,
     isHome ? loadHome(db, access) : null,
     memberAppBrand(db, actor.organizationName, access.app),
-    screen ? screenButtons(db, access.app.id, screen.slug) : [],
+    screen
+      ? screenButtonsBySlug(db, access.app.id)
+      : ({} as Awaited<ReturnType<typeof screenButtonsBySlug>>),
     // Compartir ubicación (0216): sólo si la app lo tiene encendido y el rol puede.
     readOnly ? null : locationStatus(db, access),
   ]);
@@ -151,6 +153,14 @@ export async function AppScreenServer({
                 screen: screen.slug,
                 build: viewer.companyAdmin ? query.build : undefined,
                 prefetch: codePrefetch,
+                // Solo los de las pantallas que este rol ve.
+                buttons: codePrefetch
+                  ? Object.fromEntries(
+                      [screen.slug, ...codePrefetch.screens].flatMap((s) =>
+                        allButtons[s] ? [[s, allButtons[s]]] : [],
+                      ),
+                    )
+                  : undefined,
               }
             : undefined
         }
@@ -170,7 +180,7 @@ export async function AppScreenServer({
             : undefined
         }
         title={screen?.title ?? tableroDef?.title ?? (isPortal ? 'Mi portal' : HOME_NAV.title)}
-        buttons={buttons}
+        buttons={(screen && allButtons[screen.slug]) || []}
         location={location?.canShare ? location : null}
         viewer={{ key: access.user.id, name: access.user.name }}
       />

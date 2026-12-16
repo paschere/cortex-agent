@@ -20,7 +20,19 @@ export async function POST(
   const opened = await openScreenForApi(id, screenRef);
   if (opened instanceof NextResponse) return opened;
   if (opened.readOnly) return NextResponse.json({ ok: true });
-  const body = (await req.json().catch(() => ({}))) as { block?: unknown; ref?: unknown };
+  const body = (await req.json().catch(() => ({}))) as {
+    block?: unknown;
+    ref?: unknown;
+    open?: unknown;
+  };
+  // Se pasó a esta pantalla sin ir al servidor (entre pantallas con código).
+  if (body.open === true) {
+    await recordAppEvent(opened.db, opened.access, {
+      kind: 'screen_open',
+      screen: opened.screen.slug,
+    });
+    return NextResponse.json({ ok: true });
+  }
   const block = typeof body.block === 'string' ? body.block.slice(0, 40) : null;
   const ref = typeof body.ref === 'string' && body.ref.length >= 8 ? body.ref.slice(0, 80) : null;
   if (block && ref)

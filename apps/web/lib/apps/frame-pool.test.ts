@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_LIVE_FRAMES, activate, drop, emptyPool, poolContext } from './frame-pool';
+import {
+  MAX_LIVE_FRAMES,
+  activate,
+  byBirth,
+  drop,
+  emptyPool,
+  poolContext,
+  warm,
+} from './frame-pool';
 
 const spec = (screen: string, q = '') => ({
   screen,
@@ -83,5 +91,51 @@ describe('iframes vivos: LRU', () => {
     const r = activate(s, spec('a'), ctx);
     s = drop(r.state, r.active.id);
     expect(s.entries).toEqual([]);
+  });
+});
+
+describe('orden de dibujo', () => {
+  it('volver a una pantalla no mueve ningún iframe (moverlo lo recarga)', () => {
+    let s = emptyPool(ctx);
+    for (const sc of ['a', 'b', 'c']) s = activate(s, spec(sc), ctx).state;
+    const antes = byBirth(s.entries).map((e) => e.id);
+    s = activate(s, spec('a'), ctx).state;
+    expect(s.entries.map((e) => e.screen)).toEqual(['b', 'c', 'a']);
+    expect(byBirth(s.entries).map((e) => e.id)).toEqual(antes);
+  });
+});
+
+describe('preparar una pantalla antes de abrirla', () => {
+  const open = (...screens: string[]) => {
+    let s = emptyPool(ctx);
+    let id = '';
+    for (const sc of screens) {
+      const r = activate(s, spec(sc), ctx);
+      s = r.state;
+      id = r.active.id;
+    }
+    return { s, id };
+  };
+
+  it('entra sin quitarle el puesto a la activa, y abrirla reusa su iframe', () => {
+    const { s, id } = open('a', 'b');
+    const w = warm(s, spec('c'), ctx, id);
+    expect(w.state.entries.map((e) => e.screen)).toEqual(['a', 'c', 'b']);
+    expect(activate(w.state, spec('c'), ctx).active).toBe(w.added);
+  });
+
+  it('saca la más vieja, nunca la activa', () => {
+    const { s, id } = open('a', 'b', 'c', 'd');
+    const w = warm(s, spec('e'), ctx, id);
+    expect(w.evicted.map((e) => e.screen)).toEqual(['a']);
+    expect(w.state.entries.at(-1)?.id).toBe(id);
+    expect(w.state.entries.length).toBe(MAX_LIVE_FRAMES);
+  });
+
+  it('no hace nada si ya estaba, si cambió quién mira o si solo cabe una', () => {
+    const { s, id } = open('a', 'b');
+    expect(warm(s, spec('a'), ctx, id).added).toBeNull();
+    expect(warm(s, spec('c'), 'otro', id).added).toBeNull();
+    expect(warm(s, spec('c'), ctx, id, 1).added).toBeNull();
   });
 });

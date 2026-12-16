@@ -14,6 +14,7 @@ import { esEncolado, subirSS } from './enVivo';
 import './tema.css';
 import './vidrio.css';
 import './calma.css';
+import './oscuro.css';
 import { MARCA, Reloj } from './vidrio';
 export { Anillo, MARCA, Reloj, Vidrio } from './vidrio';
 import { Anillo } from './vidrio';
@@ -313,9 +314,9 @@ export function Vacio({ titulo, children }: { titulo: string; children?: ReactNo
   return (
     <div className="oc-vacio">
       <svg width="96" height="64" viewBox="0 0 96 64" fill="none" aria-hidden="true">
-        <path d="M4 52h88" stroke="#c9d2de" strokeWidth="2" strokeDasharray="6 6" strokeLinecap="round" />
-        <path d="M22 40l46-18 10 4-30 14-8 10-6-2 4-9-16 3z" fill="#e6eefb" stroke="#1f4ea1" strokeWidth="2" strokeLinejoin="round" />
-        <circle cx="80" cy="12" r="5" fill="#1f4ea1" opacity=".85" />
+        <path d="M4 52h88" stroke="var(--linea2)" strokeWidth="2" strokeDasharray="6 6" strokeLinecap="round" />
+        <path d="M22 40l46-18 10 4-30 14-8 10-6-2 4-9-16 3z" fill="var(--info-fondo)" stroke="var(--info)" strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="80" cy="12" r="5" fill="var(--info)" opacity=".85" />
       </svg>
       <strong>{titulo}</strong>
       {children}

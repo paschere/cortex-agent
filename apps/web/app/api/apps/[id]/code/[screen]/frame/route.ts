@@ -1,4 +1,5 @@
 import { openScreenForApi, previewAttributesOf } from '@/lib/apps/access';
+import { FRAME_THEME_VERSION } from '@/lib/apps/frame-theme';
 import { getBuildBundle, getCodeRef } from '@cortex/agent-tools';
 import { type NextRequest, NextResponse } from 'next/server';
 
@@ -95,7 +96,7 @@ export async function GET(
     );
 
   // La compilación y la pantalla fijan el contenido: sirve de validador (304 sin repetir el HTML).
-  const etag = `"${buildId}:${screen.slug}:${bundle.css ? 'c' : 'n'}"`;
+  const etag = `"${buildId}:${screen.slug}:${bundle.css ? 'c' : 'n'}:t${FRAME_THEME_VERSION}"`;
   const headers = {
     'content-security-policy': cspFor(req.headers.get('host')),
     'x-content-type-options': 'nosniff',
@@ -117,7 +118,8 @@ export async function GET(
 <meta name="referrer" content="no-referrer">
 <title>${screen.title.replace(/[<>&"]/g, '')}</title>
 <style>html,body{margin:0;padding:0;background:transparent}*{box-sizing:border-box}</style>
-${bundle.css ? `<link rel="stylesheet" href="${src}.css">` : ''}
+${bundle.css ? `<link rel="stylesheet" crossorigin="anonymous" href="${src}.css?cors=1">` : ''}
+<script src="/api/apps/code/marco.js?v=${FRAME_THEME_VERSION}"></script>
 </head>
 <body>
 <div id="root"></div>

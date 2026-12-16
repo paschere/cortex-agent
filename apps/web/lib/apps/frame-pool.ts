@@ -15,6 +15,8 @@
  */
 
 export const MAX_LIVE_FRAMES = 4;
+/** En un computador con memoria de sobra se guardan más: las pantallas de un turno completo. */
+export const MAX_LIVE_FRAMES_DESKTOP = 8;
 
 export interface FrameSpec {
   screen: string;
@@ -33,6 +35,12 @@ export interface PoolState {
   seq: number;
   /** De la menos a la más reciente. */
   entries: PoolEntry[];
+}
+
+/** El orden en que se dibujan: el de nacimiento, que no cambia al volver a una pantalla. */
+export function byBirth(entries: readonly PoolEntry[]): PoolEntry[] {
+  const seq = (e: PoolEntry) => Number(e.id.slice(e.id.lastIndexOf('#') + 1));
+  return [...entries].sort((a, b) => seq(a) - seq(b));
 }
 
 export const emptyPool = (ctx = ''): PoolState => ({ ctx, seq: 0, entries: [] });
@@ -75,6 +83,30 @@ export function activate(
     if (out) evicted.push(out);
   }
   return { state: { ctx, seq, entries: rest }, active, evicted };
+}
+
+/**
+ * Deja lista una pantalla que todavía no se abre (el cursor ya está sobre su pestaña): entra justo
+ * antes de la activa, que sigue siendo la más reciente. Nunca saca a la activa; si no cabe, o ya
+ * estaba, no pasa nada.
+ */
+export function warm(
+  state: PoolState,
+  spec: FrameSpec,
+  ctx: string,
+  activeId: string | null,
+  max: number = MAX_LIVE_FRAMES,
+): { state: PoolState; added: PoolEntry | null; evicted: PoolEntry[] } {
+  const none = { state, added: null, evicted: [] };
+  if (state.ctx !== ctx || max < 2) return none;
+  const last = state.entries[state.entries.length - 1];
+  if (!last || last.id !== activeId) return none;
+  if (state.entries.some((e) => e.screen === spec.screen)) return none;
+  const seq = state.seq + 1;
+  const added: PoolEntry = { ...spec, id: `${spec.screen}#${seq}` };
+  const entries = [...state.entries.slice(0, -1), added, last];
+  const evicted = entries.splice(0, Math.max(0, entries.length - max));
+  return { state: { ctx, seq, entries }, added, evicted };
 }
 
 /** Quita una entrada (por ejemplo, el iframe falló y se descarta). */

@@ -1,13 +1,16 @@
 'use client';
 
+import { ThemeToggle } from '@/components/nav/ThemeToggle';
 import { LiveViewCanvas } from '@/components/views/LiveViewCanvas';
 import type { SubmitTarget } from '@/components/views/ViewCanvas';
 import { BlockFixProvider } from '@/components/views/blocks/BlockFix';
-import { BrandScope } from '@/components/views/blocks/brand';
+import { BrandScope, useViewBrand } from '@/components/views/blocks/brand';
 import { SheetFillContext } from '@/components/views/blocks/sheet-fill';
 import { headerHidden, shortTabLabels, splitTabs } from '@/lib/apps/app-nav';
+import { localTarget, screenOfPath } from '@/lib/apps/local-nav';
 import { previewQuery } from '@/lib/apps/preview-query';
 import { rememberScreen } from '@/lib/apps/screen-store';
+import type { ViewBrand } from '@/lib/branding/shape';
 import type {
   ComputedHome,
   ComputedPortal,
@@ -19,8 +22,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
 import { Ellipsis, Info, PanelLeftClose, PanelLeftOpen, Pencil, Plus, X } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AppButton, AppButtons, PushToggle } from './AppAutomationBar';
 import { AppCaptureLayer } from './AppCaptureLayer';
 import { Glyph } from './AppGlyph';
@@ -30,7 +33,8 @@ import { AppNoticesProvider, NoticeBadge, NoticesBell } from './AppNotices';
 import { AppWorker, InstallButton, KioskIdleGuard, KioskMenu, SignOutMenu } from './AppSession';
 import { AppThemeScope, AppThemeToggle } from './AppTheme';
 import { AppToastProvider } from './AppToast';
-import { CodeScreen } from './CodeScreen';
+import { useShellMemory } from './CodeFrameHost';
+import { CodeScreen, WARM_EVENT } from './CodeScreen';
 import { LocationMenu, LocationProvider } from './LocationShare';
 import { PortalHome } from './PortalHome';
 import { PullToRefresh } from './PullToRefresh';
@@ -102,6 +106,8 @@ export interface AppRunnerProps {
     build?: string;
     /** Compilación publicada y demás pantallas con código, para precargar. */
     prefetch?: { buildId: string; screens: string[] };
+    /** Los botones de acción de cada pantalla con código: se puede pasar a ellas sin el servidor. */
+    buttons?: Record<string, AppButton[]>;
   };
   title: string;
   /**
@@ -154,6 +160,28 @@ export interface AppRunnerProps {
    * viene en `session`.
    */
   viewer?: { key: string; name: string } | null;
+  /** Mientras llega otra pantalla: el mismo menú y, adentro, `screenContent` (AppScreenLoading). */
+  pending?: boolean;
+}
+
+/** Lo que hace falta para volver a pintar el menú mientras el servidor trae otra pantalla. */
+export interface AppShell {
+  base: string;
+  brand: ViewBrand | null;
+  props: Pick<
+    AppRunnerProps,
+    | 'app'
+    | 'screens'
+    | 'role'
+    | 'readOnly'
+    | 'canExport'
+    | 'canManage'
+    | 'look'
+    | 'basePath'
+    | 'embedBase'
+    | 'previewAttributes'
+    | 'viewAs'
+  >;
 }
 
 function AppMark({
@@ -219,7 +247,7 @@ function Avatar({ name, className }: { name: string; className?: string }) {
 export function AppRunner({
   app,
   screens,
-  current,
+  current: served,
   role,
   readOnly,
   canExport,
@@ -231,26 +259,97 @@ export function AppRunner({
   tablero,
   portal,
   code,
-  title,
+  title: servedTitle,
   basePath,
   embedBase,
   session = null,
   previewAttributes,
   viewAs,
-  buttons = [],
+  buttons: servedButtons = [],
   look,
   emptyHints = [],
   location = null,
   preview,
   screenContent,
   viewer = null,
+  pending = false,
 }: AppRunnerProps) {
   const router = useRouter();
   const como = readOnly && !preview ? previewQuery(role.key, previewAttributes, viewAs?.mode) : '';
   const base = basePath ?? embedBase ?? `/apps/${app.slug}`;
+  // Entre pantallas con código el servidor no hace falta: cambia la dirección y el iframe que se ve.
+  // Cuál está abierta lo dice la dirección; así «atrás» del navegador también funciona.
+  const pathname = usePathname();
+  const prefetch = code && !code.build && !preview ? code.prefetch : undefined;
+  const codeScreens = useMemo(
+    () => (code && prefetch ? [code.screen, ...prefetch.screens] : []),
+    [code, prefetch],
+  );
+  const opened = screenOfPath(base, pathname);
+  const current = opened && codeScreens.includes(opened) ? opened : served;
+  const title =
+    current === served
+      ? servedTitle
+      : (screens.find((s) => s.slug === current)?.title ?? servedTitle);
+  const buttons = current === served ? servedButtons : (code?.buttons?.[current] ?? []);
+  const codePrefetch = useMemo(
+    () => (prefetch ? { buildId: prefetch.buildId, screens: codeScreens } : undefined),
+    [prefetch, codeScreens],
+  );
+  const openHere = useCallback(
+    (href: string): boolean => {
+      const to = localTarget(base, href, codeScreens, window.location);
+      if (!to) return false;
+      const now = `${window.location.pathname}${window.location.search}`;
+      if (to.href !== now) {
+        window.history.pushState(null, '', to.href);
+        window.scrollTo(0, 0);
+        if (!readOnly)
+          void fetch(
+            `/api/apps/${encodeURIComponent(app.slug)}/screens/${encodeURIComponent(to.screen)}/event`,
+            {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ open: true }),
+              keepalive: true,
+            },
+          ).catch(() => undefined);
+      }
+      return true;
+    },
+    [base, codeScreens, readOnly, app.slug],
+  );
+  // El menú de esta app, para que siga puesto mientras el servidor trae una pantalla que no es código.
+  const shell = useShellMemory();
+  const brand = useViewBrand();
+  useEffect(() => {
+    if (!shell || preview || pending) return;
+    shell.current = {
+      base,
+      brand,
+      props: {
+        app,
+        screens,
+        role,
+        readOnly,
+        canExport,
+        canManage,
+        look,
+        basePath,
+        embedBase,
+        previewAttributes,
+        viewAs,
+      },
+    } satisfies AppShell;
+  });
   const hrefFor = (slug: string) => `${base}/${slug}${como}`;
   const editHref = `/apps/${app.slug}/edit`;
-  const { tabs, more, moreActive } = splitTabs(screens, current);
+  // La que se acaba de tocar se marca ya, aunque el servidor todavía la esté trayendo.
+  const [going, setGoing] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: llegó (o se volvió atrás): manda la dirección.
+  useEffect(() => setGoing(null), [pathname, served]);
+  const marked = going ?? current;
+  const { tabs, more, moreActive } = splitTabs(screens, marked);
   const tabLabels = shortTabLabels(tabs);
   const standalone = Boolean(basePath);
   // Una pantalla que empieza con una hoja la llena entera, como Google Sheets.
@@ -268,13 +367,16 @@ export function AppRunner({
   // Sólo con buena conexión y sin «ahorro de datos»; son las primeras de la barra, no todas.
   // biome-ignore lint/correctness/useExhaustiveDependencies: depende del conjunto de pantallas y de la actual.
   useEffect(() => {
-    if (preview || readOnly) return;
+    if (preview || readOnly || pending) return;
     const conn = (
       navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
     ).connection;
     if (conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType ?? '')) return;
     const run = () => {
-      for (const sc of screens.filter((x) => x.slug !== current).slice(0, 4))
+      // Las de código no: entre ellas no se pasa por el servidor.
+      for (const sc of screens
+        .filter((x) => x.slug !== current && !codeScreens.includes(x.slug))
+        .slice(0, 4))
         router.prefetch(hrefFor(sc.slug));
     };
     const w = window as Window & {
@@ -289,10 +391,10 @@ export function AppRunner({
     return () => window.clearTimeout(t);
   }, [current, screens.length, base, como]);
   // Avisos automáticos (0231): sólo con quien usa la app de verdad, no en vista previa ni «Ver como…».
-  const noticesOn = !readOnly && !preview && !embedBase;
+  const noticesOn = !readOnly && !preview && !embedBase && !pending;
   // Captura sin señal (cola, copia de pantallas, marca de agua): sólo con quien escribe de verdad.
   const captureWho =
-    readOnly || preview
+    readOnly || preview || pending
       ? null
       : (viewer ?? (session ? { key: session.userKey, name: session.name } : null));
   const appKey =
@@ -338,17 +440,31 @@ export function AppRunner({
     });
   }
 
+  // Al acercarse a una pestaña (o tocarla) su pantalla se empieza a preparar.
+  const warmTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(warmTimer.current), []);
+  function warmFrom(e: React.PointerEvent) {
+    window.clearTimeout(warmTimer.current);
+    const a = (e.target as HTMLElement).closest('a[href]');
+    const slug = a ? screenOfPath(base, (a as HTMLAnchorElement).pathname) : null;
+    if (!slug || slug === current || !codeScreens.includes(slug)) return;
+    const go = () => window.dispatchEvent(new CustomEvent(WARM_EVENT, { detail: slug }));
+    // Pasar el cursor por encima de todo el menú no prepara nada; detenerse un instante, sí.
+    if (e.type === 'pointerdown') go();
+    else warmTimer.current = window.setTimeout(go, 90);
+  }
+
   async function refresh() {
     // El lienzo se actualiza solo (LiveViewCanvas escucha este evento); el
     // servidor vuelve a calcular lo que no es lienzo (Inicio, tarjetas).
     window.dispatchEvent(new Event('cortex:refresh-view'));
-    router.refresh();
+    if (!code) router.refresh();
   }
 
   const accountActions = (
     <div className="flex flex-col items-start gap-3">
       {noticesOn && <NoticesBell variant="row" />}
-      {!readOnly && !preview && <LocationMenu />}
+      {!readOnly && !preview && !pending && <LocationMenu />}
       {session && <InstallButton />}
       {session?.external && (
         <KioskMenu
@@ -372,22 +488,31 @@ export function AppRunner({
           current={current}
           enabled={noticesOn}
         >
-          <AppNavProvider base={base} suffix={como}>
-            {!embedBase && <AppThemeScope />}
+          <AppNavProvider base={base} suffix={como} open={openHere}>
+            {/* Dentro de Cortex manda el tema de Cortex; suelta en el celular, el de la app. */}
+            {standalone && <AppThemeScope />}
             <div
               className="app-frame"
               style={look ? { fontFamily: look.font } : undefined}
-              onClickCapture={
-                preview
-                  ? (e) => {
-                      const a = (e.target as HTMLElement).closest('a[href]');
-                      const href = a?.getAttribute('href') ?? '';
-                      if (!a || !href.startsWith(`${base}/`)) return;
-                      e.preventDefault();
-                      preview.onSelect(href.slice(base.length + 1).split(/[?#]/)[0] ?? '');
-                    }
-                  : undefined
-              }
+              onClickCapture={(e) => {
+                const a = (e.target as HTMLElement).closest('a[href]');
+                const href = a?.getAttribute('href') ?? '';
+                if (!a || !href.startsWith(`${base}/`)) return;
+                if (preview) {
+                  e.preventDefault();
+                  preview.onSelect(href.slice(base.length + 1).split(/[?#]/)[0] ?? '');
+                  return;
+                }
+                // Con Cmd/Ctrl o el botón del medio se abre en otra pestaña, como siempre.
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                if (openHere(href)) e.preventDefault();
+                else {
+                  const next = screenOfPath(base, (a as HTMLAnchorElement).pathname);
+                  if (next && screens.some((x) => x.slug === next)) setGoing(next);
+                }
+              }}
+              onPointerOverCapture={codeScreens.length ? warmFrom : undefined}
+              onPointerDownCapture={codeScreens.length ? warmFrom : undefined}
             >
               <BrandScope className={clsx('md:flex', fillId ? 'md:gap-3' : 'md:gap-5')}>
                 <aside
@@ -428,7 +553,7 @@ export function AppRunner({
                       className={clsx('mt-3 flex flex-col gap-0.5', compact && 'w-full')}
                     >
                       {screens.map((s) => {
-                        const active = s.slug === current;
+                        const active = s.slug === marked;
                         return (
                           <Link
                             key={s.slug}
@@ -576,16 +701,23 @@ export function AppRunner({
                     computedAt={computedAt}
                     canExport={canExport}
                   >
-                    <div key={`${app.slug}:${current}:${role.key}`} className="app-screen">
-                      {!readOnly && !preview && buttons.length > 0 && (
+                    <div
+                      key={`${app.slug}:${code ? '(código)' : current}:${role.key}`}
+                      className="app-screen"
+                    >
+                      {!readOnly && !preview && !pending && buttons.length > 0 && (
                         <div className="view-no-print mb-3 flex flex-col items-start gap-2">
                           <AppButtons appId={app.id} screen={current} buttons={buttons} />
                         </div>
                       )}
-                      {!readOnly && !preview && !home && !tablero && !portal && !code && (
-                        <PushToggle appId={app.id} />
-                      )}
-                      {preview && screenContent ? (
+                      {!readOnly &&
+                        !preview &&
+                        !pending &&
+                        !home &&
+                        !tablero &&
+                        !portal &&
+                        !code && <PushToggle appId={app.id} />}
+                      {(preview || pending) && screenContent ? (
                         screenContent
                       ) : home ? (
                         <AppHome
@@ -602,22 +734,12 @@ export function AppRunner({
                       ) : code ? (
                         <CodeScreen
                           appId={app.slug}
-                          screen={code.screen}
+                          screen={current}
                           build={code.build}
                           readOnly={readOnly}
                           como={como}
                           cacheScope={`${role.key}:${captureWho?.key ?? ''}`}
-                          prefetch={
-                            code.build || !code.prefetch
-                              ? undefined
-                              : {
-                                  buildId: code.prefetch.buildId,
-                                  screens: code.prefetch.screens.map((slug) => ({
-                                    slug,
-                                    href: hrefFor(slug),
-                                  })),
-                                }
-                          }
+                          prefetch={codePrefetch}
                         />
                       ) : (
                         computed &&
@@ -710,7 +832,7 @@ export function AppRunner({
                     className="app-tabbar view-no-print fixed inset-x-0 bottom-0 z-40 flex rounded-t-[1.25rem] bg-surface/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-1 backdrop-blur-xl md:hidden"
                   >
                     {tabs.map((s) => {
-                      const active = s.slug === current;
+                      const active = s.slug === marked;
                       return (
                         <Link
                           key={s.slug}
@@ -804,7 +926,7 @@ export function AppRunner({
                         {more.length > 0 && (
                           <nav aria-label="Más pantallas" className="mb-4 grid grid-cols-2 gap-2">
                             {more.map((s) => {
-                              const active = s.slug === current;
+                              const active = s.slug === marked;
                               return (
                                 <Link
                                   key={s.slug}
@@ -837,7 +959,7 @@ export function AppRunner({
                         )}
                         <div className="space-y-4 rounded-card bg-surface-2/70 p-4">
                           {accountActions}
-                          <AppThemeToggle />
+                          {standalone ? <AppThemeToggle /> : !embedBase && <ThemeToggle />}
                         </div>
                         <div className="mt-3 flex items-center justify-between gap-3 px-1">
                           {canManage ? (

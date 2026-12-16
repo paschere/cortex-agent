@@ -3,7 +3,7 @@
 import { PREFILL_PARAM, decodePrefill } from '@/lib/apps/after-submit';
 import type { FramePool } from '@/lib/apps/code-frame-pool';
 import { poolContext } from '@/lib/apps/frame-pool';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { AppErrorState } from './AppErrorState';
 import { useAppNav } from './AppNav';
@@ -29,11 +29,14 @@ import { CodeFrameHost, useFramePool, usePoolSnapshot } from './CodeFrameHost';
  * '*' porque el origen del iframe es nulo; solo se envía la respuesta a lo que pidió.
  */
 
-/** Las demás pantallas con código de la app, para precargar sus bundles y sus rutas. */
+/** Las demás pantallas con código de la app, para precargar sus bundles. */
 export interface CodePrefetch {
   buildId: string;
-  screens: Array<{ slug: string; href: string }>;
+  screens: string[];
 }
+
+/** `detail`: la pantalla que conviene ir preparando. */
+export const WARM_EVENT = 'cortex:warm-screen';
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -78,7 +81,6 @@ function CodeSlot({
   const slot = useRef<HTMLDivElement>(null);
   const nav = useAppNav();
   const toast = useAppToast();
-  const router = useRouter();
   const snap = usePoolSnapshot(pool);
 
   const base = `/api/apps/${encodeURIComponent(appId)}/code/${encodeURIComponent(screen)}`;
@@ -109,6 +111,28 @@ function CodeSlot({
     return () => pool.deactivate(id);
   }, [pool, screen, src, ctx, appId, sdkUrl, cacheScope, readOnly, como]);
 
+  // «Prepárala»: el cursor o el dedo ya están sobre la pestaña de otra pantalla con código.
+  useEffect(() => {
+    if (build || !prefetch) return;
+    const onWarm = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      if (next === screen || !prefetch.screens.includes(next)) return;
+      const at = `/api/apps/${encodeURIComponent(appId)}/code/${encodeURIComponent(next)}`;
+      pool.warm({
+        screen: next,
+        src: `${at}/frame`,
+        ctx,
+        appId,
+        sdkUrl: `${at}/sdk${como}`,
+        cacheScope,
+        readOnly,
+        como,
+      });
+    };
+    window.addEventListener(WARM_EVENT, onWarm);
+    return () => window.removeEventListener(WARM_EVENT, onWarm);
+  }, [pool, prefetch, build, screen, ctx, appId, como, cacheScope, readOnly]);
+
   // El marco que está a la vista usa estos controladores (cambian de identidad en cada render).
   useEffect(() => {
     const mine = { nav, toast };
@@ -132,13 +156,12 @@ function CodeSlot({
     if (conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType ?? '')) return;
     const links: HTMLLinkElement[] = [];
     const run = () => {
-      for (const sc of prefetch.screens) {
-        if (sc.slug === screen) continue;
-        router.prefetch(sc.href);
+      for (const slug of prefetch.screens) {
+        if (slug === screen) continue;
         // El css solo existe en algunas; un 404 de prefetch no molesta, pero no se pide a ciegas.
         const l = document.createElement('link');
         l.rel = 'prefetch';
-        l.href = `/api/apps/code/bundle/${prefetch.buildId}/${encodeURIComponent(sc.slug)}.js`;
+        l.href = `/api/apps/code/bundle/${prefetch.buildId}/${encodeURIComponent(slug)}.js`;
         document.head.appendChild(l);
         links.push(l);
       }
@@ -155,7 +178,7 @@ function CodeSlot({
       else clearTimeout(handle);
       for (const l of links) l.remove();
     };
-  }, [loaded, prefetch, screen, router]);
+  }, [loaded, prefetch, screen]);
 
   return (
     <div
@@ -173,9 +196,9 @@ function CodeSlot({
         /* El esqueleto conserva la altura y se funde cuando el marco ya pintó (no salta). */
         <div
           aria-busy={!shown}
-          aria-hidden={shown}
+          aria-hidden={shown || snap.holding}
           className="pointer-events-none absolute inset-0 space-y-3 transition-opacity duration-200 ease-out motion-reduce:transition-none"
-          style={{ opacity: shown ? 0 : 1 }}
+          style={{ opacity: shown || snap.holding ? 0 : 1 }}
         >
           {!shown && <output className="sr-only">Cargando la pantalla</output>}
           <SkeletonBlock className="h-7 w-44 !rounded-pill" />

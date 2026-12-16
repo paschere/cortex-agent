@@ -98,7 +98,7 @@ export function Pista({ vuelos, onAbrir }: { vuelos: Vuelo[]; onAbrir: (v: Vuelo
         </div>
       </div>
       <div className="oc-g-leyenda" aria-hidden="true">
-        {([['#efeadb', '#b9b098', 'Programado'], ['#dce7fa', '#6d8fd0', 'En camino'], ['#ebe3f6', '#8d6fc2', 'Aterrizó'], ['#dff0e2', '#4f9a62', 'En atención / recibido'], ['#fde4e0', '#d9534a', 'Atrasado o sin tomar']] as const).map(([bg, bd, t]) => (
+        {([['var(--acento-fondo)', '#b9b098', 'Programado'], ['var(--info-fondo)', '#6d8fd0', 'En camino'], ['var(--viol-fondo)', '#8d6fc2', 'Aterrizó'], ['var(--ok-fondo)', '#4f9a62', 'En atención / recibido'], ['var(--malo-fondo)', '#d9534a', 'Atrasado o sin tomar']] as const).map(([bg, bd, t]) => (
           <span key={t}><i style={{ background: bg, borderColor: bd }} />{t}</span>
         ))}
       </div>

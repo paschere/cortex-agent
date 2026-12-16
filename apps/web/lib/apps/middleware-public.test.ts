@@ -38,4 +38,8 @@ describe('middleware: rutas públicas de las apps', () => {
     expect(re.test(`/api/apps/code/bundle/${id}`)).toBe(false);
     expect(re.test(`/api/apps/${id}/code/tablero/frame`)).toBe(false);
   });
+
+  it('el script del marco es público por su dirección exacta', () => {
+    expect(src).toContain("pathname === '/api/apps/code/marco.js'");
+  });
 });

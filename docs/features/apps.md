@@ -242,6 +242,15 @@ Todo el movimiento se apaga con `prefers-reduced-motion` (`components/apps/app-r
   enlace a la pantalla del rol que tiene el formulario de esa tabla (`emptyHintsFor`).
 - Esqueletos de carga (`loading.tsx` de las dos rutas de pantalla) y errores con «Reintentar»
   (`error.tsx`).
+- **Cambiar de pantalla no recarga la app.** Entre pantallas con código, `AppRunner` navega en el
+  cliente (`lib/apps/local-nav.ts`, `history.pushState`): el menú no se vuelve a armar ni se pide la
+  página al servidor. La pantalla anterior queda a la vista hasta que la nueva pinta, y al acercarse a
+  una opción se prepara sola. Se guardan hasta 8 marcos en computador y 4 en celular. Los iframes se
+  dibujan en orden de nacimiento (`byBirth`): moverlos en el DOM los recarga.
+- **Tema de las pantallas con código.** Dentro de Cortex siguen el tema de Cortex. El navegador no pasa
+  el tema al iframe, así que `lib/apps/frame-theme.ts` (servido en `/api/apps/code/marco.js`) pone
+  `data-theme` en la raíz y hace que `prefers-color-scheme` responda al tema elegido, en vivo y sin
+  recompilar las apps.
 - Modo oscuro: las apps siguen al sistema; cada persona puede elegir Sistema, Claro u Oscuro en
   «Más» (se guarda en `localStorage` con try/catch, clave `cortex-app-theme`). `/a/<app>` lleva
   `cortex-workspace`, que es lo que enciende la paleta oscura.

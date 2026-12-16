@@ -184,7 +184,9 @@ function isPublic(pathname: string): boolean {
   return (
     PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
     CODE_HOOK_RE.test(pathname) ||
-    CODE_BUNDLE_RE.test(pathname)
+    CODE_BUNDLE_RE.test(pathname) ||
+    // El script del marco: una constante sin datos (lib/apps/frame-theme.ts).
+    pathname === '/api/apps/code/marco.js'
   );
 }
 

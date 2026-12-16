@@ -1,3 +1,4 @@
+import { useOscuro } from '../lib/oscuro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cortex, useLocations } from '@cortex/app-sdk';
 import { AlertOctagon, AlertTriangle, Bell, BellOff, CheckCircle2, ClipboardList, Eye, FileWarning, HandHelping, MapPin, Maximize2, Minimize2, Moon, Plane, Sun, Users, X } from 'lucide-react';
@@ -63,7 +64,10 @@ export default function Centro() {
 
   const [filtro, setFiltro] = useGuardado<Filtro>('centro-filtro', 'todo', FILTROS.map((f) => f.id));
   const [sonido, setSonido] = useGuardado<'si' | 'no'>('centro-sonido', 'si', ['si', 'no']);
-  const [oscuro, setOscuro] = useGuardado<'si' | 'no'>('centro-oscuro', 'no', ['si', 'no']);
+  // Con Cortex en oscuro la pantalla ya es oscura; el azul noche queda para quien trabaja en claro.
+  const deCortex = useOscuro();
+  const [elegido, setOscuro] = useGuardado<'si' | 'no'>('centro-oscuro', 'no', ['si', 'no']);
+  const oscuro = deCortex ? 'no' : elegido;
   const [tv, setTv] = useState(false);
   const [seccion, setSeccion] = useState<SeccionTv>('novedades');
   const [selClave, setSelClave] = useState<string | null>(null);
@@ -346,9 +350,11 @@ export default function Centro() {
             <Boton chico tono="suave" onClick={alternarSonido} aria-pressed={sonido === 'si'} aria-label={sonido === 'si' ? 'Silenciar los avisos' : 'Activar el sonido de los avisos'} icono={sonido === 'si' ? <Bell size={16} /> : <BellOff size={16} />}>
               {sonido === 'si' ? 'Sonido' : 'Silencio'}
             </Boton>
-            <Boton chico tono="suave" onClick={() => setOscuro(oscuro === 'si' ? 'no' : 'si')} aria-label="Cambiar entre tema claro y oscuro" icono={oscuro === 'si' ? <Sun size={16} /> : <Moon size={16} />}>
-              {oscuro === 'si' ? 'Claro' : 'Oscuro'}
-            </Boton>
+            {!deCortex && (
+              <Boton chico tono="suave" onClick={() => setOscuro(oscuro === 'si' ? 'no' : 'si')} aria-label="Cambiar entre tema claro y oscuro" icono={oscuro === 'si' ? <Sun size={16} /> : <Moon size={16} />}>
+                {oscuro === 'si' ? 'Claro' : 'Oscuro'}
+              </Boton>
+            )}
             {tv ? (
               <Boton chico onClick={() => void salirTv()} icono={<Minimize2 size={16} />}>Salir del modo TV</Boton>
             ) : (

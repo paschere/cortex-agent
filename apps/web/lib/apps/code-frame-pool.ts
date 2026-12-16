@@ -1,6 +1,3 @@
-import { AppLive, type EventSourceLike, type LiveStatus } from '@/lib/apps/code-live';
-import { type HostedOutbox, hostedOutbox } from '@/lib/apps/code-outbox-host';
-import type { CodeOutboxState } from '@/lib/apps/code-outbox';
 import {
   type Controls,
   type FrameBridgeCtx,
@@ -8,14 +5,21 @@ import {
   READY_CAP_MS,
   handleFrameMessage,
 } from '@/lib/apps/code-frame-bridge';
+import { AppLive, type EventSourceLike, type LiveStatus } from '@/lib/apps/code-live';
+import type { CodeOutboxState } from '@/lib/apps/code-outbox';
+import { type HostedOutbox, hostedOutbox } from '@/lib/apps/code-outbox-host';
 import { readCache } from '@/lib/apps/code-read-cache';
 import {
   MAX_LIVE_FRAMES,
+  MAX_LIVE_FRAMES_DESKTOP,
   type PoolEntry,
   type PoolState,
   activate,
+  byBirth,
   emptyPool,
+  warm,
 } from '@/lib/apps/frame-pool';
+import { type FrameTheme, hostTheme } from '@/lib/apps/frame-theme';
 
 /**
  * EL CONJUNTO DE IFRAMES VIVOS DE UNA APP (apps con código), del lado del navegador.
@@ -43,6 +47,8 @@ export interface FrameView {
   src: string;
   attempt: number;
   active: boolean;
+  /** La anterior, que sigue a la vista mientras la nueva termina de pintar. */
+  held: boolean;
   loaded: boolean;
   shown: boolean;
   failed: boolean;
@@ -53,6 +59,9 @@ export interface FrameView {
 export interface PoolSnapshot {
   frames: FrameView[];
   activeId: string | null;
+  /** Hay una pantalla anterior cubriendo la espera: no hace falta esqueleto. */
+  holding: boolean;
+  theme: FrameTheme;
 }
 
 export interface ActivateInput {
@@ -84,7 +93,21 @@ interface Runtime {
   readyTimer?: ReturnType<typeof setTimeout>;
 }
 
-const EMPTY: PoolSnapshot = { frames: [], activeId: null };
+const EMPTY: PoolSnapshot = { frames: [], activeId: null, holding: false, theme: 'light' };
+
+/** Cuánto se deja a la vista la pantalla anterior antes de pasar al esqueleto. */
+const HOLD_MS = 1_200;
+/** Lo que dura el fundido de la nueva sobre la anterior. */
+const FADE_MS = 220;
+
+/** Cuántas pantallas se guardan vivas en este equipo. */
+function liveFramesHere(): number {
+  if (typeof window === 'undefined') return MAX_LIVE_FRAMES;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+  return memory >= 8 && window.matchMedia('(min-width: 768px) and (pointer: fine)').matches
+    ? MAX_LIVE_FRAMES_DESKTOP
+    : MAX_LIVE_FRAMES;
+}
 
 export class FramePool {
   private state: PoolState = emptyPool();
@@ -104,9 +127,18 @@ export class FramePool {
   private observer: ResizeObserver | null = null;
   private poll: ReturnType<typeof setInterval> | undefined;
   private attached = false;
+  private theme: FrameTheme = 'light';
+  /** La que acaba de salir, en el mismo cambio de pantalla. */
+  private leaving: string | null = null;
+  private heldId: string | null = null;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
   controls: Controls | null = null;
 
-  constructor(private readonly max: number = MAX_LIVE_FRAMES) {}
+  constructor(private readonly fixedMax?: number) {}
+
+  private get max(): number {
+    return this.fixedMax ?? liveFramesHere();
+  }
 
   // -- suscripción (useSyncExternalStore) -----------------------------------------------------
   subscribe = (fn: () => void) => {
@@ -117,7 +149,8 @@ export class FramePool {
   getServerSnapshot = (): PoolSnapshot => EMPTY;
 
   private emit(): void {
-    const frames: FrameView[] = this.state.entries.map((e) => {
+    // En orden de NACIMIENTO, no de uso: si React mueve un iframe en el DOM, el navegador lo recarga.
+    const frames: FrameView[] = byBirth(this.state.entries).map((e) => {
       const r = this.rt.get(e.id);
       return {
         id: e.id,
@@ -125,13 +158,19 @@ export class FramePool {
         src: e.src,
         attempt: r?.attempt ?? 0,
         active: e.id === this.activeId,
+        held: e.id === this.heldId && e.id !== this.activeId,
         loaded: r?.loaded ?? false,
         shown: r?.shown ?? false,
         failed: r?.failed ?? false,
         rect: r?.rect ?? null,
       };
     });
-    this.snap = { frames, activeId: this.activeId };
+    this.snap = {
+      frames,
+      activeId: this.activeId,
+      holding: frames.some((f) => f.held),
+      theme: this.theme,
+    };
     for (const fn of [...this.listeners]) fn();
   }
 
@@ -156,6 +195,9 @@ export class FramePool {
     this.observer?.disconnect();
     this.observer = null;
     clearInterval(this.poll);
+    clearTimeout(this.holdTimer);
+    this.heldId = null;
+    this.leaving = null;
     this.attached = false;
     for (const id of [...this.rt.keys()]) this.dispose(id);
     this.state = emptyPool();
@@ -175,24 +217,14 @@ export class FramePool {
 
   // -- activar / desactivar -------------------------------------------------------------------
   activate(input: ActivateInput): string {
+    const before = this.activeId ?? this.leaving;
+    this.leaving = null;
+    this.theme = hostTheme();
     const a = activate(this.state, { screen: input.screen, src: input.src }, input.ctx, this.max);
     this.state = a.state;
     for (const ev of a.evicted) this.dispose(ev.id);
-    if (!this.rt.has(a.active.id)) {
-      this.rt.set(a.active.id, {
-        entry: a.active,
-        appId: input.appId,
-        sdkUrl: input.sdkUrl,
-        cacheScope: input.cacheScope,
-        readOnly: input.readOnly,
-        attempt: 0,
-        loaded: false,
-        shown: false,
-        failed: false,
-        rect: null,
-      });
-      this.armLoadTimer(a.active.id);
-    }
+    if (!this.rt.has(a.active.id)) this.start(a.active, input, null);
+    this.hold(before, a.active.id);
     this.ensureLive(input.appId, input.como);
     if (!input.readOnly) this.ensureOutbox(input.appId, input.cacheScope, input.sdkUrl);
     const prev = this.activeId;
@@ -210,10 +242,73 @@ export class FramePool {
     return a.active.id;
   }
 
+  private start(entry: PoolEntry, input: Omit<ActivateInput, 'slot'>, rect: Rect | null): void {
+    this.rt.set(entry.id, {
+      entry,
+      appId: input.appId,
+      sdkUrl: input.sdkUrl,
+      cacheScope: input.cacheScope,
+      readOnly: input.readOnly,
+      attempt: 0,
+      loaded: false,
+      shown: false,
+      failed: false,
+      rect,
+    });
+    this.armLoadTimer(entry.id);
+  }
+
+  /** Va preparando otra pantalla sin mostrarla: al abrirla ya está pintada. */
+  warm(input: Omit<ActivateInput, 'slot'>): void {
+    const w = warm(
+      this.state,
+      { screen: input.screen, src: input.src },
+      input.ctx,
+      this.activeId,
+      this.max,
+    );
+    if (!w.added) return;
+    this.state = w.state;
+    for (const ev of w.evicted) this.dispose(ev.id);
+    // Con el tamaño de la que se ve: así se acomoda una sola vez.
+    this.start(w.added, input, this.rt.get(this.activeId ?? '')?.rect ?? null);
+    this.emit();
+  }
+
+  /** Mientras la nueva pinta, la anterior sigue a la vista (quieta): nada parpadea. */
+  private hold(before: string | null, next: string): void {
+    clearTimeout(this.holdTimer);
+    this.heldId = null;
+    if (!before || before === next || !this.rt.get(before)?.shown) return;
+    if (this.rt.get(next)?.shown) return;
+    this.heldId = before;
+    this.holdTimer = setTimeout(() => this.release(), HOLD_MS);
+  }
+
+  private release(): void {
+    clearTimeout(this.holdTimer);
+    if (!this.heldId) return;
+    this.heldId = null;
+    this.emit();
+  }
+
+  /** Cambió el tema de Cortex: las pantallas vivas lo siguen sin recargar. */
+  setTheme(theme: FrameTheme): void {
+    if (theme === this.theme) return;
+    this.theme = theme;
+    this.postAll({ event: 'theme', theme });
+    this.emit();
+  }
+
   /** Esta pantalla ya no está a la vista (se navegó): el marco queda vivo y oculto. */
   deactivate(id: string): void {
     if (this.activeId !== id) return;
     this.activeId = null;
+    // Si otra se activa en este mismo instante, esta le cubre la espera.
+    this.leaving = id;
+    queueMicrotask(() => {
+      this.leaving = null;
+    });
     if (this.slot) this.observer?.unobserve(this.slot);
     this.slot = null;
     this.postVisible(id, false);
@@ -247,6 +342,8 @@ export class FramePool {
     // Una pantalla vieja que no avisa «listo» se muestra a los 1,5 s de cargar.
     r.readyTimer = setTimeout(() => this.markShown(id), READY_CAP_MS);
     this.postVisible(id, id === this.activeId);
+    // Por si el tema cambió mientras cargaba.
+    this.post(id, { event: 'theme', theme: this.theme });
     const status = this.live?.getStatus();
     if (status) this.post(id, { event: 'live-status', status });
     if (this.hosted) this.post(id, { event: 'outbox', state: this.hosted.box.state() });
@@ -257,6 +354,10 @@ export class FramePool {
     const r = this.rt.get(id);
     if (!r || r.shown) return;
     r.shown = true;
+    if (id === this.activeId && this.heldId) {
+      clearTimeout(this.holdTimer);
+      this.holdTimer = setTimeout(() => this.release(), FADE_MS);
+    }
     this.emit();
   }
 
@@ -282,6 +383,7 @@ export class FramePool {
     this.rt.delete(id);
     this.iframes.delete(id);
     if (this.activeId === id) this.activeId = null;
+    if (this.heldId === id) this.heldId = null;
   }
 
   // -- mensajes -------------------------------------------------------------------------------

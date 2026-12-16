@@ -57,6 +57,8 @@ export async function GET(
       'content-type': ext === 'js' ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
       'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
+      // El marco (origen nulo) lee sus propias reglas de estilo para aplicarles el tema.
+      'access-control-allow-origin': '*',
     },
   });
 }

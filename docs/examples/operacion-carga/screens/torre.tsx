@@ -1,3 +1,4 @@
+import { useOscuro } from '../lib/oscuro';
 import { useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Circle, Polygon, CircleMarker, Tooltip, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -44,6 +45,7 @@ export default function Torre() {
   const enAtencion = useQueryVivo('atenciones', { where: { estado: 'En atención' }, limit: 100 }, CADA);
   const porAprobar = useQueryVivo('atenciones', { where: { estado: 'Por aprobar' }, limit: 100 }, CADA);
   const eventos = useQueryVivo('eventos_operacion', { where: { estado: 'Abierto' }, limit: 100 }, CADA);
+  const oscuro = useOscuro();
   const gente = useLocations({ refreshMs: 15_000 });
   const [zonas, setZonas] = useState<Geo[] | null>(null);
   if (zonas === null) {
@@ -139,7 +141,8 @@ export default function Torre() {
           <MapContainer center={EL_DORADO} zoom={15} scrollWheelZoom className="map">
             <TileLayer
               attribution="Esri, HERE, Garmin, &copy; OpenStreetMap"
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+              key={oscuro ? 'oscuro' : 'claro'}
+              url={`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${oscuro ? 'Dark' : 'Light'}_Gray_Base/MapServer/tile/{z}/{y}/{x}`}
               maxNativeZoom={16}
             />
             <Encuadrar puntos={[...(zonas ?? []).map((z): [number, number] => [z.lat, z.lng]), ...gente.locations.map((p): [number, number] => [p.lat, p.lng])]} />

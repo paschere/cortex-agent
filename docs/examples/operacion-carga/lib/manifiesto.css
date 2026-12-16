@@ -19,8 +19,8 @@ table.mf-t{border-collapse:collapse;width:100%;min-width:760px;font-size:14px}
 .mf-t tr.aviso td{background:var(--aviso-fondo)}
 .mf-tot{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;font-weight:700;padding:8px 2px}
 .mf-tot span{color:var(--suave);font-weight:500;font-size:13px}
-.mf-prev{border:1px solid var(--linea2);border-radius:12px;background:#cfcac0;overflow:hidden;position:relative}
-.mf-prev iframe{border:0;display:block;transform-origin:0 0;background:#cfcac0}
+.mf-prev{border:1px solid var(--linea2);border-radius:12px;background:var(--cf-cfcac0);overflow:hidden;position:relative}
+.mf-prev iframe{border:0;display:block;transform-origin:0 0;background:var(--cf-cfcac0)}
 .mf-lista{margin:0;padding-left:18px;font-size:13px}
 .mf-pegar{width:100%;min-height:90px;font:13px var(--mono)}
 @media (max-width:1179px){.mf-oculta-estrecho{display:none!important}}

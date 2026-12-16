@@ -20,22 +20,26 @@ const Ctx = createContext<AppNav | null>(null);
 export function AppNavProvider({
   base,
   suffix = '',
+  open,
   children,
 }: {
   /** Base de las direcciones de la app, sin barra final. */
   base: string;
   /** «?como=…» de «Ver como…»; vacío en el uso normal. */
   suffix?: string;
+  /** Abre la dirección sin ir al servidor, si puede; false = navegar como siempre. */
+  open?: (href: string) => boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
   const value = useMemo<AppNav>(
     () => ({
       goThen(then, source) {
-        router.push(thenHref(base, then, source, suffix));
+        const href = thenHref(base, then, source, suffix);
+        if (!open?.(href)) router.push(href);
       },
     }),
-    [router, base, suffix],
+    [router, base, suffix, open],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
