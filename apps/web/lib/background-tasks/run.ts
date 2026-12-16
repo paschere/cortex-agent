@@ -129,7 +129,9 @@ async function claim(db: SupabaseClient, task: TaskRecord, now: Date): Promise<T
     deadline = new Date(now.getTime() + left);
   } else deadline = task.deadlineAt ? new Date(task.deadlineAt) : deadlineFor(started);
 
-  const { data, error } = await db
+  // Sin `.or()`: en un UPDATE, PostgREST lo aplica también a la fila devuelta y la tarea nunca
+  // se reclamaba. Se prueba cada caso; cada UPDATE sigue siendo atómico.
+  const attempt = () => db
     .from('background_tasks')
     .update({
       status: 'working',
@@ -139,14 +141,20 @@ async function claim(db: SupabaseClient, task: TaskRecord, now: Date): Promise<T
       heartbeat_at: now.toISOString(),
       updated_at: now.toISOString(),
     })
-    .eq('id', task.id)
-    .or(
-      `status.in.(queued,needs_you),and(status.eq.working,or(heartbeat_at.is.null,heartbeat_at.lt.${graceCut}))`,
-    )
-    .select('id')
-    .maybeSingle();
-  if (error || !data) return null;
-  return loadTask(db, task.id);
+    .eq('id', task.id);
+  for (const free of [
+    () => attempt().in('status', ['queued', 'needs_you']),
+    () => attempt().eq('status', 'working').is('heartbeat_at', null),
+    () => attempt().eq('status', 'working').lt('heartbeat_at', graceCut),
+  ]) {
+    const { data, error } = await free().select('id').maybeSingle();
+    if (error) {
+      logger.error({ error: error.message, taskId: task.id }, 'tasks: no se pudo reclamar');
+      return null;
+    }
+    if (data) return loadTask(db, task.id);
+  }
+  return null;
 }
 
 async function finishTask(

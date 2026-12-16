@@ -303,6 +303,11 @@ export const rowActionSchema = z
     when: z.string().max(200).optional(),
     dateField: fieldRef.optional(),
     timeField: fieldRef.optional(),
+    /**
+     * `claim`: campo con las personas asignadas (refs «u:…»/«m:…» separados por coma). Si está,
+     * SÓLO ellas pueden tomar la fila, y una sin asignar no la toma nadie. Lo decide el servidor.
+     */
+    assigneesField: fieldRef.optional(),
     roles: z
       .array(z.string().regex(/^[a-z][a-z0-9_]{1,31}$/))
       .max(8)
@@ -1757,6 +1762,7 @@ export function checkSpecAgainst(spec: ViewSpec, catalog: CatalogTracker[]): str
           if (a.kind === 'claim') {
             if (a.dateField) need(a.dateField, `fecha, botón «${a.label}»`);
             if (a.timeField) need(a.timeField, `hora, botón «${a.label}»`);
+            if (a.assigneesField) need(a.assigneesField, `asignados, botón «${a.label}»`);
           }
           if (a.field) need(a.field, `quién, botón «${a.label}»`);
           if (a.nameField) need(a.nameField, `nombre, botón «${a.label}»`);

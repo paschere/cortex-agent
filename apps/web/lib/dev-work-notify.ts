@@ -104,12 +104,12 @@ async function claimNotification(
   taskId: string,
   notice: DevTaskNotice,
 ): Promise<boolean> {
-  const { data, error } = await db
-    .from('dev_tasks')
-    .update({ notified_state: notice })
-    .eq('id', taskId)
-    .or(`notified_state.is.null,notified_state.neq.${notice}`)
-    .select('id');
+  // Dos intentos y no un `.or()`: en un UPDATE, PostgREST lo aplica también a la fila devuelta.
+  const claim = () =>
+    db.from('dev_tasks').update({ notified_state: notice }).eq('id', taskId);
+  let { data, error } = await claim().is('notified_state', null).select('id');
+  if (!error && !data?.length)
+    ({ data, error } = await claim().neq('notified_state', notice).select('id'));
 
   if (error) {
     logger.warn('dev-work: could not claim the notification, sending anyway', {

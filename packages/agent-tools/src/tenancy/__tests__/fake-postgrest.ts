@@ -158,6 +158,8 @@ class Query implements PromiseLike<Result<unknown>> {
   private wantCount = false;
   private headOnly = false;
   private returning = false;
+  private returningColumns = '*';
+  private orExprs: string[] = [];
 
   private onConflictKeys: string[] = [];
   private ignoreDuplicates = false;
@@ -179,12 +181,13 @@ class Query implements PromiseLike<Result<unknown>> {
   }
 
   // --- verbs ---------------------------------------------------------------
-  select(_columns?: string, opts?: { count?: string; head?: boolean }) {
+  select(columns?: string, opts?: { count?: string; head?: boolean }) {
     if (this.mode === 'select') {
       this.wantCount = Boolean(opts?.count);
       this.headOnly = Boolean(opts?.head);
     } else {
       this.returning = true;
+      this.returningColumns = columns ?? '*';
     }
     return this;
   }
@@ -277,6 +280,7 @@ class Query implements PromiseLike<Result<unknown>> {
   }
   or(expr: string) {
     this.predicates.push(parseOr(expr));
+    this.orExprs.push(expr);
     return this;
   }
   match(criteria: Row) {
@@ -340,9 +344,24 @@ class Query implements PromiseLike<Result<unknown>> {
         return this.shape(written);
       }
       case 'update': {
+        // Como PostgREST: en un UPDATE que devuelve filas, el `or` se aplica TAMBIÉN a lo
+        // devuelto. Falla si no se pidió la columna, y esconde la fila que dejó de cumplir.
+        if (this.returning && this.orExprs.length && this.returningColumns !== '*') {
+          const asked = this.returningColumns.split(',').map((c) => c.trim());
+          for (const m of this.orExprs.join(',').matchAll(/(?:^|[(,])([a-z_]+)(?:->>?[a-z_0-9]+)?\.[a-z]+\./g)) {
+            const col = m[1] as string;
+            if (col !== 'and' && col !== 'or' && !asked.includes(col))
+              return {
+                data: null,
+                error: { code: '42703', message: `column ${this.table}.${col} does not exist` },
+              };
+          }
+        }
         const hit = this.selected();
         for (const row of hit) Object.assign(row, this.payload[0]);
-        return this.shape(hit);
+        return this.shape(
+          this.returning ? hit.filter((row) => this.predicates.every((p) => p(row))) : hit,
+        );
       }
       case 'delete': {
         const hit = this.selected();

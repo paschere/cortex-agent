@@ -169,6 +169,7 @@
 .oc-sinsenal .tx{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.3}
 .oc-sinsenal .tx b{font-size:17px}.oc-sinsenal .tx small{font-size:14px;color:inherit;opacity:.9}
 .oc-sinsenal .oc-btn{flex:none;color:var(--tinta)}
+@media (max-width:640px){.oc-sinsenal.falla{flex-wrap:wrap}.oc-sinsenal.falla .tx{flex:1 1 calc(100% - 40px)}.oc-sinsenal.falla .oc-btn{flex:1}}
 .oc-pendiente{border-style:dashed}
 .centro.oscuro .oc-card,.centro.oscuro .oc-kpi,.centro.oscuro .oc-panel,.centro.oscuro .oc-card.alerta,.centro.oscuro .oc-card.aviso,.centro.oscuro .oc-fila,.centro.oscuro .oc-kpi.clic{border-color:var(--borde-v)}
 .centro.oscuro .oc-top{background:rgba(10,22,38,.78)}

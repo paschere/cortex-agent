@@ -373,7 +373,8 @@ export function Campo({
   children: ReactNode;
 }) {
   return (
-    <div className="oc-campo">
+    // biome-ignore lint/a11y/useSemanticElements: un fieldset trae bordes y márgenes propios.
+    <div className="oc-campo" role="group" aria-label={etiqueta}>
       <span className="oc-label">{etiqueta}</span>
       {children}
       {ayuda ? <small>{ayuda}</small> : null}

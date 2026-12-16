@@ -266,7 +266,7 @@ export function estadoCliente(p: Prealerta): EstadoCliente {
   if (p.estado === 'Duplicada') return { ...base, texto: 'Guía repetida', tono: 'warn', paso: 1, sigue: 'Esta guía ya estaba prealertada; la dejamos una sola vez.', novedad: false };
   if (cruce === 'Coincide') return { ...base, texto: 'Carga recibida', tono: 'good', paso: 3, sigue: 'Tu carga llegó y coincide con lo que prealertaste.', novedad: false };
   if (cruce === 'Faltante') return { ...base, texto: 'Con novedad: faltante', tono: 'bad', paso: 3, sigue: 'Llegó menos de lo prealertado. Documental se comunicará contigo.', novedad: true };
-  if (cruce === 'Sobrante') return { ...base, texto: 'Con novedad: sobrante', tono: 'warn', paso: 3, sigue: 'Llegó más de lo prealertado. Documental se comunicará contigo.', novedad: true };
+  if (cruce === 'Sobrante') return { ...base, texto: 'Llegó sin prealerta', tono: 'warn', paso: 3, sigue: 'La carga llegó, pero no teníamos su prealerta. Documental se comunicará contigo.', novedad: true };
   if (cruce === 'Diferencia') return { ...base, texto: 'Con novedad: diferencia', tono: 'warn', paso: 3, sigue: 'Hay diferencia de piezas o kilos. Documental se comunicará contigo.', novedad: true };
   if (p.tieneVuelo || cruce === 'En vuelo') return { ...base, texto: 'Cruzada con vuelo', tono: 'info', paso: 2, sigue: 'Esperando la llegada y el recibo de la carga.', novedad: false };
   return { ...base, texto: 'Recibida', tono: 'neutral', paso: 1, sigue: 'La estamos cruzando con el vuelo. Si el vuelo aún no está programado, queda en espera.', novedad: false };

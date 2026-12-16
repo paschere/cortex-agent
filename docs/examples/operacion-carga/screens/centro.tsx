@@ -288,7 +288,7 @@ export default function Centro() {
   );
 
   const panelActivas = (
-    <Tarjeta titulo="Atenciones activas" icono={<ClipboardList size={18} />} derecha={<span className="oc-sub">objetivo: tomar en {OBJETIVOS.sinTomarMin} min · atender en {OBJETIVOS.atencionMin} min</span>}>
+    <Tarjeta titulo="Atenciones activas" icono={<ClipboardList size={18} />} derecha={<span className="oc-sub">objetivo: empezar en {OBJETIVOS.sinTomarMin} min · atender en {OBJETIVOS.atencionMin} min</span>}>
       {!activas.length ? (
         <p className="oc-sub">Ninguna atención en curso ahora.</p>
       ) : (
@@ -368,14 +368,14 @@ export default function Centro() {
         {data ? (
           <Frase tono={escaladas ? 'bad' : criticasSinVer || sinTomar ? 'warn' : 'good'} icono={escaladas ? <AlertOctagon size={20} /> : criticasSinVer || sinTomar ? <AlertTriangle size={20} /> : <CheckCircle2 size={20} />}>
             Ahora: <b>{abiertas} {abiertas === 1 ? 'atención abierta' : 'atenciones abiertas'}</b>
-            {sinTomar ? <>, <b>{sinTomar} {sinTomar === 1 ? 'vuelo sin tomar' : 'vuelos sin tomar'}</b></> : ', ningún vuelo esperando'}
+            {sinTomar ? <>, <b>{sinTomar} {sinTomar === 1 ? 'vuelo sin empezar' : 'vuelos sin empezar'}</b></> : ', ningún vuelo esperando'}
             {criticasSinVer ? <>, <b>{criticasSinVer} {criticasSinVer === 1 ? 'crítica sin ver' : 'críticas sin ver'}</b>{escaladas ? <> (<b>{escaladas} escalada{escaladas === 1 ? '' : 's'}</b>)</> : null}</> : null}.
           </Frase>
         ) : null}
 
         <div className="oc-kpis cn-kpis">
           <Metrica etiqueta="Atenciones abiertas" valor={<Cifra n={abiertas} />} tono="info" icono={<ClipboardList size={14} />} pista="Vuelos y tareas en curso" />
-          <Metrica etiqueta="Sin tomar" valor={<Cifra n={sinTomar} />} tono={sinTomar ? 'bad' : undefined} icono={<Plane size={14} />} pista={`Más de ${OBJETIVOS.sinTomarMin} min = rojo`} />
+          <Metrica etiqueta="Sin empezar" valor={<Cifra n={sinTomar} />} tono={sinTomar ? 'bad' : undefined} icono={<Plane size={14} />} pista={`Más de ${OBJETIVOS.sinTomarMin} min = rojo`} />
           <Metrica etiqueta="Críticas sin ver" valor={<Cifra n={criticasSinVer} />} tono={criticasSinVer ? 'bad' : undefined} icono={<FileWarning size={14} />} onClick={() => setFiltro('criticas')} activo={filtro === 'criticas'} pista={escaladas ? `${escaladas} escalada${escaladas === 1 ? '' : 's'}` : `Escalan a los ${OBJETIVOS.escalaCriticaMin} min`} />
           <Metrica etiqueta="Cerradas hoy" valor={<Cifra n={cerradasHoy} />} tono="good" icono={<CheckCircle2 size={14} />} pista="Atenciones y tareas" />
         </div>

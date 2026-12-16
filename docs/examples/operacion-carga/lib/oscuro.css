@@ -374,6 +374,7 @@
 }
 /* A MANO */
 @media screen{
+  :root[data-theme=dark] .oc .oc-sinsenal:not(.falla){background:#2a2a2e;color:#fafafa}
   :root[data-theme=dark] .oc .oc-btn.ok,:root[data-theme=dark] .oc .oc-btn.malo{color:#fff}
   :root[data-theme=dark] .oc [aria-pressed=true]>:is(i,b){color:inherit;background:rgb(0 0 0/.1)}
   :root[data-theme=dark] .oc .oc-seg{background:#1f1f22}

@@ -414,6 +414,18 @@ pantalla, son piezas generales.
   "nota_cierre"]` hace que «Terminar» no funcione hasta que la fila tenga foto y nota (la persona las
   llena desde la ficha, `recordEditable`). El servidor lo comprueba y dice qué falta.
 
+### Empezar sólo lo asignado (`assigneesField`)
+
+Una acción `claim` puede llevar `assigneesField`: el campo con las personas asignadas (`u:<id>` /
+`m:<id>`, separadas por coma). El servidor rechaza a quien no esté en la lista, o si está vacía. Sin
+esa clave, la toma el primero que llegue, como siempre.
+
+### Cuando el servidor no puede guardar (cola de pantallas con código)
+
+La cola distingue la falta de señal de un error del servidor (`serverFails` en cada cambio). Tras 5
+errores 500 el cambio queda rechazado con su motivo y la persona puede reintentarlo o quitarlo. Sin
+red, 429 y 503 se siguen intentando sin límite.
+
 ### Permisos y aislamiento
 
 - `listLivePeople` exige app encendida y rol con `view`; un externo cuyo rol no ve NO ve la ubicación

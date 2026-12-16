@@ -10,19 +10,19 @@ import { isoBogota, msDeIso, useEsquema } from '../lib/documental';
 import type { Esquema } from '../lib/documental';
 import { HojaEquipo, ListaEquipos, alEmpezar } from '../lib/EquiposCampo';
 import { TONO_ATENCION, tono } from '../lib/estados';
-import { N, cronometro, dinero, hhmm, kg, num } from '../lib/formato';
+import { N, cronometro, dinero, fechaCorta, hhmm, kg, num } from '../lib/formato';
 import { marchaDe } from '../lib/marcha';
 import { hoyBogota } from '../lib/tiempo';
 import { TONO_TAREA, cargarTareas, equiposDeTarea, esMia, eventosDeTarea, registrarEvento, terminarTarea } from '../lib/tareas';
 import type { Tarea } from '../lib/tareas';
 import { BarraSinSenal, FilaPendiente, agregarPendiente, usePendientes } from '../lib/SinSenal';
 import { TurnoCampo } from '../lib/TurnoCampo';
-import { accionSS, actualizarSS, esEncolado, insertarSS } from '../lib/enVivo';
+import { accionSS, actualizarSS, esEncolado, insertarSS, useSinRed } from '../lib/enVivo';
 import { Boton, Campo, Cargando, Chip, ErrorCaja, Hoja, Numero, Pantalla, SelectorArchivo, Tarjeta, avisar, confirmar, mensajeDe, subirArchivo, useOperacion } from '../lib/ui';
 
 /**
  * MI TRABAJO — pantalla del operario, para el teléfono y para leerse al sol. Una cosa a la vez:
- * entrar a turno → tomar el vuelo → atenderlo paso a paso (lib/AtencionCampo) → salir. En vivo y sin señal.
+ * entrar a turno → empezar el vuelo asignado → atenderlo paso a paso (lib/AtencionCampo) → salir. En vivo y sin señal.
  */
 
 const CADA = RESPALDO_VIVO_MS;
@@ -42,6 +42,9 @@ async function cargar(): Promise<Datos> {
   return { vuelos: vs.map(aVuelo), atenciones: as.rows.map(aAtencion), tareas };
 }
 
+/** Lo que se espera, sin nombrar lo que no se sabe («0 pallets»). */
+const cargaDe = (v: Vuelo) => [v.palletsEsp ? `${num(v.palletsEsp)} pallets` : '', v.kilosEsp ? kg(v.kilosEsp) : ''].filter(Boolean).join(' y ');
+
 function useAhora(ms = 1000): number {
   const [t, setT] = useState(Date.now());
   useEffect(() => {
@@ -59,25 +62,25 @@ export default function EnCampo() {
   const op = useOperacion();
   const [zona, setZona] = useState<string | null>(null);
   const pendVuelos = usePendientes('vuelos');
+  const sinRed = useSinRed();
   const enEspera = (id: string) => pendVuelos.some((p) => p.clave === id);
 
   const vuelosPorId = useMemo(() => new Map((data?.vuelos ?? []).map((v) => [v.id, v])), [data]);
-  const enCurso = (data?.atenciones ?? []).filter((a) => a.estado === 'En atención' && (!miId || !a.operarioId || a.operarioId === miId));
-  const recientes = (data?.atenciones ?? []).filter((a) => a.estado !== 'En atención').slice(0, 8);
+  const enCurso = (data?.atenciones ?? []).filter((a) => a.estado === 'En atención' && (!miId || a.operarioId === miId));
+  const recientes = (data?.atenciones ?? []).filter((a) => a.estado !== 'En atención' && (!miId || a.operarioId === miId)).slice(0, 8);
   // Mis tareas: las asignadas a mí (abiertas) y los vuelos que me asignaron y aún no atiendo.
   const misTareas = (data?.tareas ?? []).filter((t) => (t.estado === 'Asignada' || t.estado === 'En curso') && esMia(t.asignadosIds, miRef));
   const misVuelos = (data?.vuelos ?? []).filter((v) => esMia(v.asignadosIds, miRef) && ['Programado', 'En camino', 'Demorado', 'Aterrizó'].includes(v.estado));
-  const idsMisVuelos = new Set(misVuelos.map((v) => v.id));
   const tareasHechas = (data?.tareas ?? []).filter((t) => t.estado === 'Terminada' && esMia(t.asignadosIds, miRef)).slice(0, 5);
-  // Un vuelo asignado a otros no se muestra para tomar; sin asignados lo toma quien llegue.
-  const porTomar = (data?.vuelos ?? []).filter((v) => v.estado === 'Aterrizó' && !idsMisVuelos.has(v.id) && (!v.asignadosIds.length || esMia(v.asignadosIds, miRef))).sort((a, b) => (a.llegadaHora || '').localeCompare(b.llegadaHora || ''));
-  const aterrizados = [...misVuelos.filter((v) => v.estado === 'Aterrizó'), ...porTomar];
-  const vienen = (data?.vuelos ?? [])
-    .filter((v) => ['Programado', 'En camino', 'Demorado'].includes(v.estado) && (v.fecha === hoy || idsMisVuelos.has(v.id)))
+  // El operario no escoge: aquí sólo sale lo que el supervisor le asignó. El servidor exige lo mismo.
+  const aterrizados = misVuelos.filter((v) => v.estado === 'Aterrizó').sort((a, b) => `${a.fecha}${a.llegadaHora}`.localeCompare(`${b.fecha}${b.llegadaHora}`));
+  const conCompanero = (data?.vuelos ?? []).filter((v) => v.estado === 'En atención' && esMia(v.asignadosIds, miRef) && v.atendidoPorId !== miId && !enCurso.some((a) => a.vueloId === v.id));
+  const vienen = misVuelos
+    .filter((v) => v.estado !== 'Aterrizó')
     .sort((a, b) => `${a.fecha}${a.horaActual || '99'}`.localeCompare(`${b.fecha}${b.horaActual || '99'}`))
     .slice(0, 12);
 
-  const tomar = async (v: Vuelo) => {
+  const empezar = async (v: Vuelo) => {
     let enCola = false;
     const ok = await op.correr(async () => {
       // La ubicación sirve para decir si estás dentro de la zona; el servidor la registra al tomar.
@@ -85,9 +88,9 @@ export default function EnCampo() {
       setZona(ub ? (ub.zone ?? (ub.inside === false ? 'Fuera de las zonas' : null)) : null);
       // Sin señal queda en la cola del aparato y se toma en cuanto haya red.
       enCola = esEncolado(await accionSS('vuelos', v.id, 'tomar'));
-      if (enCola) agregarPendiente({ localId: `tomar-${v.id}`, tabla: 'vuelos', clave: v.id, titulo: `Tomar ${v.numero}`, detalle: 'Se tomará apenas haya señal.' });
+      if (enCola) agregarPendiente({ localId: `tomar-${v.id}`, tabla: 'vuelos', clave: v.id, titulo: `Empezar ${v.numero}`, detalle: 'Empieza apenas haya señal.' });
     });
-    if (ok) avisar(enCola ? `Sin señal: ${v.numero} quedó por tomar, se envía solo.` : `Tomaste ${v.numero}.`);
+    if (ok) avisar(enCola ? `Quedó guardado: ${v.numero} empieza apenas se envíe.` : `Empezaste ${v.numero}.`);
     if (ok && !enCola) {
       await refresh();
       // La atención se crea sola al tomar: se vuelve a mirar un par de veces.
@@ -104,7 +107,7 @@ export default function EnCampo() {
       {error && data ? <ErrorCaja mensaje={`Sin señal para actualizar. ${error}`} reintentar={() => void refresh()} /> : null}
       {zona ? (
         <p className="oc-sub" style={{ marginBottom: 12 }}>
-          <MapPin size={14} style={{ verticalAlign: -2 }} /> Ubicación al tomar: {zona}
+          <MapPin size={14} style={{ verticalAlign: -2 }} /> Empezaste en: {zona}
         </p>
       ) : null}
 
@@ -128,7 +131,7 @@ export default function EnCampo() {
         <>
           {aterrizados.length ? (
             <>
-              <Titulo>{enCurso.length ? 'También esperan' : 'Listo para atender'}</Titulo>
+              <Titulo>{enCurso.length ? 'También te asignaron' : 'Te asignaron'}</Titulo>
               <div style={{ display: 'grid', gap: 12 }}>
                 {aterrizados.map((v) => (
                   <section key={v.id} className="cm-ficha cp-tomar">
@@ -140,34 +143,38 @@ export default function EnCampo() {
                       <span className="cp-pos"><small>Posición</small>{v.posicion || '—'}</span>
                     </div>
                     <p className="cp-nota" style={{ marginTop: 0 }}>
-                      {idsMisVuelos.has(v.id) ? 'Te lo asignaron. ' : ''}Llegó a las {hhmm(v.llegadaHora) || '—'} con {num(v.palletsEsp)} pallets{v.kilosEsp ? ` (${kg(v.kilosEsp)})` : ''}.
+                      Llegó {v.fecha && v.fecha !== hoy ? `el ${fechaCorta(v.fecha)}${v.llegadaHora ? ` a las ${hhmm(v.llegadaHora)}` : ''}` : `a las ${hhmm(v.llegadaHora) || '—'}`}{cargaDe(v) ? `. Trae ${cargaDe(v)}` : ''}.
                     </p>
-                    <Boton grande tono={enCurso.length ? undefined : 'primario'} disabled={op.ocupado || enEspera(v.id)} onClick={() => void tomar(v)} icono={<Plane size={24} />}>
-                      {enEspera(v.id) ? 'Se toma apenas haya señal' : op.ocupado ? 'Tomando…' : `Tomar el ${v.numero}`}
+                    <Boton grande tono={enCurso.length ? undefined : 'primario'} disabled={op.ocupado || enEspera(v.id)} onClick={() => void empezar(v)} icono={<Plane size={24} />}>
+                      {enEspera(v.id) ? (sinRed ? 'Empieza apenas haya señal' : 'Enviando…') : op.ocupado ? 'Empezando…' : `Empezar el ${v.numero}`}
                     </Boton>
                   </section>
                 ))}
               </div>
             </>
-          ) : !enCurso.length && !misTareas.length ? (
+          ) : !enCurso.length && !misTareas.length && !conCompanero.length ? (
             <section className="cm-ficha cp-fin">
               <span className="cm-ic"><Plane size={26} /></span>
-              <h2>Nada por atender ahora</h2>
-              <p className="oc-sub">Cuando aterrice un vuelo te llega el aviso y aparece aquí.</p>
+              <h2>No tienes nada asignado</h2>
+              <p className="oc-sub">Cuando tu supervisor te asigne un vuelo o una tarea, te llega el aviso y aparece aquí.</p>
             </section>
           ) : null}
         </>
       ) : null}
 
+      {conCompanero.map((v) => (
+        <p key={v.id} className="cp-encola" style={{ marginTop: 12 }}><Plane size={17} aria-hidden="true" /> {v.numero}: ya lo empezó {v.atendidoPor || 'tu compañero'}.</p>
+      ))}
+
       {vienen.length ? (
-        <Pliegue titulo="Llegan hoy" icono={<Clock size={19} />} nota={`${vienen.length} por llegar`} abierto={!enCurso.length && !misTareas.length}>
+        <Pliegue titulo="Tus próximos vuelos" icono={<Clock size={19} />} nota={`${vienen.length} por llegar`} abierto={!enCurso.length && !misTareas.length}>
           <ul className="cm-ficha cp-vienen">
             {vienen.map((v) => (
               <li key={v.id}>
                 <b className="cm-hora">{hhmm(v.horaActual) || '—'}</b>
                 <span className="cm-tx">
-                  <b>{v.numero}{idsMisVuelos.has(v.id) ? ' · es tuyo' : ''}</b>
-                  <span>{[marchaDe(v).frase, v.posicion ? `Posición ${v.posicion}` : '', `${num(v.palletsEsp)} pallets`].filter(Boolean).join(' · ')}</span>
+                  <b>{v.numero}</b>
+                  <span>{[marchaDe(v).frase, v.posicion ? `Posición ${v.posicion}` : '', cargaDe(v)].filter(Boolean).join(' · ')}</span>
                 </span>
               </li>
             ))}

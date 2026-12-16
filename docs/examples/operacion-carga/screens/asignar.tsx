@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cortex } from '@cortex/app-sdk';
 import { ArrowRight, Ban, Box, Clock, Hand, Plane, Repeat, Send, Truck, UserCheck, UserCog, Zap } from 'lucide-react';
@@ -12,6 +12,7 @@ import { cop, cronometro, hhmm, minTxt } from '../lib/formato';
 import { PLANTILLAS, REQUERIDO_TAREAS, TONO_TAREA, cargarTareas, lugaresUsados, nombresDe, usePersonas } from '../lib/tareas';
 import type { Persona, Tarea } from '../lib/tareas';
 import { msDeIso } from '../lib/documental';
+import { parametro } from '../lib/ruta';
 import { horaAhora, hoyBogota } from '../lib/tiempo';
 import { Boton, Campo, Chip, ES_VIVO, ErrorCaja, Estado, Hoja, Pantalla, Segmentos, Tarjeta, avisar, confirmar, useOperacion } from '../lib/ui';
 
@@ -63,7 +64,7 @@ export default function Asignar() {
   }, [data]);
 
   return (
-    <Pantalla activa="asignar" titulo="Asignar" sub="Crea una tarea en segundos, elige quién la hace y mira cómo van.">
+    <Pantalla activa="asignar" titulo="Asignar" sub="Quién atiende cada vuelo y quién hace cada tarea.">
       <CargaCtx.Provider value={cargaPor}>
       {sinTabla ? (
         <div className="oc-aviso" style={{ marginBottom: 16 }}>Todavía falta aplicar los datos de tareas ({falta.join('; ') || 'tabla tareas_operacion'}). Pídele al administrador que los aplique; mientras tanto solo puedes asignar vuelos.</div>
@@ -72,6 +73,15 @@ export default function Asignar() {
       ) : null}
       {ops.faltaActualizar ? <div className="oc-aviso" style={{ marginBottom: 16 }}>Falta actualizar Cortex para ver la lista de operarios. Cuando se actualice aparecerá aquí sin tocar nada más.</div> : null}
       {ops.error ? <ErrorCaja mensaje={`No se pudo leer la lista de operarios. ${ops.error}`} /> : null}
+
+      <div className="oc-sec">
+        <h2><Plane size={22} /> Vuelos por asignar</h2>
+        {!esq.listo || hayCampo(esq, 'vuelos', 'asignados_ids') ? (
+          <VuelosPorAsignar vuelos={data?.vuelos ?? []} cargando={loading && !data} personas={ops.personas} onCambio={refresh} />
+        ) : (
+          <div className="oc-aviso">Falta aplicar los campos de asignación en vuelos (asignados_ids, asignados).</div>
+        )}
+      </div>
 
       {sinTabla ? null : <NuevaTarea personas={ops.personas} cargandoPersonas={ops.cargando} lugares={lugares} vuelos={data?.vuelos ?? []} onCreada={refresh} />}
 
@@ -83,15 +93,6 @@ export default function Asignar() {
           </Estado>
         </div>
       )}
-
-      <div className="oc-sec">
-        <h2><Plane size={22} /> Vuelos por asignar</h2>
-        {!esq.listo || hayCampo(esq, 'vuelos', 'asignados_ids') ? (
-          <VuelosPorAsignar vuelos={data?.vuelos ?? []} cargando={loading && !data} personas={ops.personas} onCambio={refresh} />
-        ) : (
-          <div className="oc-aviso">Falta aplicar los campos de asignación en vuelos (asignados_ids, asignados).</div>
-        )}
-      </div>
       </CargaCtx.Provider>
     </Pantalla>
   );
@@ -194,7 +195,7 @@ function NuevaTarea({ personas, cargandoPersonas, lugares, vuelos, onCreada }: {
 
         <Campo etiqueta="¿Quién la hace?">
           {cargandoPersonas && !personas.length ? <p className="oc-sub">Cargando operarios…</p> : null}
-          {!cargandoPersonas && !personas.length ? <p className="oc-sub">No hay operarios para escoger todavía.</p> : null}
+          {!cargandoPersonas && !personas.length ? <SinOperarios /> : null}
           <SelectorOperarios personas={personas} valor={refs} onChange={setRefs} />
         </Campo>
 
@@ -334,13 +335,25 @@ function Reasignar({ tarea, personas, onCerrar, onListo }: { tarea: Tarea; perso
   );
 }
 
+function SinOperarios() {
+  return <p className="oc-aviso">Todavía no hay operarios en la aplicación. El administrador los agrega al editar la aplicación, en «Usuarios», con el rol Operario. Apenas entren, aparecen aquí.</p>;
+}
+
 /* ───────────── Vuelos por asignar ───────────── */
 
 function VuelosPorAsignar({ vuelos, cargando, personas, onCambio }: { vuelos: Vuelo[]; cargando: boolean; personas: Persona[]; onCambio: () => Promise<void> }) {
   const hoy = hoyBogota();
   const [vuelo, setVuelo] = useState<Vuelo | null>(null);
+  // Desde el tablero se llega con el vuelo ya escogido.
+  const pedido = useRef(parametro('vuelo'));
+  useEffect(() => {
+    const v = pedido.current ? vuelos.find((x) => x.id === pedido.current) : undefined;
+    if (!v) return;
+    pedido.current = '';
+    setVuelo(v);
+  }, [vuelos]);
   const lista = vuelos
-    .filter((v) => ['Programado', 'En camino', 'Demorado', 'Aterrizó'].includes(v.estado) && v.fecha >= hoy)
+    .filter((v) => ['Programado', 'En camino', 'Demorado', 'Aterrizó'].includes(v.estado) && (v.fecha >= hoy || v.estado === 'Aterrizó'))
     .sort((a, b) => (a.fecha + (a.horaActual || '99')).localeCompare(b.fecha + (b.horaActual || '99')))
     .slice(0, 30);
   return (
@@ -355,7 +368,7 @@ function VuelosPorAsignar({ vuelos, cargando, personas, onCambio }: { vuelos: Vu
               <Chip tono={tono(TONO_VUELO, v.estado)} vivo={ES_VIVO.has(v.estado)}>{v.estado}</Chip>
             </div>
             <div className="oc-item-top">
-              <span className="oc-meta"><span>{v.aerolinea}</span><span>{v.asignados ? <><UserCheck size={13} style={{ verticalAlign: -2 }} /> {v.asignados}</> : 'Lo toma el primero que llegue'}</span></span>
+              <span className="oc-meta"><span>{v.aerolinea}</span><span>{v.asignados ? <><UserCheck size={13} style={{ verticalAlign: -2 }} /> {v.asignados}</> : 'Sin asignar'}</span></span>
               <Boton chico tono={v.asignados ? undefined : 'primario'} onClick={() => setVuelo(v)} icono={<UserCog size={15} />}>{v.asignados ? 'Cambiar' : 'Asignar'}</Boton>
             </div>
           </li>
@@ -374,16 +387,17 @@ function AsignarVuelo({ vuelo, personas, onCerrar, onListo }: { vuelo: Vuelo; pe
   return (
     <Hoja titulo={`Vuelo ${vuelo.numero}: quién lo atiende`} onCerrar={onCerrar}>
       <div className="oc-form">
-        <p className="oc-sub">Solo las personas que escojas podrán tomar este vuelo. Sin nadie escogido, lo toma el primero que llegue.</p>
+        <p className="oc-sub">Les llega el aviso al celular y solo ellas pueden empezarlo.</p>
+        {personas.length || refs.length ? null : <SinOperarios />}
         <SelectorOperarios personas={personas} valor={refs} onChange={setRefs} nombresPrevios={previos} />
         {op.error ? <ErrorCaja mensaje={op.error} /> : null}
-        <Boton tono="primario" grande disabled={op.ocupado} onClick={async () => {
+        <Boton tono="primario" grande disabled={op.ocupado || (!refs.length && !vuelo.asignadosIds.length)} onClick={async () => {
           const ok = await op.correr(
             () => cortex.tables.update('vuelos', vuelo.id, { asignados_ids: refs.join(','), asignados: refs.map((r) => nombrePor.get(r) ?? previos[r] ?? r).join(', ') }),
-            refs.length ? 'Vuelo asignado.' : 'Vuelo sin asignar: lo toma el primero.',
+            refs.length ? 'Vuelo asignado.' : 'Quedó sin asignar. Nadie puede empezarlo todavía.',
           );
           if (ok) await onListo();
-        }}>{op.ocupado ? 'Guardando…' : refs.length ? 'Guardar' : 'Dejar sin asignar'}</Boton>
+        }}>{op.ocupado ? 'Guardando…' : refs.length ? 'Asignar y avisar' : vuelo.asignadosIds.length ? 'Dejar sin asignar' : 'Escoge a quién'}</Boton>
       </div>
     </Hoja>
   );

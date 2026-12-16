@@ -55,7 +55,7 @@ import { WaitingForPersonError, notifyWaitOpened, openWait } from './waits';
 import { runFunctionAction } from '../code/rule-action';
 import { runLedgerPayable } from './ledger-payable';
 import { onShiftOnly, runCheckZone } from './zone-run';
-import { parsePersonRef } from '../location-shape';
+import { parseLocationSettings, parsePersonRef } from '../location-shape';
 
 /** Tope de personas que avisa una regla «A las personas del campo…». */
 const MAX_FIELD_RECIPIENTS = 50;
@@ -264,7 +264,7 @@ export async function executeRun(
   }
   const { data: appRow } = await db
     .from('custom_apps')
-    .select('id, slug, name, icon, status, archived_at')
+    .select('id, slug, name, icon, status, archived_at, location')
     .eq('id', automation.app_id)
     .maybeSingle();
   const app = appRow as {
@@ -273,6 +273,7 @@ export async function executeRun(
     name: string;
     status: string;
     archived_at: string | null;
+    location?: unknown;
   } | null;
   if (!app || app.archived_at || app.status !== 'published') {
     const reason = 'La app no está publicada.';
@@ -427,7 +428,8 @@ export async function executeRun(
           db,
           organizationId,
           deps,
-          app: app as unknown as CustomAppRow,
+          // La fila llega cruda de la base: los lugares se interpretan aquí.
+          app: { ...app, location: parseLocationSettings(app.location) } as unknown as CustomAppRow,
           automation,
           run,
           runKey: idempotencyKeyOfRun,

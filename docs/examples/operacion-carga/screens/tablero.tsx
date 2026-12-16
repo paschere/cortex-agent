@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRight, ClipboardCheck, Clock3, FileCheck2, Gauge, I
 import { RESPALDO_VIVO_MS, aAtencion, aEquipo, aEvento, aVuelo, traerTodo, useCarga, useRol } from '../lib/datos';
 import type { Atencion, Evento, Vuelo } from '../lib/datos';
 import { fechaCorta, fechaLarga, hhmm, kg } from '../lib/formato';
-import { hoyBogota, sumarDias } from '../lib/tiempo';
+import { hoyBogota, minutosHasta, sumarDias } from '../lib/tiempo';
 import { SIN_LLEGAR, marchaDe } from '../lib/marcha';
 import { FilaVuelo } from '../lib/FilaVuelo';
 import { Filtros, Piden, Pliegue, Titulo } from '../lib/Calma';
@@ -83,6 +83,10 @@ export default function Tablero() {
     return { vuelos: cuenta(() => true), kilos: dias.map((d) => (data?.vuelos ?? []).filter((v) => v.fecha === d).reduce((a, v) => a + (v.kilosRec ?? 0), 0)) };
   }, [data, hoy]);
   const sinTomar = todos.filter((v) => v.estado === 'Aterrizó');
+  const vienenSinNadie = todos.filter((v) => {
+    const min = minutosHasta(v.fecha, v.horaActual, ahora);
+    return SIN_LLEGAR.includes(v.estado) && !v.asignadosIds.length && min !== null && min < 120;
+  });
   const criticos = (data?.eventos ?? []).filter((e) => e.critico);
   const vacio = !data;
   const activos = (data?.tramites ?? []).filter(esActivo).sort(porVencimiento);
@@ -129,7 +133,8 @@ export default function Tablero() {
 
   const supervisa = rol === 'supervisor';
   const piden: Pide[] = [
-    ...sinTomar.map((v): Pide => ({ id: `st-${v.id}`, tono: 'bad', icono: <PlaneLanding size={19} />, titulo: `${v.numero} aterrizó y nadie lo ha tomado`, detalle: [v.llegadaHora ? `Llegó a las ${hhmm(v.llegadaHora)}` : '', v.posicion ? `Posición ${v.posicion}` : '', v.asignados ? `Le toca a ${v.asignados}` : ''].filter(Boolean).join(' · '), boton: rol === 'gerencia' ? 'Ver vuelo' : v.asignados ? 'Cambiar persona' : 'Asignar a alguien', ir: () => irA(rol === 'gerencia' ? 'vuelo' : 'asignar', { vuelo: v.id }) })),
+    ...sinTomar.map((v): Pide => ({ id: `st-${v.id}`, tono: 'bad', icono: <PlaneLanding size={19} />, titulo: v.asignados ? `${v.numero} aterrizó y no lo han empezado` : `${v.numero} aterrizó y no tiene a nadie asignado`, detalle: [v.llegadaHora ? `Llegó a las ${hhmm(v.llegadaHora)}` : '', v.posicion ? `Posición ${v.posicion}` : '', v.asignados ? `Le toca a ${v.asignados}` : ''].filter(Boolean).join(' · '), boton: rol === 'gerencia' ? 'Ver vuelo' : v.asignados ? 'Cambiar persona' : 'Asignar a alguien', ir: () => irA(rol === 'gerencia' ? 'vuelo' : 'asignar', { vuelo: v.id }) })),
+    ...(rol === 'gerencia' ? [] : vienenSinNadie.map((v): Pide => ({ id: `sa-${v.id}`, tono: 'warn', icono: <PlaneLanding size={19} />, titulo: `${v.numero} no tiene a nadie asignado`, detalle: [marchaDe(v, ahora).frase, v.posicion ? `Posición ${v.posicion}` : ''].filter(Boolean).join(' · '), boton: 'Asignar a alguien', ir: () => irA('asignar', { vuelo: v.id }) }))),
     ...urgentes.map((t): Pide => {
       const x = semaforo(t, ahora);
       return { id: `tr-${t.id}`, tono: x.vencido ? 'bad' : 'warn', icono: <Clock3 size={19} />, titulo: `${t.tramite} de ${t.vuelo}`, detalle: `DIAN · ${x.texto}`, boton: esDocumental(rol) ? 'Preparar' : 'Ver', ir: () => irA('vuelo', { vuelo: t.vueloId, tab: 'tramites' }) };
@@ -207,7 +212,7 @@ export default function Tablero() {
           <Metrica etiqueta="Vuelos de hoy" valor={vuelosHoy.length} spark={ultimosDias.vuelos} pista="Últimos 7 días" />
           <Metrica etiqueta="Kilos recibidos" valor={kg(ultimosDias.kilos[6] ?? 0)} spark={ultimosDias.kilos} pista="Últimos 7 días" />
           <Metrica etiqueta="Demorados" valor={retrasados.length} tono={retrasados.length ? 'bad' : undefined} />
-          <Metrica etiqueta="Sin tomar" valor={sinTomar.length} tono={sinTomar.length ? 'bad' : undefined} />
+          <Metrica etiqueta="Sin empezar" valor={sinTomar.length} tono={sinTomar.length ? 'bad' : undefined} />
           <Metrica etiqueta="En atención" valor={data?.enAtencion.length ?? 0} tono="info" />
           <Metrica etiqueta="Por cerrar" valor={data?.porAprobar.length ?? 0} tono={data?.porAprobar.length ? 'warn' : undefined} />
           <Metrica etiqueta="Eventos críticos" valor={criticos.length} tono={criticos.length ? 'bad' : undefined} />

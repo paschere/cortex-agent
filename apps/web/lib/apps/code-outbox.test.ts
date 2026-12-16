@@ -82,7 +82,11 @@ describe('referencias locales', () => {
   });
 
   it('red caída o 5xx/429 = reintentar; un 4xx = rechazado', () => {
-    expect(outcomeOf({ ok: false, error: 'x', status: 500 }, true)).toEqual({ kind: 'retry' });
+    expect(outcomeOf({ ok: false, error: 'x', status: 500 }, true)).toEqual({
+      kind: 'retry',
+      server: true,
+    });
+    expect(outcomeOf({ ok: false, error: 'x', status: 503 }, true)).toEqual({ kind: 'retry' });
     expect(outcomeOf({ ok: false, error: 'x', status: 429 }, true)).toEqual({ kind: 'retry' });
     expect(outcomeOf({ ok: false, error: 'x' }, false)).toEqual({ kind: 'retry' });
     expect(outcomeOf({ ok: false, error: 'No puedes', status: 403 }, true)).toEqual({
@@ -90,6 +94,41 @@ describe('referencias locales', () => {
       error: 'No puedes',
     });
     expect(outcomeOf({ ok: true, data: null }, true)).toEqual({ kind: 'ok' });
+  });
+});
+
+describe('el servidor falla, pero hay señal', () => {
+  const bad: SendResult = { ok: false, error: 'x', status: 500 };
+  it('cuenta los fallos, deja de insistir al quinto y «Reintentar» vuelve a empezar', async () => {
+    const h = harness();
+    await h.box.start();
+    await h.box.enqueue({ op: 'tables.action', args: { table: 'vuelos', id: 'r1', action: 'tomar' } });
+    h.env.online = true;
+    h.env.results = [bad, bad, bad, bad, bad];
+    await h.box.drain(true);
+    expect(h.box.state().items[0]).toMatchObject({ state: 'retrying', serverFails: 1 });
+    for (let i = 0; i < 4; i++) await h.box.drain(true);
+    expect(h.box.state()).toMatchObject({ pending: 0, failed: 1 });
+    expect(h.box.state().items[0]?.error).toMatch(/No es tu señal/);
+    await h.box.drain(true);
+    expect(h.sent).toHaveLength(5);
+    await h.box.retry();
+    expect(h.box.state().items).toEqual([]);
+    h.box.stop();
+  });
+
+  it('lo que se anota mientras se está enviando no se pierde, y lo descartado no vuelve', async () => {
+    const h = harness();
+    await h.box.start();
+    const a = await h.box.enqueue({ op: 'tables.insert', args: { table: 'vuelos', values: {} } });
+    h.env.online = true;
+    h.env.results = [bad];
+    const going = h.box.drain(true);
+    await h.box.enqueue({ op: 'tables.insert', args: { table: 'eventos', values: {} } });
+    await h.box.discard(a.localId);
+    await going;
+    expect(h.box.state().items.map((i) => i.table)).toEqual(['eventos']);
+    h.box.stop();
   });
 });
 

@@ -399,7 +399,7 @@ export const TONO_CRUCE_DOC: Record<string, Tono> = {
 };
 
 export const ESTADOS_CRUCE = ['Sin vuelo', 'En vuelo', 'Coincide', 'Faltante', 'Sobrante', 'Diferencia'] as const;
-export const CANALES_PREALERTA = ['Correo', 'WhatsApp', 'Hoja MERFLEX', 'Formulario cliente', 'Escaneo'] as const;
+export const CANALES_PREALERTA = ['Correo', 'WhatsApp', 'Hoja MERFLEX', 'Formulario cliente', 'Escaneo', 'Llamada'] as const;
 
 export interface ResumenCruce {
   total: number;
@@ -491,7 +491,7 @@ export function textoInforme(vuelo: Vuelo, filas: FilaCruce[], tramite = 'Inform
     `Origen: ${vuelo.origen || '—'}  Destino: ${vuelo.destino || 'BOG'}`,
     vuelo.finDescargueFecha ? `Fin de descargue: ${vuelo.finDescargueFecha} ${hhmm(vuelo.finDescargueHora)}` : '',
     '',
-    `Guías cruzadas: ${r.total} · coinciden ${r.coinciden} · faltantes ${r.faltantes} · sobrantes ${r.sobrantes} · diferencias ${r.diferencias}`,
+    `Guías cruzadas: ${r.total} · coinciden ${r.coinciden} · faltantes ${r.faltantes} · sin prealerta ${r.sobrantes} · diferencias ${r.diferencias}`,
     '',
     filas.some((f) => f.g && f.kilosRec === null && f.piezasRec === null) ? 'OJO: hay guías sin confirmar qué llegó. Confírmalas antes de presentar.' : '',
     r.inconsistencias ? 'Inconsistencias encontradas:' : 'No se encontraron inconsistencias.',

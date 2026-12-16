@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { DragEvent } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { ClipboardPaste, Copy, FileScan, Link2, Plane, PlaneLanding, Plus, Search, Trash2, UploadCloud } from 'lucide-react';
+import { ClipboardPaste, Copy, FileScan, Link2, PencilLine, Plane, PlaneLanding, Plus, Search, Trash2, UploadCloud } from 'lucide-react';
 import { MAX_ESCANEO, reducirImagen } from '../lib/archivos';
-import { aPrealerta, cargarVuelos, traerTodo, useCarga, useRol } from '../lib/datos';
+import { aPrealerta, cargarVuelos, traerTodo, useCarga, useOpciones, useRol } from '../lib/datos';
 import type { Prealerta, Vuelo } from '../lib/datos';
 import { fechaCorta, kg, num, N } from '../lib/formato';
 import { desdeTexto, leer, normGuia, normNombre, normVuelo, sinMiles } from '../lib/manifiesto';
@@ -11,13 +11,15 @@ import { fechaIso } from '../lib/encabezado';
 import { aerolineaDe } from '../lib/aerolineas';
 import { CANALES_PREALERTA, faltantesDe, hayCampo, leerEsquema, puedeEditarDoc, soloExistentes, hace } from '../lib/documental';
 import { FaltaAplicar } from '../lib/PiezasDoc';
+import { PrealertaManual } from '../lib/PrealertaManual';
+import type { DatosManual } from '../lib/PrealertaManual';
 import { parametro } from '../lib/ruta';
 import { Filtros, Piden, Titulo } from '../lib/Calma';
 import { Boton, Campo, Chip, ErrorCaja, Estado, Hoja, Pantalla, SelectorArchivo, avisar, mensajeDe, useOperacion } from '../lib/ui';
 import { useGuardado } from '../lib/guardado';
 
 /**
- * PREALERTAS — la entrada del documental. Soltar fotos o PDF, o pegar el texto de un correo: se leen
+ * PREALERTAS — la entrada del documental. Escribirla a mano, soltar fotos o PDF, o pegar un correo: se leen
  * las guías, se revisan y recién ahí se crean, enlazadas a su vuelo. Las que anuncian un vuelo que
  * todavía no existe se agrupan: un toque crea el vuelo y las une todas.
  */
@@ -35,6 +37,7 @@ interface Borrador {
   kilos: string;
   canal: string;
   duplicada: boolean;
+  descripcion?: string;
   vueloId: string;
   fuente: string;
   archivo: File | null;
@@ -109,6 +112,9 @@ export default function Prealertas() {
     setFiltroG(v);
   };
   const [pegando, setPegando] = useState(false);
+  const [aMano, setAMano] = useState(false);
+  // Por dónde avisan cuando alguien la escribe: los demás canales llegan solos.
+  const canalesMano = useOpciones('prealertas', 'canal', CANALES_PREALERTA).filter((c) => ['Correo', 'WhatsApp', 'Llamada'].includes(c));
   const [ver, setVer] = useState(40);
   const [q, setQ] = useState('');
   const [enlazar, setEnlazar] = useState<Prealerta | null>(null);
@@ -241,6 +247,46 @@ export default function Prealertas() {
       }),
     );
 
+  const clientes = useMemo(() => [...new Set(lista.map((p) => p.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [lista]);
+
+  /** Guarda una. Si el documento no sube, la prealerta queda igual y se dice. */
+  const insertar = async (e: Awaited<ReturnType<typeof leerEsquema>>, b: Omit<Borrador, 'k' | 'incluir' | 'fuente'>): Promise<string> => {
+    const v = b.vueloId ? vuelos.find((x) => x.id === b.vueloId) : undefined;
+    const fila = await cortex.tables.insert(
+      'prealertas',
+      soloExistentes(e, 'prealertas', {
+        guia: b.guia.trim(),
+        cliente: b.cliente.trim() || undefined,
+        numero_vuelo: b.numeroVuelo.trim() || undefined,
+        aerolinea: b.aerolinea.trim() || undefined,
+        origen: b.origen.trim() || undefined,
+        fecha_estimada: b.fecha || undefined,
+        piezas: b.piezas ? N(b.piezas) : undefined,
+        kilos: b.kilos ? N(sinMiles(b.kilos)) : undefined,
+        descripcion_carga: b.descripcion?.trim() || undefined,
+        estado: b.duplicada ? 'Duplicada' : undefined,
+        canal: b.canal || undefined,
+        guia_normalizada: normGuia(b.guia),
+        vuelo: v?.id,
+        estado_cruce: v ? 'En vuelo' : 'Sin vuelo',
+      }),
+    );
+    if (!b.archivo || !hayCampo(e, 'prealertas', 'documento')) return '';
+    try {
+      await cortex.files.upload(b.archivo, { table: 'prealertas', id: fila.id, field: 'documento', name: b.archivo.name });
+      return '';
+    } catch (err) {
+      return mensajeDe(err);
+    }
+  };
+
+  const guardarAMano = async (d: DatosManual) => {
+    if (!esq) throw new Error('Espera un momento y vuelve a intentarlo.');
+    const sinDoc = await insertar(esq, { ...d, archivo: d.archivo ? await reducirImagen(d.archivo) : null });
+    if (sinDoc) avisar(`La prealerta quedó guardada, pero el documento no subió: ${sinDoc}`);
+    await refresh();
+  };
+
   const elegidos = borradores.filter((b) => b.incluir && b.guia.trim());
 
   const crear = async () => {
@@ -251,32 +297,8 @@ export default function Prealertas() {
     for (const b of elegidos) {
       setProgreso(`Creando ${hechas + malas.length + 1} de ${elegidos.length}…`);
       try {
-        const v = b.vueloId ? vuelos.find((x) => x.id === b.vueloId) : undefined;
-        const fila = await cortex.tables.insert(
-          'prealertas',
-          soloExistentes(esq, 'prealertas', {
-            guia: b.guia.trim(),
-            cliente: b.cliente.trim() || undefined,
-            numero_vuelo: b.numeroVuelo.trim() || undefined,
-            aerolinea: b.aerolinea.trim() || undefined,
-            origen: b.origen.trim() || undefined,
-            fecha_estimada: b.fecha || undefined,
-            piezas: b.piezas ? N(b.piezas) : undefined,
-            kilos: b.kilos ? N(sinMiles(b.kilos)) : undefined,
-            estado: b.duplicada ? 'Duplicada' : undefined,
-            canal: b.canal || undefined,
-            guia_normalizada: normGuia(b.guia),
-            vuelo: v?.id,
-            estado_cruce: v ? 'En vuelo' : 'Sin vuelo',
-          }),
-        );
-        if (b.archivo && hayCampo(esq, 'prealertas', 'documento')) {
-          try {
-            await cortex.files.upload(b.archivo, { table: 'prealertas', id: fila.id, field: 'documento', name: b.archivo.name });
-          } catch (e) {
-            malas.push(`${b.guia} (documento): ${mensajeDe(e)}`);
-          }
-        }
+        const sinDoc = await insertar(esq, b);
+        if (sinDoc) malas.push(`${b.guia} (documento): ${sinDoc}`);
         hechas += 1;
         ok.add(b.k);
       } catch (e) {
@@ -370,9 +392,10 @@ export default function Prealertas() {
         >
           <div className="dc-entrada-f">
             <span className="cm-ic"><UploadCloud size={20} /></span>
-            <span className="cm-tx"><b>Trae prealertas nuevas</b><span>Suelta aquí las fotos o PDF, o pega el correo. Cortex las lee y tú revisas.</span></span>
+            <span className="cm-tx"><b>Trae prealertas nuevas</b><span>Escríbela, pega el correo o suelta aquí las fotos o PDF. Si Cortex la lee, tú revisas.</span></span>
             <span className="oc-btns">
               <SelectorArchivo etiqueta="Subir fotos o PDF" accept="image/*,application/pdf" multiple tono="primario" disabled={!!leyendo || op.ocupado} onArchivos={(fs) => void leerArchivos(fs)} />
+              <Boton disabled={!esq || !!leyendo || op.ocupado} onClick={() => setAMano(true)} icono={<PencilLine size={17} />}>Escribir a mano</Boton>
               <Boton aria-expanded={pegando} onClick={() => setPegando(!pegando)} icono={<ClipboardPaste size={17} />}>Pegar un correo</Boton>
               <span className="dc-camara"><SelectorArchivo etiqueta="Tomar foto" camara="environment" disabled={!!leyendo || op.ocupado} onArchivos={(fs) => void leerArchivos(fs)} /></span>
             </span>
@@ -475,7 +498,7 @@ export default function Prealertas() {
           ]}
         />
       )}
-      <Estado cargando={loading} error={error} vacio={!filtradas.length} tituloVacio={q.trim() ? 'No encontré esa prealerta' : 'No hay prealertas aquí'} textoVacio={<p>{puede ? 'Sube una foto o pega un correo arriba para crear la primera.' : 'Cuando los clientes anuncien carga, aparece aquí.'}</p>} reintentar={() => void refresh()}>
+      <Estado cargando={loading} error={error} vacio={!filtradas.length} tituloVacio={q.trim() ? 'No encontré esa prealerta' : 'No hay prealertas aquí'} textoVacio={<p>{puede ? 'Escríbela a mano, pega un correo o sube una foto para crear la primera.' : 'Cuando los clientes anuncien carga, aparece aquí.'}</p>} reintentar={() => void refresh()}>
         <ul className="cm-ficha dc-lista" style={{ marginTop: 14 }}>
           {filtradas.slice(0, ver).map((p) => {
             const [va, color] = EN_QUE_VA(p);
@@ -503,6 +526,7 @@ export default function Prealertas() {
         {filtradas.length > ver ? <div className="dc-mas"><Boton onClick={() => setVer(ver + 60)}>Ver más ({num(filtradas.length - ver)})</Boton></div> : null}
       </Estado>
 
+      {aMano ? <PrealertaManual vuelos={vuelos} clientes={clientes} canales={canalesMano} existentes={existentes} guardar={guardarAMano} onCerrar={() => setAMano(false)} /> : null}
       {enlazar ? (
         <EnlazarVuelo
           prealerta={enlazar}

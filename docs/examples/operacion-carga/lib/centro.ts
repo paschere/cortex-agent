@@ -259,7 +259,7 @@ export interface Activa {
   /** Desde cuándo está en la etapa actual (ms). */
   desde: number;
   objetivoMin: number;
-  /** Texto de lo que se espera: «Debe tomarlo un operario». */
+  /** Texto de lo que se espera: «Falta asignarlo». */
   siguiente: string;
   tramos: TramoEtapa[];
 }
@@ -301,7 +301,7 @@ export function armarActivas(vuelos: Vuelo[], atenciones: Atencion[], tareas: Ta
       etapa,
       desde,
       objetivoMin: etapa === 0 ? OBJETIVOS.sinTomarMin : etapa === 2 ? OBJETIVOS.atencionMin : OBJETIVOS.aprobarMin,
-      siguiente: etapa === 0 ? 'Un operario debe tomarlo' : etapa === 2 ? 'Contando la carga' : 'Falta que el supervisor la apruebe',
+      siguiente: etapa === 0 ? v.asignados ? `Falta que ${v.asignados} empiece` : 'Falta asignarlo' : etapa === 2 ? 'Contando la carga' : 'Falta que el supervisor la apruebe',
       tramos: tramos(etapa, { llego, tomado, cierre, ahora }),
     });
   }

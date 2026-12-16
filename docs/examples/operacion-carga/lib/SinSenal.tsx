@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { CloudOff, RefreshCw, Wifi } from 'lucide-react';
+import { CloudOff, RefreshCw, TriangleAlert, Wifi } from 'lucide-react';
 import { horaAhora } from './tiempo';
 import { useBuzon, useSinRed } from './enVivo';
-import { Boton, Chip } from './ui';
+import { Boton, Chip, confirmar } from './ui';
 import './centro.css';
 
 /**
@@ -84,16 +84,19 @@ export function BarraSinSenal({ alVaciar }: { alVaciar?: () => void }) {
 
   if (!sinRed && esperando === 0 && !buzon.failed) return null;
   const falla = buzon.failed > 0;
+  // Hay señal, pero el servidor no pudo guardarlo: se dice así, no «sin señal».
+  const atascado = !sinRed && buzon.items.some((i) => i.state !== 'rejected' && ((i as { serverFails?: number }).serverFails ?? 0) > 0);
+  const malos = buzon.items.filter((i) => i.state === 'rejected');
   const texto = sinRed
     ? 'Sin señal, puedes seguir'
-    : esperando
-    ? `Enviando ${esperando} ${esperando === 1 ? 'cambio' : 'cambios'}`
     : falla
-      ? `${buzon.failed} ${buzon.failed === 1 ? 'cambio no se pudo enviar' : 'cambios no se pudieron enviar'}`
-      : 'Sin señal';
+      ? `${buzon.failed} ${buzon.failed === 1 ? 'cambio no se guardó' : 'cambios no se guardaron'}`
+      : atascado
+        ? 'Todavía no se pudo guardar'
+        : `Enviando ${esperando} ${esperando === 1 ? 'cambio' : 'cambios'}`;
   return (
     <div className={`oc-sinsenal ${sinRed ? 'sin' : ''} ${falla ? 'falla' : ''}`} role="status" aria-live="polite">
-      <span className="ic">{sinRed ? <CloudOff size={22} /> : <Wifi size={22} />}</span>
+      <span className="ic">{sinRed ? <CloudOff size={22} /> : falla || atascado ? <TriangleAlert size={22} /> : <Wifi size={22} />}</span>
       <span className="tx">
         <b>{texto}</b>
         <small>
@@ -101,9 +104,11 @@ export function BarraSinSenal({ alVaciar }: { alVaciar?: () => void }) {
             ? esperando
               ? `${esperando} ${esperando === 1 ? 'cambio guardado' : 'cambios guardados'} en tu celular. Se ${esperando === 1 ? 'envía solo' : 'envían solos'}.`
               : 'Todo queda guardado en tu celular.'
-            : esperando
-              ? 'Ya hay señal.'
-              : 'Toca Reintentar.'}
+            : falla
+              ? (malos[0]?.error ?? 'Toca Reintentar.')
+              : atascado
+                ? 'No es tu señal, es Cortex. Se sigue intentando solo.'
+                : 'Un momento.'}
         </small>
       </span>
       {sinRed && !falla ? null : <Boton
@@ -121,6 +126,19 @@ export function BarraSinSenal({ alVaciar }: { alVaciar?: () => void }) {
       >
         Reintentar
       </Boton>}
+      {falla && !sinRed ? (
+        <Boton
+          chico
+          disabled={reintentando}
+          onClick={async () => {
+            if (!(await confirmar(malos.length === 1 ? '¿Quitar este cambio? No se va a guardar.' : `¿Quitar estos ${malos.length} cambios? No se van a guardar.`, 'Quitar'))) return;
+            for (const m of malos) await buzon.discard(m.id);
+            alVaciar?.();
+          }}
+        >
+          Quitar
+        </Boton>
+      ) : null}
     </div>
   );
 }

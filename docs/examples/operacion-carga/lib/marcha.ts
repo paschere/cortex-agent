@@ -32,7 +32,7 @@ export function marchaDe(v: Vuelo, ahora = Date.now()): Marcha {
   if (v.estado === 'Aterrizó') {
     const h = v.llegadaHora ? minutosHasta(v.fecha, v.llegadaHora, ahora) : null;
     const hace = h === null ? 'En tierra' : `En tierra hace ${minTxt(-h)}`;
-    return { frase: v.asignados ? `${hace}. ${primer(v.asignados)} debe tomarlo` : `${hace}. Nadie lo ha tomado`, tono: 'bad', pasos: [1, 0, 0, 0], tarde: false };
+    return { frase: v.asignados ? `${hace}. Falta que ${primer(v.asignados)} empiece` : `${hace}. Falta asignarlo`, tono: 'bad', pasos: [1, 0, 0, 0], tarde: false };
   }
   if (v.estado === 'En atención') {
     if (v.finDescargueHora) return { frase: `Descargado a las ${hhmm(v.finDescargueHora)}. Contando la carga`, tono: '', pasos: [1, 1, 0.5, 0], tarde: false };

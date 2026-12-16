@@ -47,6 +47,8 @@ export interface CodeOp extends OutboxBase {
   /** Los argumentos tal como los mandó la pantalla (sin el archivo y sin `offline`). */
   args: Record<string, unknown>;
   label: string;
+  /** Veces seguidas que el servidor respondió 500 (la falta de señal no cuenta). */
+  serverFails?: number;
   /** `files.upload`: el archivo guardado aparte. */
   blobId?: string;
   fileName?: string;
@@ -74,6 +76,8 @@ export interface CodeOutboxItem {
   state: 'pending' | 'retrying' | 'rejected';
   attempts: number;
   createdAt: number;
+  /** > 0: hay señal, pero el servidor no pudo guardarlo. */
+  serverFails?: number;
   error?: string;
 }
 
@@ -83,6 +87,10 @@ export interface CodeOutboxState {
   failed: number;
   online: boolean;
 }
+
+/** Tras tantos intentos con el MISMO fallo del servidor (500), se deja de insistir y la persona decide. */
+export const SERVER_TRIES = 5;
+const SERVER_FAILED = 'Cortex no pudo guardarlo. No es tu señal. Toca Reintentar o quítalo.';
 
 export const LOCAL_PREFIX = 'local:';
 const LOCAL_RE = /local:([A-Za-z0-9_-]{6,80})/g;
@@ -160,6 +168,7 @@ function toItem(e: CodeOp): CodeOutboxItem {
     state: s === 'conflict' ? 'rejected' : s,
     attempts: e.attempts,
     createdAt: e.createdAt,
+    ...(e.serverFails ? { serverFails: e.serverFails } : {}),
     ...(e.rejected ? { error: e.rejected } : {}),
   };
 }
@@ -175,7 +184,7 @@ export function stateOf(entries: CodeOp[], online: boolean): CodeOutboxState {
 export function outcomeOf(res: SendResult, online: boolean): OutboxOutcome {
   if (res.ok) return { kind: 'ok' };
   return isOfflineFailure({ online, status: res.status })
-    ? { kind: 'retry' }
+    ? { kind: 'retry', ...(online && res.status === 500 ? { server: true } : {}) }
     : { kind: 'rejected', error: res.error };
 }
 
@@ -323,7 +332,13 @@ export class CodeOutbox {
     } catch {
       return { kind: 'retry' };
     }
-    if (!res.ok) return outcomeOf(res, this.d.isOnline());
+    if (!res.ok) {
+      const out = outcomeOf(res, this.d.isOnline());
+      if (out.kind !== 'retry') return out;
+      const fails = out.server ? (e.serverFails ?? 0) + 1 : 0;
+      this.patchEntry(e.clientId, { serverFails: fails });
+      return fails >= SERVER_TRIES ? { kind: 'rejected', error: SERVER_FAILED } : out;
+    }
     // Lo que produjo (el id de la fila creada, la URL del archivo) queda para las que dependen.
     const data = res.data as { id?: unknown; url?: unknown } | null;
     const produced =
@@ -334,6 +349,10 @@ export class CodeOutbox {
     await this.d.store.remove(e.clientId);
     this.d.onSent?.(e.table);
     return { kind: 'ok' };
+  }
+
+  private patchEntry(id: string, patch: Partial<CodeOp>): void {
+    this.entries = this.entries.map((x) => (x.clientId === id ? { ...x, ...patch } : x));
   }
 
   /** Persiste, ya resueltas, las operaciones que usaban esa referencia (sobrevive a un cierre de la pestaña). */
@@ -368,11 +387,15 @@ export class CodeOutbox {
         rowOf: (e) => `${e.table}:${e.rowKey}`,
       });
       // `sendOne` pudo reescribir entradas: se toma el estado de `out` con esas versiones.
-      const latest = new Map(this.entries.map((e) => [e.clientId, e]));
-      this.entries = out.entries.map((e) => {
-        const l = latest.get(e.clientId);
-        return l ? { ...l, attempts: e.attempts, nextAt: e.nextAt, rejected: e.rejected } : e;
-      });
+      // Se parte de lo que hay AHORA: lo encolado mientras se enviaba se conserva y lo descartado no vuelve.
+      const done = new Set(out.sent);
+      const result = new Map(out.entries.map((e) => [e.clientId, e]));
+      this.entries = this.entries
+        .filter((e) => !done.has(e.clientId))
+        .map((e) => {
+          const r = result.get(e.clientId);
+          return r ? { ...e, attempts: r.attempts, nextAt: r.nextAt, rejected: r.rejected } : e;
+        });
       for (const e of this.entries) await this.d.store.put(e);
     } finally {
       this.busy = false;
@@ -382,7 +405,10 @@ export class CodeOutbox {
 
   async retry(): Promise<void> {
     const t = this.now();
-    for (const e of [...this.entries]) this.entries = retryEntry(this.entries, e.clientId, t);
+    for (const e of [...this.entries]) {
+      this.entries = retryEntry(this.entries, e.clientId, t);
+      this.patchEntry(e.clientId, { serverFails: 0 });
+    }
     for (const e of this.entries) await this.d.store.put(e);
     this.emit();
     await this.drain(true);

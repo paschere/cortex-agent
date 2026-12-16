@@ -78,6 +78,9 @@ export interface DatosPapeles {
 }
 
 const esManifiesto = (n: string) => /^\s*manifiesto/i.test(n);
+const esMadre = (tipo: string) => /m[aá]ster|madre|mawb/i.test(tipo);
+const esDeMaster = (n: string) => /m[aá]ster|mawb/i.test(n);
+const esDeHija = (n: string) => /\bhij[ao]|hawb/i.test(n);
 /** Mismo nombre sin contar tildes ni mayúsculas. */
 const igual = (a: string, b: string) => normNombre(a) === normNombre(b);
 
@@ -111,8 +114,19 @@ export function papelesDe(v: Vuelo, d: DatosPapeles): Papel[] {
 
   for (const r of d.requeridos.filter((x) => x.activo).sort((a, b) => a.orden - b.orden)) {
     if (r.unoPor === 'Guía') {
+      // Cada papel va con su clase de guía: la máster con las madres (y las directas), la hija sólo con las hijas.
+      if (esDeMaster(r.documento)) {
+        const masters = new Map<string, string>();
+        for (const g of d.guias) {
+          const n = esMadre(g.tipo) || /directa/i.test(g.tipo) ? g.guia : g.madre;
+          if (n && !masters.has(normGuia(n))) masters.set(normGuia(n), n);
+        }
+        if (!masters.size) poner(r, '', '', [], '', { tipo: 'doc' });
+        for (const n of masters.values()) poner(r, n, n, d.prealertas.filter((p) => normGuia(p.guia) === normGuia(n)).flatMap((p) => p.documento), '', { tipo: 'doc' });
+        continue;
+      }
       for (const g of d.guias) {
-        if (/m[aá]ster|madre|mawb/i.test(g.tipo)) continue;
+        if (esMadre(g.tipo) || (esDeHija(r.documento) && /directa/i.test(g.tipo))) continue;
         const pre = d.prealertas.filter((p) => p.id === g.prealertaId || normGuia(p.guia) === normGuia(g.guia));
         poner(r, g.guia, g.guia, pre.flatMap((p) => p.documento), pre.find((p) => p.enDrive)?.enDrive ?? '', { tipo: 'doc' });
       }

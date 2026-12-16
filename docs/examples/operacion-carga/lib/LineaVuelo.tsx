@@ -29,7 +29,7 @@ export function LineaVuelo({ v, atenciones, eventos }: { v: Vuelo; atenciones: A
   }
   if (v.cierreHora) pasos.push({ h: hhmm(v.cierreHora), titulo: 'Recibido', t: 'good', icono: <CheckCircle2 size={14} /> });
   pasos.sort((a, b) => a.h.localeCompare(b.h));
-  if (!pasos.length) return <p className="oc-sub">Aún no hay movimientos. Se irán llenando cuando el vuelo aterrice y lo tomen.</p>;
+  if (!pasos.length) return <p className="oc-sub">Aún no hay movimientos. Se irán llenando cuando el vuelo aterrice y empiecen a atenderlo.</p>;
   return (
     <ol className="oc-hist">
       {pasos.map((p, i) => (

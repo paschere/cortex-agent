@@ -72,7 +72,8 @@ export interface OutboxBase {
 
 export type OutboxOutcome =
   | { kind: 'ok' }
-  | { kind: 'retry' }
+  /** `server`: hubo respuesta y fue un fallo del servidor (no falta de señal). */
+  | { kind: 'retry'; server?: boolean }
   | { kind: 'rejected'; error: string }
   | { kind: 'conflict'; conflicts: Conflict[] };
 

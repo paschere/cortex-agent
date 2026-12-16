@@ -192,7 +192,7 @@ export default function Indicadores() {
         </Frase>
         <div className="oc-kpis oc-kpis-q">
           <Metrica etiqueta="¿Cuánta carga recibimos?" valor={kg(calc.kilos)} pista={<><span>{calc.vs.length} vuelos · {num(calc.piezas)} piezas</span><br /><Delta actual={calc.kilos} previo={previo?.kilos} /></>} spark={calc.dias.map((d) => d.valor)} />
-          <Metrica etiqueta="¿Qué tan rápido tomamos los vuelos?" valor={minTxt(calc.toma)} tono="info" pista={<Delta actual={calc.toma ?? 0} previo={previo?.toma} mejorSiBaja />} />
+          <Metrica etiqueta="¿Cuánto espera un vuelo en tierra?" valor={minTxt(calc.toma)} tono="info" pista={<Delta actual={calc.toma ?? 0} previo={previo?.toma} mejorSiBaja />} />
           <Metrica etiqueta="¿Cuánto dura la atención?" valor={minTxt(calc.atencion)} tono="info" pista={<><span>Aviso → recibido: {minTxt(calc.total)}</span><br /><Delta actual={calc.atencion ?? 0} previo={previo?.atencion} mejorSiBaja /></>} />
           <Metrica etiqueta="¿Cuántas salen fuera de margen?" valor={calc.fuera === null ? '—' : pct(calc.fuera)} tono={calc.fuera && calc.fuera > 10 ? 'bad' : 'good'} anillo={calc.fuera ?? undefined} tonoAnillo={calc.fuera && calc.fuera > 10 ? 'bad' : 'ok'} pista={calc.fuera === null ? undefined : <><span>Meta: menos de 10 %</span><br /><Delta actual={calc.fuera} previo={previo?.fuera} mejorSiBaja unidad="pp" /></>} />
           <Metrica etiqueta="¿Cuánto cuestan los equipos?" valor={cop(calc.costo)} pista={<Delta actual={calc.costo} previo={previo?.costo} mejorSiBaja />} />
@@ -221,7 +221,7 @@ export default function Indicadores() {
             </Tarjeta>
           </div>
           <div style={{ marginTop: 14 }}>
-            <Tabla columnas={[{ t: agrupar === 'aerolinea' ? 'Aerolínea' : 'Operario' }, { t: 'Vuelos', n: true }, { t: 'Kilos', n: true }, { t: 'Aviso → toma', n: true }, { t: 'Atención', n: true }, { t: 'Total', n: true }, { t: 'Fuera de margen', n: true }]}>
+            <Tabla columnas={[{ t: agrupar === 'aerolinea' ? 'Aerolínea' : 'Operario' }, { t: 'Vuelos', n: true }, { t: 'Kilos', n: true }, { t: 'Espera', n: true }, { t: 'Atención', n: true }, { t: 'Total', n: true }, { t: 'Fuera de margen', n: true }]}>
               {calc.filas.map((f) => (
                 <tr key={f.k}>
                   <td><b>{f.k}</b></td>
@@ -242,7 +242,7 @@ export default function Indicadores() {
             <h2>Esperado vs recibido por vuelo</h2>
             <Boton chico onClick={() => setVerTabla((x) => !x)} aria-expanded={verTabla}>{verTabla ? 'Ocultar detalle' : `Ver los ${Math.min(60, calc.vs.length)} vuelos`}</Boton>
           </div>
-          {verTabla ? <Tabla columnas={[{ t: 'Vuelo' }, { t: 'Fecha' }, { t: 'Esperado (kg)', n: true }, { t: 'Recibido (kg)', n: true }, { t: 'Diferencia', n: true }, { t: 'Aviso → toma', n: true }, { t: 'Atención', n: true }, { t: 'Estado' }]}>
+          {verTabla ? <Tabla columnas={[{ t: 'Vuelo' }, { t: 'Fecha' }, { t: 'Esperado (kg)', n: true }, { t: 'Recibido (kg)', n: true }, { t: 'Diferencia', n: true }, { t: 'Espera', n: true }, { t: 'Atención', n: true }, { t: 'Estado' }]}>
             {calc.vs.slice(0, 60).map((v) => {
               const dif = v.kilosRec === null ? null : v.kilosRec - v.kilosEsp;
               return (

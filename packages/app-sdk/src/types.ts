@@ -184,6 +184,8 @@ export interface OutboxItem {
   state: 'pending' | 'retrying' | 'rejected';
   attempts: number;
   createdAt: number;
+  /** > 0: hay señal, pero el servidor falló al guardarlo (tras varios intentos pasa a `rejected`). */
+  serverFails?: number;
   error?: string;
 }
 

@@ -383,7 +383,7 @@ export function NuevoDesdeManifiesto({
             >
               {renglones.map((r, i) => {
                 const c = cruces[i];
-                const marca = c?.estado === 'coincide' ? 'Coincide' : c?.estado === 'diferencia' ? 'Difiere' : c?.estado === 'sobrante' ? 'Sobrante' : c?.estado === 'repetida' ? 'Repetida' : 'Ya cargada';
+                const marca = c?.estado === 'coincide' ? 'Coincide' : c?.estado === 'diferencia' ? 'Difiere' : c?.estado === 'sobrante' ? 'Sin prealerta' : c?.estado === 'repetida' ? 'Repetida' : 'Ya cargada';
                 return (
                   <tr key={r.k} className={r.incluir ? '' : 'sin'}>
                     <td>

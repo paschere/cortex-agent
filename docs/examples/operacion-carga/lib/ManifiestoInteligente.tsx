@@ -31,7 +31,7 @@ const TONO_CRUCE: Record<EstadoCruce, Tono> = {
 const TEXTO_CRUCE: Record<EstadoCruce, string> = {
   coincide: 'Coincide',
   diferencia: 'Difiere en kilos',
-  sobrante: 'Sobrante',
+  sobrante: 'Sin prealerta',
   repetida: 'Repetida',
   ya_esta: 'Ya cargada',
 };
@@ -264,7 +264,7 @@ export function ManifiestoInteligente({
       <div className="oc-chips">
         <Chip tono="good">{conteo('coincide')} coinciden</Chip>
         <Chip tono="warn">{conteo('diferencia')} con diferencia de kilos</Chip>
-        <Chip tono="accent">{conteo('sobrante')} sobrantes</Chip>
+        <Chip tono="accent">{conteo('sobrante')} sin prealerta</Chip>
         {conteo('repetida') + conteo('ya_esta') ? <Chip tono="bad">{conteo('repetida') + conteo('ya_esta')} repetidas o ya cargadas</Chip> : null}
         <Chip tono={faltan.length ? 'warn' : 'good'}>{faltan.length} faltantes en el manifiesto</Chip>
       </div>

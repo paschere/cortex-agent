@@ -332,17 +332,17 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
     ),
     llegada: () => (
       <>
-        <p className="dc-intro">{sinLlegar ? 'Cuando aterrice, el operario lo toma desde su celular y aquí se va llenando solo.' : 'Esto lo va anotando el operario desde su celular. Si se le pasó algo, complétalo aquí.'}</p>
+        <p className="dc-intro">{sinLlegar ? 'Cuando aterrice, la persona asignada lo empieza desde su celular y aquí se va llenando solo.' : 'Esto lo va anotando el operario desde su celular. Si se le pasó algo, complétalo aquí.'}</p>
         {sinLlegar ? (
           <div className="oc-btns">
-            {acc.tiene('llego') ? <Boton tono="primario" disabled={op.ocupado} onClick={() => void accion('llego', 'Llegó', `¿Confirmas que ${v.numero} aterrizó? Se avisa a los operarios de turno.`)} icono={<PlaneLanding size={17} />}>Ya llegó</Boton> : null}
+            {acc.tiene('llego') ? <Boton tono="primario" disabled={op.ocupado} onClick={() => void accion('llego', 'Llegó', `¿Confirmas que ${v.numero} aterrizó? ${v.asignados ? `Se avisa a ${v.asignados}.` : 'No tiene a nadie asignado: se avisa al supervisor.'}`)} icono={<PlaneLanding size={17} />}>Ya llegó</Boton> : null}
             {acc.tiene('en_camino') && v.estado !== 'En camino' ? <Boton disabled={op.ocupado} onClick={() => void accion('en_camino', 'En camino')}>Viene en camino</Boton> : null}
             {acc.tiene('demorado') && v.estado !== 'Demorado' ? <Boton disabled={op.ocupado} onClick={() => setDemora(true)}>Se demoró</Boton> : null}
           </div>
         ) : null}
         <dl className="dc-hechos">
           <div className={v.llegadaHora && !sinLlegar ? 'ok' : ''}><dt>Aterrizó</dt><dd>{sinLlegar ? `Estimado ${hhmm(v.horaActual) || 'sin hora'}` : hhmm(v.llegadaHora) || 'Sí, sin hora'}</dd></div>
-          <div className={v.atendidoPor ? 'ok' : ''}><dt>Lo tomó</dt><dd>{v.atendidoPor ? `${v.atendidoPor}, ${hhmm(v.tomadoHora)}` : v.asignados ? `Le toca a ${v.asignados}` : 'Nadie todavía'}</dd></div>
+          <div className={v.atendidoPor ? 'ok' : ''}><dt>Lo atiende</dt><dd>{v.atendidoPor ? `${v.atendidoPor}, ${hhmm(v.tomadoHora)}` : v.asignados ? `${v.asignados}, sin empezar` : 'Sin asignar'}</dd></div>
           <div className={v.finDescargueHora ? 'ok' : ''}><dt>Terminó el descargue</dt><dd>{sinLlegar ? '—' : <FinDescargue vuelo={v} plazos={data.plazos} esq={data.esq} puede={puede} onCambio={refresh} />}</dd></div>
           <div className={v.kilosRec !== null ? 'ok' : ''}><dt>Contaron</dt><dd>{v.kilosRec === null ? '—' : <>{[kg(v.kilosRec), v.palletsRec === null ? '' : `${num(v.palletsRec)} pallets`].filter(Boolean).join(' · ')} {m.kilos || m.pallets ? <Chip tono="bad">Fuera del margen</Chip> : null}</>}</dd></div>
         </dl>
@@ -459,15 +459,15 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
           <dl className="oc-pares">
             <dt>Aterrizó</dt>
             <dd>{hhmm(v.llegadaHora) || '—'}</dd>
-            <dt>Tomado</dt>
+            <dt>Empezó la atención</dt>
             <dd>{v.atendidoPor ? `${hhmm(v.tomadoHora)} · ${v.atendidoPor}` : '—'}</dd>
-            <dt>Aviso → toma</dt>
+            <dt>Espera hasta empezar</dt>
             <dd>{minTxt(v.minToma)}</dd>
             <dt>Atención</dt>
             <dd>{minTxt(v.minAtencion)}</dd>
             <dt>Total</dt>
             <dd>{minTxt(v.minTotal)}</dd>
-            <dt>Zona al tomarlo</dt>
+            <dt>Zona al empezar</dt>
             <dd>
               {v.zonaToma || '—'} {v.fueraZonaToma === 'Sí' ? <Chip tono="bad">Fuera de zona</Chip> : null}
             </dd>
@@ -479,7 +479,7 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
       <div className="oc-sec">
         <h3 style={{ margin: '0 0 10px' }}>Atención y equipos</h3>
         {!data.atenciones.length ? (
-          <Tarjeta><p className="oc-sub">Este vuelo todavía no tiene atención. Se crea sola cuando un operario lo toma.</p></Tarjeta>
+          <Tarjeta><p className="oc-sub">Este vuelo todavía no tiene atención. Se crea sola cuando la persona asignada lo empieza.</p></Tarjeta>
         ) : (
           data.atenciones.map((a) => {
             const eq = data.equipos.filter((e) => e.atencionId === a.id);

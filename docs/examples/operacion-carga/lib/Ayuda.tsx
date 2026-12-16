@@ -19,7 +19,7 @@ const GUIAS = {
   tablero: {
     para: 'Ver cómo va el día de un vistazo.',
     pasos: [
-      ['Mira primero lo de arriba', 'Es lo que necesita a alguien ahora: un vuelo sin tomar, un trámite por vencer o un evento crítico.'],
+      ['Mira primero lo de arriba', 'Es lo que necesita a alguien ahora: un vuelo sin asignar, un trámite por vencer o un evento crítico.'],
       ['Lee la frase de cada vuelo', 'Dice en palabras cómo va. Con los filtros ves solo los que están en tierra, por llegar o demorados.'],
       ['Toca un vuelo para abrirlo', 'Más abajo, en «Más del día», están las cifras y la línea de tiempo.'],
     ],
@@ -37,7 +37,7 @@ const GUIAS = {
   prealertas: {
     para: 'Recibir lo que los clientes anuncian antes de que llegue el vuelo.',
     pasos: [
-      ['Sube la foto o el PDF, o pega el correo', 'Cortex lee las guías, las piezas y los kilos.'],
+      ['Escríbela a mano, pega el correo o sube la foto o el PDF', 'Del correo y de los archivos, Cortex lee las guías, las piezas y los kilos.'],
       ['Revisa y crea', 'Corrige lo que haga falta. Nada se guarda hasta que tú lo confirmes.'],
       ['Únelas a su vuelo', 'Si el vuelo ya existe, toca «Unirla». Si no existe, el mismo botón lo crea.'],
     ],
@@ -80,10 +80,11 @@ const GUIAS = {
     solo: 'Lo que ya subiste en la prealerta, el manifiesto o el trámite cuenta solo. No lo subas otra vez.',
   },
   asignar: {
-    para: 'Pedirle una tarea a alguien de plataforma en segundos.',
+    para: 'Decidir quién atiende cada vuelo y quién hace cada tarea.',
     pasos: [
-      ['Di qué hay que hacer', 'Recoger, entregar, trasladar o apoyar un vuelo, y de dónde a dónde.'],
-      ['Elige quién y para cuándo', 'Primero salen los que están en turno. También puedes dejarla para el primero que llegue.'],
+      ['Asigna los vuelos', 'Cada operario solo ve y empieza los vuelos que le asignes. Se los puedes pasar a otra persona antes de que empiece.'],
+      ['Para una tarea, di qué hay que hacer', 'Recoger, entregar, trasladar o apoyar un vuelo, y de dónde a dónde.'],
+      ['Elige quién y para cuándo', 'Primero salen los que están en turno, con lo que ya tienen pendiente.'],
       ['Toca «Crear y avisar»', 'Le llega al celular. Abajo ves cómo va cada tarea y puedes pasarla a otra persona.'],
     ],
   },
@@ -152,7 +153,8 @@ const GUIAS = {
     para: 'Hacer tu trabajo desde el celular, una cosa a la vez.',
     pasos: [
       ['Al llegar, toca «Entrar a turno»', 'Con eso se pagan tus horas. Al irte, toca «Salir».'],
-      ['Toma el vuelo y sigue lo que te pregunta', 'Cuándo empezó el descargue, cuánto llegó y cuándo terminó.'],
+      ['Empieza el vuelo que te asignaron', 'Solo ves los tuyos. Cuando te asignan uno, te llega el aviso.'],
+      ['Sigue lo que te pregunta', 'Cuándo empezó el descargue, cuánto llegó y cuándo terminó.'],
       ['Anota los equipos alquilados con su foto', 'Cuando lo entregues, toca «Ya lo devolví».'],
       ['Toca «Cerrar vuelo»', 'El supervisor lo recibe para revisarlo.'],
     ],

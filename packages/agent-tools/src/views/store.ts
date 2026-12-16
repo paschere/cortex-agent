@@ -11,6 +11,7 @@ import {
   SCOPE_BLOCKED_MESSAGE,
   applyRowScope,
 } from '../apps/permissions';
+import { personRef } from '../apps/location-shape';
 import { bogotaToday } from '../commitments/shape';
 import { moduleByKey } from '../modules/catalog';
 import { enabledModules, moduleOffMessage } from '../modules/store';
@@ -2653,7 +2654,12 @@ async function patchRow(
     .eq('id', input.rowId)
     .eq('tracker_id', input.tracker.id);
   if (input.guard) {
-    upd = upd.or(`values->>${input.guard.unset}.is.null,values->>${input.guard.unset}.eq.`);
+    // Sin `.or()`: en un UPDATE, PostgREST también lo aplica a la fila que DEVUELVE (42703 si no se
+    // pidió la columna, o «ninguna fila» porque ya cambió). Se exige el mismo vacío que se leyó.
+    const held = before[input.guard.unset];
+    if (String(held ?? '').trim()) throw new ClaimLostError();
+    const col = `values->>${input.guard.unset}`;
+    upd = held == null ? upd.is(col, null) : upd.eq(col, held);
     if (input.guard.statusIs)
       upd = upd.eq(`values->>${input.guard.statusIs.field}`, input.guard.statusIs.value);
   }
@@ -3401,6 +3407,19 @@ async function claimRow(
   };
   const first = judge(await read());
   if (first) return first;
+  if (action.assigneesField) {
+    const asked = String((await read()).values[action.assigneesField] ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const me = personRef(actorKind === 'app_user' ? 'app_user' : 'member', person.id);
+    if (!asked.includes(me))
+      throw new ValidationError(
+        asked.length
+          ? 'Está asignada a otra persona.'
+          : 'Todavía no está asignada. Pide que te la asignen.',
+      );
+  }
   const patch: Record<string, unknown> = { [field]: person.id, [nameField]: person.name };
   if (action.statusField && action.value !== undefined) patch[action.statusField] = action.value;
   if (action.dateField || action.timeField) {

@@ -286,7 +286,7 @@ function Exportar({ d }: { d: Datos }) {
     },
     {
       id: 'vuelos', titulo: 'Vuelos', detalle: 'Número, fecha, aerolínea, estado, esperado y recibido, tiempos', n: d.vuelos.length,
-      armar: () => [['Vuelo', 'Fecha', 'Hora estimada', 'Aerolínea', 'Origen', 'Estado', 'Kilos esperados', 'Kilos recibidos', 'Pallets esperados', 'Pallets recibidos', 'Min aviso a toma', 'Min atención', 'Min total'],
+      armar: () => [['Vuelo', 'Fecha', 'Hora estimada', 'Aerolínea', 'Origen', 'Estado', 'Kilos esperados', 'Kilos recibidos', 'Pallets esperados', 'Pallets recibidos', 'Min de espera en tierra', 'Min atención', 'Min total'],
         d.vuelos.map((v) => [v.numero, v.fecha, hhmm(v.hora), v.aerolinea, v.origen, v.estado, v.kilosEsp, v.kilosRec ?? '', v.palletsEsp, v.palletsRec ?? '', v.minToma ?? '', v.minAtencion ?? '', v.minTotal ?? ''])],
     },
     {

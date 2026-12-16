@@ -29,6 +29,7 @@ import {
 } from '../location-shape';
 import { USER_ID_ATTRIBUTE, canViewLocations, rowAccessFor } from '../permissions';
 import { RowConflictError, editAppRow } from '../store';
+import { runViewAction } from '../../views/store';
 import {
   type AppAccess,
   type AppViewer,
@@ -868,6 +869,76 @@ describe('tareas: asignar con aviso y «Mis tareas»', () => {
     });
     expect(fake.tables.tracker_rows?.find((r) => r.id === 'tk-ext')?.values).toMatchObject({
       estado: 'Hecha',
+    });
+  });
+
+  describe('«Tomar» de verdad contra la base', () => {
+    const build = async (assigneesField?: string) => {
+      const { db, fake } = world();
+      const elena = await external(db, EXT, 'Elena');
+      const screen = elena.screens.find((s) => s.slug === 'mis_tareas');
+      if (!screen) throw new Error('sin pantalla');
+      const { view } = await readScreen(db, elena, screen);
+      const block = view.spec.blocks.find((b) => b.id === 'lista') as unknown as {
+        filters: unknown[];
+        actions: unknown[];
+      };
+      block.filters = [];
+      (view.spec as { editing: string }).editing = 'team';
+      block.actions = [
+        {
+          id: 'empezar',
+          label: 'Tomar',
+          kind: 'claim',
+          field: 'asignado',
+          nameField: 'asignado_nombre',
+          statusField: 'estado',
+          value: 'En curso',
+          confirm: false,
+          tone: 'primary',
+          assigneesField,
+        },
+      ];
+      const row = fake.tables.tracker_rows?.find((r) => r.id === 'tk-ext2') as {
+        values: Record<string, unknown>;
+      };
+      row.values = { ...row.values };
+      Reflect.deleteProperty(row.values, 'asignado');
+      Reflect.deleteProperty(row.values, 'asignado_nombre');
+      const take = () =>
+        runViewAction(db, view, {
+          blockId: 'lista',
+          actionId: 'empezar',
+          rowId: 'tk-ext2',
+          person: { id: EXT, name: 'Elena' },
+          actor: EXT,
+          actorKind: 'app_user',
+        });
+      return { row, take, fake };
+    };
+    const now = (f: { tables: Record<string, unknown[]> }) =>
+      (f.tables.tracker_rows as Array<{ id: string; values: Record<string, unknown> }>).find(
+        (r) => r.id === 'tk-ext2',
+      )?.values;
+
+    it('se queda con una fila sin dueño, y también si el campo estaba vacío («»)', async () => {
+      for (const empty of [undefined, '']) {
+        const w = await build();
+        if (empty !== undefined) w.row.values.asignado = empty;
+        await expect(w.take()).resolves.toMatchObject({ kind: 'claim', already: false });
+        expect(now(w.fake)).toMatchObject({ asignado: EXT, estado: 'En curso' });
+        await expect(w.take()).resolves.toMatchObject({ already: true });
+      }
+    });
+
+    it('con assigneesField sólo la toma quien está asignada', async () => {
+      const w = await build('descripcion');
+      w.row.values.descripcion = '';
+      await expect(w.take()).rejects.toThrow(/Todavía no está asignada/);
+      w.row.values.descripcion = `u:${EXT2}`;
+      await expect(w.take()).rejects.toThrow(/asignada a otra persona/);
+      w.row.values.descripcion = `u:${EXT2}, u:${EXT}`;
+      await expect(w.take()).resolves.toMatchObject({ already: false });
     });
   });
 
