@@ -96,7 +96,7 @@ interface Runtime {
 const EMPTY: PoolSnapshot = { frames: [], activeId: null, holding: false, theme: 'light' };
 
 /** Cuánto se deja a la vista la pantalla anterior antes de pasar al esqueleto. */
-const HOLD_MS = 1_200;
+const HOLD_MS = 3_000;
 /** Lo que dura el fundido de la nueva sobre la anterior. */
 const FADE_MS = 220;
 
