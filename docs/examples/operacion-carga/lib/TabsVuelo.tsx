@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { Check, ClipboardCopy, FileText, MessageCircle, PackageCheck, PackageX, Pencil, Plus, Sparkles } from 'lucide-react';
+import { Check, ClipboardCopy, FileSpreadsheet, FileText, Printer, MessageCircle, PackageCheck, PackageX, Pencil, Plus, Sparkles } from 'lucide-react';
 import type { Guia, Prealerta, Vuelo } from './datos';
 import { Adjuntos, Boton, Campo, Chip, ErrorCaja, SelectorArchivo, Tabla, avisar, confirmar, subirArchivo, useOperacion } from './ui';
 import { Pliegue } from './Calma';
@@ -10,6 +10,8 @@ import { fueraDeMargen } from './estados';
 import { hoyBogota } from './tiempo';
 import { fechaHora, hhmm, kg, num } from './formato';
 import { normNombre } from './manifiesto';
+import { porRelacion } from './datos';
+import { MIME_XLSX_1207, faltaEn1207, formulario1207, html1207, nombre1207, totales1207, xlsx1207 } from './formulario1207';
 import {
   CANALES_AVISO,
   ESTADOS_AVISO,
@@ -177,7 +179,7 @@ export function PasoDiferencias({
 
       {malas.length ? (
         <>
-          {faltan.length ? <h3>Diferencias encontradas</h3> : <p className="dc-intro">{r.coinciden ? `${num(r.coinciden)} de ${num(r.total)} guías cuadran. ` : ''}Corrige lo que sea un error; lo demás va en el informe de la DIAN.</p>}
+          {faltan.length ? <h3>Diferencias encontradas</h3> : <p className="dc-intro">{r.coinciden ? `${num(r.coinciden)} de ${num(r.total)} guías cuadran. ` : ''}Corrige lo que sea un error. Al informe de la DIAN sólo va lo que difiere del manifiesto.</p>}
           <ul className="dc-difs">
             {malas.map((f) => (
               <li key={f.clave}>
@@ -189,6 +191,7 @@ export function PasoDiferencias({
                   <Chip tono={TONO_CRUCE_DOC[f.estado] ?? 'neutral'}>{f.estado === 'Sobrante' ? 'Sin prealerta' : f.estado}</Chip>
                 </div>
                 <p>{quePaso(f)}</p>
+                {f.aduana ? <p className="dc-aduana"><b>Va en el informe de la DIAN:</b> {f.notaAduana}.</p> : <p className="oc-sub">Se aclara con el cliente; no va en el informe de la DIAN.</p>}
                 <dl>
                   <div><dt>Anunciado</dt><dd>{cifra(f.kilosPre, f.piezasPre)}</dd></div>
                   <div><dt>Manifiesto</dt><dd>{cifra(f.kilosMan, f.piezasMan)}</dd></div>
@@ -320,7 +323,7 @@ export function TabTramites({
 
   return (
     <>
-      <p className="dc-intro">Cortex prepara el texto y lleva la cuenta del plazo. <b>Tú lo presentas en MUISCA</b>: desde aquí no se envía nada a la DIAN.</p>
+      <p className="dc-intro">Cortex deja listo cada formulario con los datos del vuelo y lleva la cuenta del plazo. <b>Tú lo presentas en la DIAN</b>: desde aquí no se envía nada.</p>
       <FaltaAplicar faltan={faltan} />
       {op.error ? <ErrorCaja mensaje={op.error} /> : null}
       {porDecir && ordenados.some(esActivo) ? (
@@ -390,6 +393,54 @@ function TarjetaTramite({
   const [copiado, setCopiado] = useState(false);
   const cerrado = t.estado === 'Presentado' || t.estado === 'No aplica';
   const armado = !!borrador.trim();
+  // El informe de descargue se llena en la pantalla del formato 1207 de la DIAN: lo dejamos armado en ese mismo orden.
+  const esInforme = /informe/i.test(t.tramite) && !/justific/i.test(t.tramite);
+  const [inicio, setInicio] = useState('');
+  useEffect(() => {
+    if (!esInforme) return;
+    let vivo = true;
+    void porRelacion('eventos_operacion', 'vuelo', vuelo.id)
+      .then((rs) => {
+        const ini = rs
+          .map((r) => r.values)
+          .filter((x) => String(x.tipo) === 'Comienzo desempaque' && x.fecha)
+          .map((x) => `${String(x.fecha).slice(0, 10)} ${String(x.hora ?? '').slice(0, 5)}`.trim())
+          .sort()[0];
+        if (vivo) setInicio(ini ?? '');
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [esInforme, vuelo.id]);
+  const f1207 = useMemo(() => formulario1207(vuelo, filas, inicio), [vuelo, filas, inicio]);
+  const falta1207 = faltaEn1207(f1207);
+  const t1207 = totales1207(f1207);
+  const imprimir1207 = async () => {
+    const html = html1207(f1207);
+    const ui = cortex.ui as { print?: (h: string, o?: { title?: string }) => Promise<void> };
+    try {
+      if (typeof ui.print !== 'function') throw new Error('sin impresión');
+      await ui.print(html, { title: nombre1207(f1207) });
+    } catch {
+      await cortex.ui.download(`${nombre1207(f1207)}.html`, html, 'text/html').catch(() => undefined);
+      avisar('Se descargó el formulario: ábrelo e imprímelo o guárdalo como PDF.');
+    }
+  };
+  const excel1207 = () => void op.correr(async () => cortex.ui.download(`${nombre1207(f1207)}.xlsx`, await xlsx1207(f1207), MIME_XLSX_1207));
+  const bloque1207 = esInforme ? (
+    <div className="dc-1207">
+      <p>
+        <b>Formato 1207 listo</b>, con el orden de la pantalla de la DIAN: {num(f1207.documentos.length)} {f1207.documentos.length === 1 ? 'documento' : 'documentos'}, {num(t1207.bultos)} bultos y {kg(t1207.peso)} descargados
+        {t1207.conInconsistencia ? `, ${t1207.conInconsistencia} con inconsistencia` : ', sin inconsistencias'}.
+      </p>
+      {falta1207.length ? <p className="oc-aviso">Antes de presentarlo falta {falta1207.join(', ')}.</p> : null}
+      <div className="oc-btns">
+        <Boton tono="primario" onClick={() => void imprimir1207()} icono={<Printer size={16} />}>Ver e imprimir (PDF)</Boton>
+        <Boton disabled={op.ocupado} onClick={excel1207} icono={<FileSpreadsheet size={16} />}>Descargar en Excel</Boton>
+      </div>
+    </div>
+  ) : null;
 
   const armar = async () => {
     if (armado && !(await confirmar('Ya hay un texto. ¿Armar uno nuevo y reemplazarlo?', 'Reemplazar'))) return;
@@ -441,6 +492,7 @@ function TarjetaTramite({
   const cuerpo = cerrado ? (
     <>
       <p className="oc-sub">{t.estado === 'Presentado' ? `Radicado ${t.radicado || '—'} · ${t.presentadoEn ? fechaHora(t.presentadoEn) : ''}${t.presentadoPor ? ` · ${t.presentadoPor}` : ''}` : 'No aplica para este vuelo.'}</p>
+      {bloque1207}
       <Adjuntos lista={t.soporte} />
       {puede ? <div className="oc-btns">{subir}</div> : null}
       {armado ? <details className="dc-texto"><summary>Ver el texto presentado</summary><textarea rows={8} value={borrador} readOnly aria-label="Texto presentado" /></details> : null}
@@ -450,7 +502,8 @@ function TarjetaTramite({
       <li className={armado ? 'ok' : 'ya'}>
         <i>{armado ? <Check size={15} /> : 1}</i>
         <div>
-          <b>{armado ? 'Revisa el texto' : 'Arma el texto'}</b>
+          {bloque1207}
+          <b>{esInforme ? (armado ? 'Revisa la nota del informe' : 'Si quieres, arma una nota con el resumen') : armado ? 'Revisa el texto' : 'Arma el texto'}</b>
           {armado ? (
             <textarea rows={9} value={borrador} disabled={!puede} onChange={(e) => setBorrador(e.target.value)} onBlur={guardarTexto} aria-label="Texto para MUISCA" />
           ) : (
@@ -466,7 +519,7 @@ function TarjetaTramite({
       <li className={copiado ? 'ok' : armado ? 'ya' : ''}>
         <i>{copiado ? <Check size={15} /> : 2}</i>
         <div>
-          <b>Cárgalo en MUISCA</b>
+          <b>{esInforme ? 'Pásalo a la pantalla de la DIAN, campo por campo' : 'Cárgalo en MUISCA'}</b>
           {armado ? (
             <Boton
               tono={copiado ? undefined : 'primario'}

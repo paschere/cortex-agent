@@ -298,6 +298,12 @@ export interface FilaCruce {
   estado: EstadoCruceDoc;
   /** Qué falló, en palabras para una persona. */
   notas: string[];
+  /**
+   * Lo que va en el informe de descargue e inconsistencias de la DIAN (art. 151 del Decreto 1165 de 2019):
+   * sólo lo manifestado frente a lo que llegó. Lo anunciado por el cliente (prealerta) no cuenta aquí.
+   */
+  aduana: '' | 'Faltante' | 'Sobrante' | 'Peso';
+  notaAduana: string;
   kilosPre: number | null;
   kilosMan: number | null;
   kilosRec: number | null;
@@ -369,6 +375,20 @@ export function cruzarTresVias(prealertas: Prealerta[], guias: Guia[], vuelo: Vu
       }
     }
     if (estado === 'Coincide' && notas.length) estado = 'Diferencia';
+    // Ante la DIAN: bultos que faltan o sobran frente al manifiesto, y peso fuera de lo manifestado.
+    let aduana: FilaCruce['aduana'] = '';
+    let notaAduana = '';
+    const pzs = (n: number) => `${num(n)} ${n === 1 ? 'pieza' : 'piezas'}`;
+    if (g && noLlego(g)) {
+      aduana = 'Faltante';
+      notaAduana = `Manifestada${piezasMan ? ` con ${pzs(piezasMan)}` : ''}, no llegó`;
+    } else if (g && piezasRec !== null && piezasMan !== null && piezasRec !== piezasMan) {
+      aduana = piezasRec < piezasMan ? 'Faltante' : 'Sobrante';
+      notaAduana = `Manifiesto ${pzs(piezasMan)}, llegaron ${pzs(piezasRec)}: ${piezasRec < piezasMan ? 'faltan' : 'sobran'} ${pzs(Math.abs(piezasRec - piezasMan))}`;
+    } else if (g && kilosRec !== null && difiere(kilosMan, kilosRec)) {
+      aduana = 'Peso';
+      notaAduana = `Manifiesto ${num(kilosMan ?? 0, 1)} kg, se pesaron ${num(kilosRec, 1)} kg`;
+    }
     out.push({
       guia: g?.guia || pre?.guia || clave,
       clave,
@@ -378,6 +398,8 @@ export function cruzarTresVias(prealertas: Prealerta[], guias: Guia[], vuelo: Vu
       g,
       estado,
       notas,
+      aduana,
+      notaAduana,
       kilosPre,
       kilosMan,
       kilosRec,
@@ -407,14 +429,16 @@ export interface ResumenCruce {
   faltantes: number;
   sobrantes: number;
   diferencias: number;
+  /** Las que van ante la DIAN: bultos faltantes o sobrantes y diferencias de peso frente al manifiesto. */
   inconsistencias: number;
+  /** Diferencias con lo que anunció el cliente: se aclaran con él, no con la DIAN. */
+  conCliente: number;
 }
 
 export function resumenCruce(filas: FilaCruce[]): ResumenCruce {
   const c = (e: EstadoCruceDoc) => filas.filter((f) => f.estado === e).length;
-  const r = { total: filas.length, coinciden: c('Coincide'), faltantes: c('Faltante'), sobrantes: c('Sobrante'), diferencias: c('Diferencia'), inconsistencias: 0 };
-  r.inconsistencias = r.faltantes + r.sobrantes + r.diferencias;
-  return r;
+  const enAduana = filas.filter((f) => f.aduana).length;
+  return { total: filas.length, coinciden: c('Coincide'), faltantes: c('Faltante'), sobrantes: c('Sobrante'), diferencias: c('Diferencia'), inconsistencias: enAduana, conCliente: filas.filter((f) => f.estado !== 'Coincide' && !f.aduana).length };
 }
 
 /** Qué le falta a una guía para poder prefacturarse ('' si nada). */
@@ -481,6 +505,9 @@ export async function aplicarCruce(vuelo: Vuelo, filas: FilaCruce[], esq: Esquem
 /** Texto base del informe de descargue e inconsistencias (la IA lo pule; si no responde, este sirve). */
 export function textoInforme(vuelo: Vuelo, filas: FilaCruce[], tramite = 'Informe de descargue e inconsistencias'): string {
   const r = resumenCruce(filas);
+  const malas = filas.filter((f) => f.aduana);
+  const n = (t: FilaCruce['aduana']) => malas.filter((f) => f.aduana === t).length;
+  const manifestadas = filas.filter((f) => f.g).length;
   const lineas = [
     `${tramite.toUpperCase()} (BORRADOR)`,
     '',
@@ -491,14 +518,14 @@ export function textoInforme(vuelo: Vuelo, filas: FilaCruce[], tramite = 'Inform
     `Origen: ${vuelo.origen || '—'}  Destino: ${vuelo.destino || 'BOG'}`,
     vuelo.finDescargueFecha ? `Fin de descargue: ${vuelo.finDescargueFecha} ${hhmm(vuelo.finDescargueHora)}` : '',
     '',
-    `Guías cruzadas: ${r.total} · coinciden ${r.coinciden} · faltantes ${r.faltantes} · sin prealerta ${r.sobrantes} · diferencias ${r.diferencias}`,
+    `Guías manifestadas: ${manifestadas} · sin novedad ${manifestadas - malas.length} · con faltante ${n('Faltante')} · con sobrante ${n('Sobrante')} · con diferencia de peso ${n('Peso')}`,
     '',
     filas.some((f) => f.g && f.kilosRec === null && f.piezasRec === null) ? 'OJO: hay guías sin confirmar qué llegó. Confírmalas antes de presentar.' : '',
     r.inconsistencias ? 'Inconsistencias encontradas:' : 'No se encontraron inconsistencias.',
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '');
-  for (const f of filas.filter((x) => x.estado !== 'Coincide')) {
-    lineas.push(`- Guía ${f.guia}${f.cliente ? ` (${f.cliente})` : ''}: ${f.estado.toLowerCase()}. ${f.notas.join('; ')}.`);
-  }
+  const QUE: Record<string, string> = { Faltante: 'faltante', Sobrante: 'sobrante', Peso: 'diferencia de peso' };
+  for (const f of malas) lineas.push(`- Guía ${f.guia}${f.cliente ? ` (${f.cliente})` : ''}: ${QUE[f.aduana]}. ${f.notaAduana}.`);
+  lineas.push('', 'El detalle se soporta con el manifiesto de carga y los registros de recepción.');
   return lineas.join('\n');
 }
 
@@ -508,13 +535,13 @@ export async function armarBorrador(vuelo: Vuelo, filas: FilaCruce[], tramite = 
   try {
     const datos = {
       vuelo: { numero: vuelo.numero, aerolinea: vuelo.aerolinea, fecha: vuelo.fecha, origen: vuelo.origen, destino: vuelo.destino || 'BOG', matricula: vuelo.matricula, manifiesto: vuelo.manifiestoNumero, fin_descargue: `${vuelo.finDescargueFecha} ${hhmm(vuelo.finDescargueHora)}`.trim() },
-      resumen: resumenCruce(filas),
+      guias_manifestadas: filas.filter((f) => f.g).length,
       inconsistencias: filas
-        .filter((f) => f.estado !== 'Coincide')
-        .map((f) => ({ guia: f.guia, cliente: f.cliente, estado: f.estado, detalle: f.notas, kilos_prealerta: f.kilosPre, kilos_manifiesto: f.kilosMan, kilos_recibido: f.kilosRec, piezas_prealerta: f.piezasPre, piezas_manifiesto: f.piezasMan, piezas_recibido: f.piezasRec })),
+        .filter((f) => f.aduana)
+        .map((f) => ({ guia: f.guia, cliente: f.cliente, tipo: f.aduana === 'Peso' ? 'Diferencia de peso' : f.aduana, detalle: f.notaAduana, kilos_manifiesto: f.kilosMan, kilos_recibido: f.kilosRec, piezas_manifiesto: f.piezasMan, piezas_recibido: f.piezasRec })),
     };
     const texto = await cortex.ai.ask(
-      `Redacta en español, en tono formal y breve, el borrador del trámite «${tramite}» de este vuelo de carga, para que una persona lo revise y lo copie al servicio de la DIAN (MUISCA). Usa SOLO los datos entregados, no inventes cifras ni guías. Estructura: encabezado del vuelo, resumen de cifras, lista de inconsistencias por guía (faltante, sobrante o diferencia, con las cantidades), y una línea final que diga que el detalle se soporta con el manifiesto y los registros de recepción. Responde solo con el texto, sin comentarios.`,
+      `Redacta en español, en tono formal y breve, el borrador del trámite «${tramite}» de este vuelo de carga, para que una persona lo revise y lo copie al servicio de la DIAN (MUISCA). Usa SOLO los datos entregados, no inventes cifras ni guías. Estructura: encabezado del vuelo, resumen de cifras, lista de inconsistencias por guía (faltante o sobrante de bultos, o diferencia de peso, siempre frente al manifiesto y con las cantidades), y una línea final que diga que el detalle se soporta con el manifiesto y los registros de recepción. Responde solo con el texto, sin comentarios.`,
       datos,
     );
     const limpio = String(texto ?? '').trim();

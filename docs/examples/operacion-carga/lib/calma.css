@@ -331,6 +331,8 @@
 .dc-difs{display:grid;gap:10px;list-style:none;margin:0;padding:0}
 .dc-difs li{display:grid;gap:10px;justify-items:start;padding:15px 16px;border-radius:16px;background:var(--cf-f6f6f7)}.dc-difs li>:not(.oc-btn){width:100%}.dc-difs p{margin:0;line-height:1.45}
 .dc-dif-top{display:flex;align-items:flex-start;gap:12px}
+.dc-1207{display:grid;gap:10px;margin:0 0 16px;padding:14px 16px;border-radius:16px;background:var(--cf-f6f6f7)}.dc-1207 p{margin:0;line-height:1.45}
+.dc-difs .dc-aduana{padding:9px 12px;border-radius:12px;background:var(--malo-fondo);color:var(--malo)}.dc-difs .dc-aduana b{font-weight:600}
 .dc-difs dl{display:flex;flex-wrap:wrap;gap:8px 34px;margin:0}.dc-difs dt{font-size:13px;color:var(--suave)}.dc-difs dd{margin:0;font-weight:600}.dc-difs dd small{margin-left:7px;font-weight:400;font-size:13px;color:var(--suave)}
 .dc-difs .oc-btn,.dc-cliente .oc-btn:not(.primario,.ok){background:var(--cf-fff)!important}
 .dc-ojo{display:flex;align-items:center;gap:12px}.dc-ojo span{flex:1}

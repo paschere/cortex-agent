@@ -65,7 +65,7 @@ const GUIAS = {
     para: 'Que ningún plazo de la DIAN se venza.',
     pasos: [
       ['Atiende el de arriba', 'Es el que vence primero. Rojo es vencido y amarillo es que falta poco.'],
-      ['Toca «Preparar»', 'Cortex arma el texto con los datos del vuelo. Cópialo y preséntalo en la DIAN.'],
+      ['Toca «Preparar»', 'Para el informe de descargue, Cortex deja listo el formato 1207 con el mismo orden de la pantalla de la DIAN, en PDF y en Excel. Pásalo campo por campo y guárdalo como soporte.'],
       ['Escribe el número de radicado', 'Así queda como presentado y deja de aparecer.'],
     ],
     solo: 'El reloj de cada plazo arranca solo. Las horas se cambian abajo, en «Los plazos de cada trámite».',
