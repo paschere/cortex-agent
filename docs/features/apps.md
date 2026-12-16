@@ -459,7 +459,7 @@ persona; los datos de la fila entran con `{{campo}}`.
 | Herramienta | Qué hace | Pide aprobación |
 |---|---|---|
 | `gdrive.find_folder` | Busca una carpeta que **ya existe**, por nombre o ruta (`root`: «Vuelos», `path`: [«AV204», «045-12345678»]). Tolerante: mayúsculas, tildes, guiones y espacios no importan. No crea nada; si no hay o hay varias igual de buenas, lo dice y lista candidatas. | No (lectura) |
-| `gdrive.upload_file` | Copia un archivo de Cortex (el valor de un campo `file`) a una carpeta de Drive existente. Idempotente por archivo: la llave va en `appProperties` del archivo en Drive, así que repetir no duplica y devuelve el mismo id/enlace. | Sí en el chat; en `ask_cortex` sólo si la regla lo declara |
+| `gdrive.upload_file` | Copia un archivo de Cortex (el valor de un campo `file`) a una carpeta de Drive existente; con `subfolders` reutiliza o crea las subcarpetas debajo de ella (una por vuelo, por mes, por cliente). Idempotente por archivo: la llave va en `appProperties` del archivo en Drive, así que repetir no duplica y devuelve el mismo id/enlace. | Sí en el chat; en `ask_cortex` sólo si la regla lo declara |
 | `whatsapp.group_send` | Manda UN mensaje corto a un grupo que la empresa habilitó con «Permitir mensajes de Cortex». Nunca a contactos. | Sí en el chat; en `ask_cortex` sólo si la regla lo declara |
 | `whatsapp.group_messages` | Lee lo reciente de un grupo habilitado (quién, cuándo, a qué mensaje responde, filtro por texto). Sin `group` lista los habilitados. | No (lectura) |
 

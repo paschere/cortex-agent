@@ -67,6 +67,33 @@ export async function driveGetBytes(
   return Buffer.from(await r.arrayBuffer());
 }
 
+/** Crea UNA subcarpeta dentro de una carpeta que ya existe. */
+export async function driveCreateFolder(
+  ctx: ToolContext,
+  input: { parentId: string; name: string },
+): Promise<{ id: string; name: string }> {
+  const { token } = await ctx.integrations.getAccessToken('google');
+  const r = await fetch(`${BASE}/files?supportsAllDrives=true&fields=id,name`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json; charset=UTF-8',
+    },
+    body: JSON.stringify({
+      name: input.name,
+      mimeType: 'application/vnd.google-apps.folder',
+      parents: [input.parentId],
+    }),
+    signal: ctx.signal,
+  });
+  if (!r.ok)
+    throw new IntegrationError(
+      `Drive ${r.status} al crear la carpeta: ${await r.text()}`,
+      'google',
+    );
+  return (await r.json()) as { id: string; name: string };
+}
+
 /**
  * ESCRIBIR EN DRIVE: subida reanudable de un archivo a una carpeta que YA existe.
  *

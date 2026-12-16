@@ -12,7 +12,7 @@ import type { Esquema } from './documental';
 import { N, kg, num } from './formato';
 import { evaluar, normVuelo, renglonesDe } from './manifiesto';
 import type { Renglon } from './manifiesto';
-import { Boton, Campo, Chip, ErrorCaja, Hoja, SelectorArchivo, Tabla, avisar, confirmar, mensajeDe, useOperacion } from './ui';
+import { Boton, Campo, Chip, ErrorCaja, Hoja, SelectorArchivo, Tabla, avisar, confirmar, mensajeDe, useOperacion, olvidarCopia } from './ui';
 
 /**
  * Del manifiesto al vuelo: «Nuevo vuelo desde manifiesto» (crea el vuelo con TODO su encabezado,
@@ -61,7 +61,7 @@ export function RellenarVuelo({
     for (const c of piso) valores[c.campo] = c.valor;
     const ok = await op.correr(async () => {
       if (Object.keys(valores).length) await cortex.tables.update('vuelos', vuelo.id, valores);
-      if (archivo) await cortex.files.upload(archivo, { table: 'vuelos', id: vuelo.id, field: campoManifiesto(esq), name: archivo.name });
+      if (archivo) { await cortex.files.upload(archivo, { table: 'vuelos', id: vuelo.id, field: campoManifiesto(esq), name: archivo.name }); await olvidarCopia({ table: 'vuelos', id: vuelo.id, field: 'manifiesto_archivo' }); }
     }, 'Vuelo actualizado con el manifiesto.');
     if (ok) await onListo();
   };
@@ -261,7 +261,7 @@ export function NuevoDesdeManifiesto({
       if (archivo) {
         setProgreso('Guardando el archivo del manifiesto…');
         try {
-          await cortex.files.upload(archivo, { table: 'vuelos', id: vueloId, field: campoManifiesto(esq), name: archivo.name });
+          { await cortex.files.upload(archivo, { table: 'vuelos', id: vueloId, field: campoManifiesto(esq), name: archivo.name }); await olvidarCopia({ table: 'vuelos', id: vueloId, field: 'manifiesto_archivo' }); }
         } catch (er) {
           malas.push(`Archivo: ${mensajeDe(er)}`);
         }

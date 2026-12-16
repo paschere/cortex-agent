@@ -95,4 +95,60 @@ describe('gdrive.upload_file', () => {
     const r = await run(ctx({ readStoredFile: async () => null }));
     expect(r.files[0]).toMatchObject({ status: 'failed' });
   });
+
+  describe('subcarpetas', () => {
+    /** Un Drive de mentira: carpetas por padre y lo que se fue creando. */
+    function drive(inicial: Record<string, Array<{ id: string; name: string }>> = {}) {
+      const hijos = { ...inicial };
+      const creadas: string[] = [];
+      const subidas: Array<{ parents: string[] }> = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL, init?: RequestInit) => {
+          const url = new URL(String(input));
+          if (url.href.includes('uploadType=resumable')) {
+            subidas.push(JSON.parse(String(init?.body)));
+            return new Response('', { status: 200, headers: { location: 'https://up/session' } });
+          }
+          if (url.host === 'up') return json({ id: 'D9', name: 'AWB.pdf' });
+          if (init?.method === 'POST') {
+            const b = JSON.parse(String(init.body)) as { name: string; parents: string[] };
+            const f = { id: `N${creadas.length + 1}`, name: b.name };
+            creadas.push(b.name);
+            const padre = b.parents[0] as string;
+            hijos[padre] = [...(hijos[padre] ?? []), f];
+            return json(f);
+          }
+          const q = url.searchParams.get('q');
+          if (q?.includes('mimeType'))
+            return json({ files: hijos[q.split("'")[1] as string] ?? [] });
+          if (q) return json({ files: [] });
+          return json(folder);
+        }),
+      );
+      return { creadas, subidas };
+    }
+
+    it('crea las que faltan, en orden, y sube a la última', async () => {
+      const d = drive();
+      const r = await run(ctx(), { subfolders: ['2026', '2026-12', '2026-12-15 LA 8044'] });
+      expect(d.creadas).toEqual(['2026', '2026-12', '2026-12-15 LA 8044']);
+      expect(d.subidas[0]?.parents).toEqual(['N3']);
+      expect(r).toMatchObject({ folderName: '2026-12-15 LA 8044', createdFolders: d.creadas });
+      expect(r.folderLink).toBe('https://drive.google.com/drive/folders/N3');
+    });
+
+    it('la segunda vez reutiliza la misma carpeta, aunque esté escrita distinto', async () => {
+      const d = drive({ F1: [{ id: 'A', name: '2026-12-15 la-8044' }] });
+      await run(ctx(), { subfolders: ['2026-12-15 LA 8044'] });
+      expect(d.creadas).toEqual([]);
+      expect(d.subidas[0]?.parents).toEqual(['A']);
+    });
+
+    it('un nombre parecido no sirve: LA 804 no cae en LA 8044', async () => {
+      const d = drive({ F1: [{ id: 'A', name: 'LA 8044' }] });
+      await run(ctx(), { subfolders: ['LA 804'] });
+      expect(d.creadas).toEqual(['LA 804']);
+    });
+  });
 });

@@ -153,6 +153,7 @@ export interface Vuelo {
   estadoDocumental: string;
   inconsistencias: number;
   manifiestoArchivo: Archivo[];
+  manifiestoDrive: string;
   /** Asignación a operarios (campos nuevos): refs separados por coma y nombres para leer. */
   asignadosIds: string[];
   asignados: string;
@@ -209,6 +210,7 @@ export function aVuelo(r: SdkRow): Vuelo {
     estadoDocumental: T(v.estado_documental),
     inconsistencias: N(v.inconsistencias),
     manifiestoArchivo: archivos(v.manifiesto_archivo),
+    manifiestoDrive: T(v.manifiesto_drive),
     asignadosIds: refsDe(v.asignados_ids),
     asignados: T(v.asignados),
   };
@@ -491,6 +493,7 @@ export interface Prealerta {
   estadoCruce: string;
   guiaNorm: string;
   documento: Archivo[];
+  enDrive: string;
   canal: string;
   creada: string;
 }
@@ -513,6 +516,7 @@ export function aPrealerta(r: SdkRow): Prealerta {
     estadoCruce: T(v.estado_cruce),
     guiaNorm: T(v.guia_normalizada),
     documento: archivos(v.documento),
+    enDrive: T(v.enlace_drive),
     canal: T(v.canal),
     creada: r.created_at,
   };

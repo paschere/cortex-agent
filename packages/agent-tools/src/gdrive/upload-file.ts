@@ -4,9 +4,12 @@ import { z } from 'zod';
 import { missingAccountHint } from '../google/account-hint';
 import { googleAccountParam } from '../google/account-param';
 import { registerTool } from '../index';
+import type { ToolContext } from '../types';
 import { withGoogleAccount } from '../integrations';
 import { parseFileValue } from '../trackers/schema';
-import { driveGet, driveUploadFile } from './client';
+import { driveCreateFolder, driveGet, driveUploadFile } from './client';
+import { listSubfolders } from './find-folder';
+import { type FolderRef, cleanLevels, compact } from './folder-match';
 
 /**
  * SUBIR A DRIVE UN ARCHIVO QUE YA ESTÁ EN CORTEX (el valor de un campo `file`).
@@ -29,7 +32,10 @@ import { driveGet, driveUploadFile } from './client';
  * archivos en tu Drive» (/api/integrations/google?preset=drive_write) y quien no
  * lo pulsa sigue con lectura. Nadie tiene que reconectar si no usa esto.
  *
- * Reglas: la carpeta tiene que existir (nunca se crea una), tiene que ser una
+ * Reglas: la carpeta de arriba tiene que existir (esa nunca se crea); debajo de
+ * ella sí se crean las subcarpetas que se pidan en `subfolders` y falten, para
+ * que un archivo por vuelo, cliente o mes no dependa de que alguien las haga a
+ * mano. Una subcarpeta con el mismo nombre se reutiliza. Tiene que ser una
  * carpeta donde quien conectó puede escribir, y subir dos veces el MISMO archivo
  * a la MISMA carpeta no duplica: la llave va en `appProperties` del archivo en
  * Drive, así que Drive mismo es el registro de qué se subió (con su id).
@@ -51,6 +57,36 @@ function esc(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
+/**
+ * Baja por `levels` desde una carpeta existente y crea lo que falte. Sólo se
+ * reutiliza una subcarpeta que se llame IGUAL (sin contar mayúsculas, tildes ni
+ * separadores): «LA 804» no puede caer en «LA 8044». Si hay dos iguales se usa la
+ * primera de la lista ordenada por id, siempre la misma.
+ */
+export async function ensureSubfolders(
+  ctx: ToolContext,
+  root: FolderRef,
+  levels: string[],
+): Promise<{ folder: FolderRef; created: string[] }> {
+  let current = root;
+  const created: string[] = [];
+  const same = async (parentId: string, name: string) =>
+    (await listSubfolders(ctx, parentId))
+      .filter((f) => compact(f.name) === compact(name))
+      .sort((a, b) => a.id.localeCompare(b.id))[0];
+  for (const level of cleanLevels(levels)) {
+    let next = await same(current.id, level);
+    if (!next) {
+      const made = await driveCreateFolder(ctx, { parentId: current.id, name: level });
+      created.push(level);
+      // Dos archivos del mismo vuelo pueden llegar a la vez: se vuelve a mirar y ambos usan la misma.
+      next = (await same(current.id, level)) ?? made;
+    }
+    current = next;
+  }
+  return { folder: current, created };
+}
+
 const fileOut = z.object({
   name: z.string(),
   driveFileId: z.string().nullable(),
@@ -62,7 +98,7 @@ const fileOut = z.object({
 export const gdriveUploadFile = registerTool({
   id: 'gdrive.upload_file',
   description:
-    'Save a file that is already in Cortex (the value of a `file` field of a table row: pass it exactly as stored, {url,name,mime,size} or the array of them) into an EXISTING Google Drive folder (folderId from gdrive.find_folder). Never creates folders. Uploading the same file to the same folder twice does nothing the second time (it reports already_there with the same Drive id/link), so it is safe to repeat. Needs the optional Drive write permission; if it is missing the error says how to grant it. Returns the Drive id and link of each file so you can write the link in the row. Requires confirmation in chat.',
+    'Save a file that is already in Cortex (the value of a `file` field of a table row: pass it exactly as stored, {url,name,mime,size} or the array of them) into an EXISTING Google Drive folder (folderId from gdrive.find_folder). That folder must already exist; below it, `subfolders` (one name per level, e.g. ["2026", "2026-12", "2026-12-15 LA 8044"]) are reused when they have the same name and created when missing. Uploading the same file to the same folder twice does nothing the second time (it reports already_there with the same Drive id/link), so it is safe to repeat. Needs the optional Drive write permission; if it is missing the error says how to grant it. Returns the Drive id and link of each file, and the link of the final folder, so you can write the link in the row. Requires confirmation in chat.',
   inputSchema: z.object({
     folderId: z
       .string()
@@ -70,6 +106,11 @@ export const gdriveUploadFile = registerTool({
       .min(5)
       .max(120)
       .describe('Drive folder id (from gdrive.find_folder)'),
+    subfolders: z
+      .array(z.string().trim().min(1).max(120))
+      .max(6)
+      .default([])
+      .describe('Subfolders below folderId, outermost first; missing ones are created'),
     file: z
       .unknown()
       .describe('The file field value: {url,name,mime,size}, a JSON string of it, or an array'),
@@ -84,6 +125,8 @@ export const gdriveUploadFile = registerTool({
   }),
   outputSchema: z.object({
     folderName: z.string(),
+    folderLink: z.string().nullable(),
+    createdFolders: z.array(z.string()),
     files: z.array(fileOut),
     summary: z.string(),
   }),
@@ -104,22 +147,28 @@ export const gdriveUploadFile = registerTool({
     if (!ctx.readStoredFile)
       throw new ValidationError('Aquí no puedo leer los archivos guardados en Cortex.');
 
-    const folder = await driveGet<{
+    const base = await driveGet<{
       id: string;
       name: string;
+      webViewLink?: string;
       mimeType: string;
       trashed?: boolean;
       capabilities?: { canAddChildren?: boolean };
     }>(ctx, `/files/${encodeURIComponent(input.folderId)}`, {
-      fields: 'id,name,mimeType,trashed,capabilities(canAddChildren)',
+      fields: 'id,name,webViewLink,mimeType,trashed,capabilities(canAddChildren)',
       supportsAllDrives: 'true',
     });
-    if (folder.mimeType !== FOLDER_MIME || folder.trashed)
+    if (base.mimeType !== FOLDER_MIME || base.trashed)
       throw new ValidationError('Ese id no es una carpeta de Drive disponible.');
-    if (folder.capabilities?.canAddChildren === false)
+    if (base.capabilities?.canAddChildren === false)
       throw new ValidationError(
-        `No tienes permiso para agregar archivos en «${folder.name}»; pide acceso de editor a esa carpeta.`,
+        `No tienes permiso para agregar archivos en «${base.name}»; pide acceso de editor a esa carpeta.`,
       );
+    const { folder, created } = await ensureSubfolders(ctx, base, input.subfolders ?? []);
+    const folderLink =
+      folder.id === base.id
+        ? (base.webViewLink ?? null)
+        : `https://drive.google.com/drive/folders/${folder.id}`;
 
     const files: Array<z.infer<typeof fileOut>> = [];
     for (const ref of refs) {
@@ -181,6 +230,8 @@ export const gdriveUploadFile = registerTool({
     const bad = files.filter((f) => f.status === 'failed').length;
     return {
       folderName: folder.name,
+      folderLink,
+      createdFolders: created,
       files,
       summary: `En «${folder.name}»: ${up} subido${up === 1 ? '' : 's'}, ${there} ya estaba${there === 1 ? '' : 'n'}${bad ? `, ${bad} con error` : ''}.`,
     };

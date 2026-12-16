@@ -27,13 +27,19 @@ export function writableFields(writes: AskWrites, fields: AskFieldInfo[]): Set<s
 }
 
 const MAX_CELL = 400;
+/** Un archivo va entero: es JSON con una dirección firmada y cortado no sirve para nada. */
+const MAX_FILE_CELL = 8000;
 
 /** La fila como líneas «Etiqueta (llave): valor» para el contexto del modelo. */
 export function describeRow(values: Values, fields: AskFieldInfo[]): string {
   const lines = fields.map((f) => {
     const v = values[f.key];
     const text =
-      v === undefined || v === null || v === '' ? '(vacío)' : String(v).slice(0, MAX_CELL);
+      v === undefined || v === null || v === ''
+        ? '(vacío)'
+        : f.type === 'file'
+          ? (typeof v === 'string' ? v : JSON.stringify(v)).slice(0, MAX_FILE_CELL)
+          : String(v).slice(0, MAX_CELL);
     return `- ${f.label} (${f.key}): ${text}`;
   });
   return lines.join('\n');
@@ -74,7 +80,7 @@ export function buildAskUserPrompt(i: AskPromptInput): string {
   }
   if (i.allow?.length)
     parts.push(
-      `PUEDES USAR SIN APROBACIÓN, y sólo si la instrucción lo pide: ${i.allow.map((t) => t.replaceAll('.', '_')).join(', ')}. Con whatsapp_group_send manda un solo mensaje corto y humano; con gdrive_upload_file sube a una carpeta que ya exista (búscala antes con gdrive_find_folder; si no la encuentras o hay duda, NO subas y dilo). Ambas son seguras de repetir, pero no las repitas sin necesidad.`,
+      `PUEDES USAR SIN APROBACIÓN, y sólo si la instrucción lo pide: ${i.allow.map((t) => t.replaceAll('.', '_')).join(', ')}. Con whatsapp_group_send manda un solo mensaje corto y humano; con gdrive_upload_file sube a una carpeta que ya exista (búscala antes con gdrive_find_folder; si no la encuentras o hay duda, NO subas y dilo); usa subfolders, que crea las que falten, sólo cuando la instrucción diga qué subcarpetas van. Ambas son seguras de repetir, pero no las repitas sin necesidad.`,
     );
   parts.push(`Hoy es ${i.today} (hora de Bogotá).`);
   return parts.join('\n\n');

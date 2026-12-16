@@ -20,7 +20,7 @@ import { INPUT } from './shared';
  */
 const ASK_ALLOWABLE_TOOLS = ['gdrive.upload_file', 'whatsapp.group_send'] as const;
 const ASK_ALLOW_LABEL: Record<(typeof ASK_ALLOWABLE_TOOLS)[number], string> = {
-  'gdrive.upload_file': 'Guardar archivos en una carpeta de Drive que ya existe',
+  'gdrive.upload_file': 'Guardar archivos en una carpeta de Drive y crear sus subcarpetas',
   'whatsapp.group_send': 'Escribir en un grupo de WhatsApp habilitado',
 };
 
@@ -243,7 +243,7 @@ export function AskCortexEditor({
               {ASK_ALLOW_LABEL[tool]}
               <span className="block text-micro text-ink-muted">
                 {tool === 'gdrive.upload_file'
-                  ? 'Necesita el permiso de escritura de Drive de quien creó la regla. Nunca crea carpetas y no duplica archivos.'
+                  ? 'Necesita el permiso de escritura de Drive de quien creó la regla. La carpeta principal tiene que existir; dentro de ella crea las subcarpetas que pida la instrucción. No duplica archivos.'
                   : 'Solo grupos con «Permitir mensajes de Cortex», con topes por hora y por día. El número no usa la API oficial: úsalo con poco volumen.'}
               </span>
             </span>

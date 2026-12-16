@@ -22,7 +22,7 @@ interface Item {
 
 const PANTALLAS: [string, string][] = [
   ['tablero', 'Tablero'], ['bandeja', 'Bandeja documental'], ['asignar', 'Asignar'], ['prealertas', 'Prealertas'], ['vuelos', 'Vuelos'],
-  ['tramites', 'Trámites DIAN'], ['aprobar', 'Por aprobar'], ['eventos', 'Eventos'], ['indicadores', 'Indicadores'], ['costos', 'Costos'], ['torre', 'Torre de control'],
+  ['tramites', 'Trámites DIAN'], ['documentos', 'Documentos'], ['aprobar', 'Por aprobar'], ['eventos', 'Eventos'], ['indicadores', 'Indicadores'], ['costos', 'Costos'], ['torre', 'Torre de control'],
 ];
 
 const go = (screen: string, prefill?: Record<string, string | number>) => void cortex.nav.go({ screen, prefill }).catch(() => undefined);

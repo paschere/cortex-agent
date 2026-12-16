@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { Pencil, Plane, Plus, Search } from 'lucide-react';
+import { CalendarClock, ChevronRight, FileText, Pencil, Plus, Search } from 'lucide-react';
 import { traerTodo, useCarga, useRol } from '../lib/datos';
 import { N, fechaHora } from '../lib/formato';
 import { normNombre } from '../lib/manifiesto';
-import { DESDE, ESQUEMA_VACIO, REQUERIDO, TONO_TRAMITE, aPlazo, aTramite, esActivo, faltantesDe, hayTabla, leerEsquema, puedeEditarDoc, semaforo, useAhora } from '../lib/documental';
+import { DESDE, ESQUEMA_VACIO, REQUERIDO, aPlazo, aTramite, esActivo, faltantesDe, hayTabla, leerEsquema, puedeEditarDoc, semaforo, useAhora } from '../lib/documental';
 import type { Plazo, Tramite } from '../lib/documental';
-import { CuentaRegresiva, FaltaAplicar, porVencimiento } from '../lib/PiezasDoc';
-import { Boton, Campo, Chip, ErrorCaja, Estado, Hoja, Metrica, Numero, Pantalla, Segmentos, Tarjeta, confirmar, useOperacion } from '../lib/ui';
+import { FaltaAplicar, porVencimiento } from '../lib/PiezasDoc';
+import { Filtros, Pliegue } from '../lib/Calma';
+import { Boton, Campo, Chip, ErrorCaja, Estado, Hoja, Numero, Pantalla, Segmentos, confirmar, useOperacion } from '../lib/ui';
 
 /**
  * TRÁMITES — todos los trámites de la DIAN de todos los vuelos con semáforo y cuenta regresiva,
@@ -51,13 +52,12 @@ export default function Tramites() {
   const todos = data?.tramites ?? [];
   const estado = (t: Tramite) => semaforo(t, ahora, horasAviso(t));
   const vencidos = todos.filter((t) => esActivo(t) && estado(t).vencido);
-  const porVencer = todos.filter((t) => esActivo(t) && estado(t).porVencer);
   const activos = todos.filter(esActivo);
   const presentados = todos.filter((t) => t.estado === 'Presentado');
 
   const lista = useMemo(() => {
     const qn = normNombre(q);
-    const base = filtro === 'activos' ? activos : filtro === 'vencidos' ? vencidos : filtro === 'presentados' ? presentados : todos;
+    const base = qn ? todos : filtro === 'activos' ? activos : filtro === 'vencidos' ? vencidos : filtro === 'presentados' ? presentados : todos;
     return base.filter((t) => !qn || normNombre(`${t.vuelo} ${t.tramite} ${t.radicado}`).includes(qn)).sort(filtro === 'presentados' || filtro === 'todos' ? (a, b) => (b.venceMs ?? 0) - (a.venceMs ?? 0) : porVencimiento);
     // biome-ignore lint/correctness/useExhaustiveDependencies: depende de `ahora` a través de los filtros.
   }, [todos, filtro, q, ahora]);
@@ -65,120 +65,78 @@ export default function Tramites() {
   return (
     <Pantalla
       activa="tramites"
-      titulo="Trámites DIAN"
-      sub="Qué hay que presentar, de qué vuelo y cuánto falta. Cortex no envía nada a la DIAN: tú lo cargas en MUISCA."
+      titulo="DIAN"
+      sub={data ? (activos.length ? `${activos.length} por presentar${vencidos.length ? `, ${vencidos.length} ${vencidos.length === 1 ? 'ya vencido' : 'ya vencidos'}` : ''}. Los presentas tú en MUISCA` : 'Nada por presentar ahora') : 'Lo que hay que presentar y cuánto falta'}
     >
       <FaltaAplicar faltan={faltan} />
 
-      <div className="oc-kpis">
-        <Metrica etiqueta="Vencidos" valor={vencidos.length} tono={vencidos.length ? 'bad' : undefined} />
-        <Metrica etiqueta="Por vencer" valor={porVencer.length} tono={porVencer.length ? 'warn' : undefined} pista="Dentro de su ventana de aviso" />
-        <Metrica etiqueta="Activos" valor={activos.length} tono="info" />
-        <Metrica etiqueta="Presentados" valor={presentados.length} tono="good" />
+      <div className="dc-buscar">
+        <Search size={18} aria-hidden="true" />
+        <input type="search" placeholder="Vuelo, trámite o radicado" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar un trámite" />
       </div>
+      {q.trim() ? null : (
+        <Filtros
+          valor={filtro}
+          onChange={setFiltro}
+          opciones={[
+            { id: 'activos', texto: 'Por presentar', n: activos.length },
+            { id: 'vencidos', texto: 'Vencidos', n: vencidos.length },
+            { id: 'presentados', texto: 'Presentados', n: presentados.length },
+            { id: 'todos', texto: 'Todos', n: todos.length },
+          ]}
+        />
+      )}
 
-      <div className="oc-sec">
-        <div className="oc-form" style={{ marginBottom: 14 }}>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Segmentos
-              valor={filtro}
-              onChange={setFiltro}
-              opciones={[
-                { id: 'activos', texto: 'Activos' },
-                { id: 'vencidos', texto: 'Vencidos' },
-                { id: 'presentados', texto: 'Presentados' },
-                { id: 'todos', texto: 'Todos' },
-              ]}
-            />
-            <div style={{ flex: '1 1 200px', position: 'relative', maxWidth: 340 }}>
-              <input type="search" placeholder="Buscar vuelo, trámite o radicado" value={q} onChange={(e) => setQ(e.target.value)} style={{ paddingLeft: 38 }} />
-              <Search size={16} style={{ position: 'absolute', left: 12, top: 15, color: 'var(--suave)' }} />
-            </div>
-          </div>
-        </div>
-
-        <Estado
-          cargando={loading}
-          error={error}
-          vacio={!lista.length}
-          tituloVacio={filtro === 'vencidos' ? 'Nada vencido' : 'No hay trámites con ese filtro'}
-          textoVacio={<p>Los trámites se crean solos cuando un vuelo aterriza o termina el descargue.</p>}
-          reintentar={() => void refresh()}
-        >
-          <ul className="oc-lista">
-            {lista.map((t) => {
-              const s = estado(t);
-              return (
-                <li key={t.id} className={`oc-item ${s.vencido ? 'bad' : s.porVencer ? 'hot' : ''}`}>
-                  <div className="oc-item-top">
-                    <span>
-                      <strong>{t.tramite}</strong> <span className="oc-sub">· {t.vuelo || 'Sin vuelo'}</span>
-                    </span>
-                    <span className="oc-chips">
-                      <CuentaRegresiva t={t} ahora={ahora} avisarHoras={horasAviso(t)} />
-                      <Chip tono={s.vencido && esActivo(t) ? 'bad' : TONO_TRAMITE[t.estado] ?? 'neutral'}>{s.vencido && esActivo(t) ? 'Vencido' : t.estado}</Chip>
-                    </span>
-                  </div>
-                  <div className="oc-meta">
-                    {t.desdeEvento ? <span>Desde: {t.desdeEvento}</span> : null}
-                    {t.inicio ? <span>Inicio {fechaHora(t.inicio)}</span> : null}
-                    {t.vence ? <span>Vence {fechaHora(t.vence)}</span> : null}
-                    {t.radicado ? <span>Radicado {t.radicado}</span> : null}
-                    {t.presentadoPor ? <span>Presentó {t.presentadoPor}</span> : null}
-                  </div>
-                  <div className="oc-btns">
-                    {t.vueloId ? (
-                      <Boton chico onClick={() => irA('vuelo', { vuelo: t.vueloId, tab: 'tramites' })} icono={<Plane size={15} />}>
-                        {esActivo(t) && puede ? 'Preparar' : 'Abrir vuelo'}
-                      </Boton>
-                    ) : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </Estado>
-      </div>
+      <Estado
+        cargando={loading}
+        error={error}
+        vacio={!lista.length}
+        tituloVacio={q.trim() ? 'No encontré ese trámite' : filtro === 'vencidos' ? 'Nada vencido' : filtro === 'activos' ? 'Nada por presentar' : 'No hay trámites aquí'}
+        textoVacio={<p>Aparecen solos, con su plazo, cuando un vuelo aterriza o termina el descargue.</p>}
+        reintentar={() => void refresh()}
+      >
+        <ul className="cm-ficha cm-vuelos" style={{ marginTop: 14 }}>
+          {lista.map((t) => {
+            const s = estado(t);
+            const act = esActivo(t);
+            return (
+              <li key={t.id}>
+                <button type="button" className="cm-vuelo dc-tr" disabled={!t.vueloId} onClick={() => irA('vuelo', { vuelo: t.vueloId, tab: 'dian' })}>
+                  <span className={`cm-ic ${act ? (s.vencido ? 'bad' : s.porVencer ? 'warn' : 'info') : 'good'}`}><FileText size={18} /></span>
+                  <span className="cm-dos">
+                    <b>{t.vuelo || 'Sin vuelo'}</b>
+                    <span className="dc-largo">{t.tramite}</span>
+                  </span>
+                  <span className={`cm-va ${act ? (s.vencido ? 'bad' : s.porVencer ? 'warn' : '') : 'good'}`}>
+                    <b>{s.texto}</b>
+                    <span className="oc-sub">{act ? (t.vence ? `Vence ${fechaHora(t.vence)}` : '') : [t.radicado ? `Radicado ${t.radicado}` : '', t.presentadoPor].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className="cm-dos cm-quien"><b>{act && puede ? (t.borrador.trim() ? 'Presentar' : 'Preparar') : 'Ver'}</b></span>
+                  <ChevronRight size={18} aria-hidden="true" color="#8b8b93" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Estado>
 
       {hayTabla(esq, 'plazos_dian') ? (
-        <div className="oc-sec">
-          <h2>Plazos configurables</h2>
-          <Tarjeta
-            derecha={
-              puede ? (
-                <Boton chico onClick={() => setPlazo('nuevo')} icono={<Plus size={15} />}>
-                  Nuevo plazo
-                </Boton>
-              ) : undefined
-            }
-            titulo={`${data?.plazos.length ?? 0} plazos`}
-          >
-            {!data?.plazos.length ? (
-              <p className="oc-sub">Todavía no hay plazos. Sin ellos no se crean trámites.</p>
-            ) : (
-              <ul className="oc-lista">
-                {data.plazos.map((p) => (
-                  <li key={p.id} className="oc-item">
-                    <div className="oc-item-top">
-                      <strong>{p.tramite}</strong>
-                      <span className="oc-chips">
-                        <Chip tono={p.activo ? 'good' : 'quiet'}>{p.activo ? 'Activo' : 'Apagado'}</Chip>
-                        {puede ? <Boton chico tono="suave" aria-label="Editar plazo" onClick={() => setPlazo(p)} icono={<Pencil size={15} />} /> : null}
-                      </span>
-                    </div>
-                    <div className="oc-meta">
-                      <span>
-                        {p.horas} h desde «{p.desde || '—'}»
-                      </span>
-                      <span>Aviso {p.avisarHorasAntes} h antes</span>
-                    </div>
-                    {p.descripcion ? <p className="oc-sub">{p.descripcion}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Tarjeta>
-        </div>
+        <Pliegue titulo="Los plazos de cada trámite" icono={<CalendarClock size={18} />} nota={data ? (data.plazos.length ? String(data.plazos.length) : 'Sin plazos no se crean trámites') : undefined}>
+          <ul className="cm-ficha dc-lista">
+            {(data?.plazos ?? []).map((p) => (
+              <li key={p.id}>
+                <span className="cm-tx">
+                  <b>{p.tramite}</b>
+                  <span>{p.horas} horas desde: {(p.desde || '—').toLowerCase()}. Avisa {p.avisarHorasAntes} horas antes</span>
+                  {p.descripcion ? <span>{p.descripcion}</span> : null}
+                </span>
+                {p.activo ? null : <Chip tono="quiet">Apagado</Chip>}
+                {puede ? <Boton chico onClick={() => setPlazo(p)} icono={<Pencil size={14} />}>Cambiar</Boton> : null}
+              </li>
+            ))}
+            {puede ? <li><Boton chico onClick={() => setPlazo('nuevo')} icono={<Plus size={15} />}>Agregar un plazo</Boton></li> : null}
+          </ul>
+        </Pliegue>
       ) : null}
 
       {plazo ? (

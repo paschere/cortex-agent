@@ -170,6 +170,7 @@ export interface Tramite {
   presentadoEn: string;
   radicado: string;
   soporte: Archivo[];
+  enDrive: string;
   borrador: string;
   notas: string;
 }
@@ -190,6 +191,7 @@ export function aTramite(r: SdkRow): Tramite {
     presentadoEn: T(v.presentado_en),
     radicado: T(v.numero_radicado),
     soporte: archivos(v.soporte),
+    enDrive: T(v.enlace_drive),
     borrador: T(v.borrador),
     notas: T(v.notas),
   };
@@ -307,9 +309,16 @@ export interface FilaCruce {
 const difiere = (a: number | null, b: number | null): boolean => a !== null && b !== null && a > 0 && b > 0 && Math.abs(a - b) > Math.max(0.5, Math.max(a, b) * 0.005);
 const dato = (n: number): number | null => (n > 0 ? n : null);
 
+/** La guía se marcó como que no llegó (cero kilos y cero piezas). */
+export const noLlego = (g: Guia): boolean => g.kilosRec === 0 && !g.piezasRec;
+/** Guías de un vuelo ya contado de las que nadie ha dicho qué llegó. */
+export const sinConfirmar = (guias: Guia[], vuelo: Vuelo): Guia[] => (['Recibido', 'Cerrado'].includes(vuelo.estado) ? guias.filter((g) => g.kilosRec === null && g.piezasRec === null) : []);
+
 /**
  * Cruza por número de guía (normalizado): prealerta ↔ manifiesto (las guías del vuelo) ↔ recibido.
- * «Recibido» solo cuenta si hay datos; falta recibido solo se marca cuando el vuelo ya se recibió.
+ * Solo se compara lo que existe: en plataforma se cuenta el total del vuelo, así que mientras nadie diga
+ * qué llegó de cada guía, eso es «sin confirmar» (ver `sinConfirmar`), no un faltante. Igual con las
+ * prealertas: si nadie anunció carga, las guías no «sobran».
  */
 export function cruzarTresVias(prealertas: Prealerta[], guias: Guia[], vuelo: Vuelo): FilaCruce[] {
   const filas = new Map<string, { pre: Prealerta | null; g: Guia | null }>();
@@ -324,7 +333,8 @@ export function cruzarTresVias(prealertas: Prealerta[], guias: Guia[], vuelo: Vu
     if (!k) continue;
     filas.set(k, { pre: filas.get(k)?.pre ?? null, g });
   }
-  const recibido = ['Recibido', 'Cerrado'].includes(vuelo.estado);
+  const recibido = ['Recibido', 'Cerrado'].includes(vuelo.estado) && guias.some((g) => g.kilosRec !== null || g.piezasRec !== null);
+  const huboPrealertas = prealertas.some((p) => p.estado !== 'Duplicada');
   const out: FilaCruce[] = [];
   for (const [clave, { pre, g }] of filas) {
     const notas: string[] = [];
@@ -338,7 +348,7 @@ export function cruzarTresVias(prealertas: Prealerta[], guias: Guia[], vuelo: Vu
     if (pre && !g) {
       estado = 'Faltante';
       notas.push('Está prealertada pero no viene en el manifiesto');
-    } else if (g && !pre) {
+    } else if (g && !pre && huboPrealertas) {
       estado = 'Sobrante';
       notas.push('Viene en el manifiesto pero no estaba prealertada');
     } else {
@@ -351,6 +361,11 @@ export function cruzarTresVias(prealertas: Prealerta[], guias: Guia[], vuelo: Vu
       if (recibido && kilosRec === null && piezasRec === null) {
         estado = estado === 'Coincide' ? 'Faltante' : estado;
         notas.push('No se registró lo recibido');
+      }
+      if (noLlego(g)) {
+        estado = 'Faltante';
+        notas.length = 0;
+        notas.push('Viene en el manifiesto pero no llegó');
       }
     }
     if (estado === 'Coincide' && notas.length) estado = 'Diferencia';
@@ -478,6 +493,7 @@ export function textoInforme(vuelo: Vuelo, filas: FilaCruce[], tramite = 'Inform
     '',
     `Guías cruzadas: ${r.total} · coinciden ${r.coinciden} · faltantes ${r.faltantes} · sobrantes ${r.sobrantes} · diferencias ${r.diferencias}`,
     '',
+    filas.some((f) => f.g && f.kilosRec === null && f.piezasRec === null) ? 'OJO: hay guías sin confirmar qué llegó. Confírmalas antes de presentar.' : '',
     r.inconsistencias ? 'Inconsistencias encontradas:' : 'No se encontraron inconsistencias.',
   ].filter((x, i, a) => x !== '' || a[i - 1] !== '');
   for (const f of filas.filter((x) => x.estado !== 'Coincide')) {

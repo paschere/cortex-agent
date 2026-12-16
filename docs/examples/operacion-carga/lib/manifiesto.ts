@@ -197,11 +197,16 @@ export function prealertasDelVuelo(todas: Prealerta[], numeroVuelo: string, fech
   });
 }
 
+/** «4.100» escrito a mano en Colombia son cuatro mil cien, no 4,1. */
+export const sinMiles = (s: string): string => (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s.trim()) ? s.trim().replace(/\./g, '') : s);
+
 /** Texto pegado («guía [piezas] [kilos]» por línea) → renglones como si vinieran del escaneo. */
 export function desdeTexto(texto: string): Record<string, string | number>[] {
   const out: Record<string, string | number>[] = [];
   for (const linea of texto.split(/\r?\n/)) {
-    const partes = linea.trim().split(/[\t;,]+|\s{2,}/).map((s) => s.trim()).filter(Boolean);
+    // La coma sólo separa columnas si no hay otra cosa que las separe: «340,5» son 340 kilos y medio.
+    const sep = /\t|;|\s{2,}/.test(linea.trim()) ? /[\t;]+|\s{2,}|,\s+/ : /,\s/.test(linea.trim()) ? /,\s+/ : /,+/;
+    const partes = linea.trim().split(sep).map((s) => sinMiles(s.trim().replace(/,$/, ''))).filter(Boolean);
     if (!partes.length) continue;
     const [guia, a, b] = partes;
     const row: Record<string, string | number> = { guia: guia ?? '' };

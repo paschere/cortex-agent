@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { AlertTriangle, ArrowRight, ChevronRight, ClipboardCheck, Clock3, FileCheck2, Gauge, Inbox, Plane, PlaneLanding, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ClipboardCheck, Clock3, FileCheck2, Gauge, Inbox, Plane, PlaneLanding, RefreshCw, ShieldAlert } from 'lucide-react';
 import { RESPALDO_VIVO_MS, aAtencion, aEquipo, aEvento, aVuelo, traerTodo, useCarga, useRol } from '../lib/datos';
 import type { Atencion, Evento, Vuelo } from '../lib/datos';
 import { fechaCorta, fechaLarga, hhmm, kg } from '../lib/formato';
 import { hoyBogota, sumarDias } from '../lib/tiempo';
-import { PASOS, SIN_LLEGAR, marchaDe } from '../lib/marcha';
+import { SIN_LLEGAR, marchaDe } from '../lib/marcha';
+import { FilaVuelo } from '../lib/FilaVuelo';
 import { Filtros, Piden, Pliegue, Titulo } from '../lib/Calma';
 import type { Pide } from '../lib/Calma';
 import { Pista } from '../lib/Piezas';
@@ -361,41 +362,3 @@ export default function Tablero() {
 }
 
 type Filtro = 'todos' | 'en' | 'vienen' | 'atrasados' | 'listos';
-
-function FilaVuelo({ v, ahora, anterior, tramite, equipos }: { v: Vuelo; ahora: number; anterior?: boolean; tramite?: Tramite; equipos: number }) {
-  const m = marchaDe(v, ahora);
-  const x = tramite ? semaforo(tramite, ahora) : null;
-  const quien = v.atendidoPor || v.asignados;
-  const llego = v.llegadaHora && !SIN_LLEGAR.includes(v.estado);
-  const cambio = !llego && v.hora && v.horaActual && hhmm(v.hora) !== hhmm(v.horaActual);
-  return (
-    <li>
-      <button type="button" className="cm-vuelo" onClick={() => irA('vuelo', { vuelo: v.id })}>
-        <span className="cm-hora">
-          {hhmm(llego ? v.llegadaHora : v.horaActual) || '—'}
-          <small>{anterior ? fechaCorta(v.fecha) : llego ? 'llegó' : cambio ? <s>{hhmm(v.hora)}</s> : 'estimada'}</small>
-        </span>
-        <span className="cm-dos">
-          <b>{v.numero}</b>
-          <span>{[v.aerolinea, v.origen].filter(Boolean).join(' · ')}</span>
-        </span>
-        <span className={`cm-va ${m.tono}`}>
-          <b>{m.frase}</b>
-          {m.pasos[0] ? (
-          <span className="cm-pasos" role="img" aria-label={PASOS.map((p, i) => `${p}: ${m.pasos[i] === 1 ? 'sí' : m.pasos[i] ? 'en eso' : 'no'}`).join(', ')}>
-            {m.pasos.map((p, i) => (
-              <i key={PASOS[i]} className={p === 1 ? 'si' : p ? 'va' : ''} style={p && p < 1 ? { ['--p' as string]: `${Math.round(p * 100)}%` } : undefined} />
-            ))}
-          </span>
-          ) : null}
-        </span>
-        <span className="cm-dos cm-quien">
-          <b>{quien || (SIN_LLEGAR.includes(v.estado) ? 'Sin asignar' : '')}</b>
-          <span>{[v.palletsEsp ? `${v.palletsEsp} pallets` : kg(v.kilosEsp), equipos ? `${equipos} ${equipos === 1 ? 'equipo' : 'equipos'}` : ''].filter(Boolean).join(' · ')}</span>
-          {x && (x.vencido || x.porVencer) ? <span className={`cm-dian ${x.vencido ? 'bad' : ''}`}>DIAN: {x.texto.toLowerCase()}</span> : null}
-        </span>
-        <ChevronRight size={18} aria-hidden="true" color="#8b8b93" />
-      </button>
-    </li>
-  );
-}

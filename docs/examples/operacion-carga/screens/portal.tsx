@@ -1,3 +1,4 @@
+import { Ayuda } from '../lib/Ayuda';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent } from 'react';
 import { cortex } from '@cortex/app-sdk';
@@ -105,6 +106,7 @@ export default function Portal() {
             <h1>Mis prealertas</h1>
             {cliente ? <p className="pc-sub">{cliente}</p> : null}
           </div>
+          <span className="pc-ayuda"><Ayuda de="portal" /></span>
         </header>
 
         {error && !lista ? <ErrorCaja mensaje={error} reintentar={() => void refrescar()} /> : null}

@@ -7,6 +7,7 @@ import type { Archivo } from './datos';
 import { esImagen } from './datos';
 import { reducirImagen } from './archivos';
 import { Sparkline } from './graficos';
+import { Ayuda, hayGuia } from './Ayuda';
 import { BarraComandos } from './Comandos';
 import { textoHace, useVivo } from './vivo';
 import { esEncolado, subirSS } from './enVivo';
@@ -51,6 +52,7 @@ const SECCIONES: Record<string, { id: string; titulo: string }[]> = {
     { id: 'prealertas', titulo: 'Prealertas' },
     { id: 'vuelos', titulo: 'Vuelos' },
     { id: 'tramites', titulo: 'DIAN' },
+    { id: 'documentos', titulo: 'Documentos' },
   ],
   gerencia: [
     { id: 'tablero', titulo: 'Vuelos de hoy' },
@@ -98,7 +100,10 @@ export function Pantalla({
   children,
   activa,
   barra = true,
+  ayuda = activa,
 }: {
+  /** Qué guía de «Cómo funciona» muestra; sin decirlo, la de la sección activa. */
+  ayuda?: string;
   activa?: string;
   /** false: sin barra superior (pantallas dentro de otra). */
   barra?: boolean;
@@ -123,6 +128,7 @@ export function Pantalla({
               <Search size={15} /> Buscar <kbd>Ctrl K</kbd>
             </button>
             {acciones}
+            {hayGuia(ayuda) ? <Ayuda de={ayuda} /> : null}
           </div>
         </header>
         {children}
@@ -542,6 +548,14 @@ export async function confirmar(texto: string, etiqueta = 'Confirmar', peligro =
 }
 
 /** Sube una foto/archivo reduciéndola antes si es imagen grande. */
+/** Campo con la copia en Drive de cada archivo: al cambiar el archivo se vacía y Cortex la vuelve a guardar. */
+const COPIA: Record<string, string> = { 'vuelos.manifiesto_archivo': 'manifiesto_drive', 'prealertas.documento': 'enlace_drive', 'tramites_dian.soporte': 'enlace_drive', 'documentos_vuelo.archivo': 'enlace_drive' };
+
+export async function olvidarCopia(d: { table: string; id: string; field: string }): Promise<void> {
+  const copia = COPIA[`${d.table}.${d.field}`];
+  if (copia) await cortex.tables.update(d.table, d.id, { [copia]: '' }).catch(() => undefined);
+}
+
 export async function subirArchivo(
   file: File,
   destino: { table: string; id: string; field: string },
@@ -551,6 +565,7 @@ export async function subirArchivo(
   // `sinSenal`: si no hay red, la foto queda en la cola del aparato y se sube sola (id = localId de la fila que espera).
   if (opts.sinSenal) return esEncolado(await subirSS(f, { ...destino, name: f.name }));
   await cortex.files.upload(f, { ...destino, name: f.name });
+  await olvidarCopia(destino);
   return false;
 }
 

@@ -1460,3 +1460,70 @@ button.llegada {
     text-align: left;
   }
 }
+
+/* Cómo funciona */
+.modal.guia {
+  width: min(600px, 100%);
+}
+.guia-cab {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.guia h2 {
+  font-size: 22px;
+  margin: 0;
+}
+.guia-para {
+  font-size: 16px;
+  margin: 8px 0 20px;
+}
+.guia ol {
+  list-style: none;
+  counter-reset: guia;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.guia li {
+  counter-increment: guia;
+  position: relative;
+  padding-left: 40px;
+  display: grid;
+  gap: 2px;
+}
+.guia li::before {
+  content: counter(guia);
+  position: absolute;
+  left: 0;
+  width: 27px;
+  height: 27px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  background: var(--tinta);
+  color: var(--sobre-tinta);
+  font-size: 13px;
+  font-weight: 600;
+}
+.guia li b {
+  font-size: 15px;
+  line-height: 27px;
+}
+.guia li span {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--tinta-2);
+}
+.guia-solo {
+  background: var(--piso);
+  border-radius: 14px;
+  padding: 12px 15px;
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+.guia > .btn {
+  width: 100%;
+  justify-content: center;
+}

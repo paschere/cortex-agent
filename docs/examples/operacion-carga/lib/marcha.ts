@@ -26,7 +26,7 @@ export function marchaDe(v: Vuelo, ahora = Date.now()): Marcha {
     const min = minutosHasta(v.fecha, v.horaActual, ahora);
     const pasado = min !== null && min < -5;
     const tarde = v.estado === 'Demorado' || r >= 15 || (min !== null && min < -15);
-    const llega = min === null ? 'Sin hora de llegada' : pasado ? `Debió llegar hace ${minTxt(-min)}` : min < 12 * 60 ? `Llega en ${minTxt(Math.max(0, min))}` : `Llega el ${fechaCorta(v.fecha)}`;
+    const llega = min === null ? 'Sin hora de llegada' : pasado ? `Debió llegar hace ${minTxt(-min)}` : min < 1 ? 'Debe estar llegando' : min < 12 * 60 ? `Llega en ${minTxt(min)}` : `Llega el ${fechaCorta(v.fecha)}`;
     return { frase: r >= 15 ? `Demorado ${minTxt(r)}. ${llega}` : llega, tono: tarde ? (pasado ? 'bad' : 'warn') : '', pasos: [0, 0, 0, 0], tarde };
   }
   if (v.estado === 'Aterrizó') {

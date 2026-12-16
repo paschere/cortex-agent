@@ -607,7 +607,7 @@ function pendingSummaryBase(toolId: string, input: Record<string, unknown>): str
     case 'whatsapp_group_send':
       return `Escribir en el grupo de WhatsApp «${String(input.group ?? '').slice(0, 80)}»: «${String(input.text ?? '').slice(0, 120)}» — lo ve todo el grupo`;
     case 'gdrive_upload_file':
-      return `Guardar ${input.fileName ? `«${String(input.fileName).slice(0, 80)}»` : 'el archivo'} en la carpeta de Drive ${String(input.folderId ?? '').slice(0, 40)} — no crea carpetas`;
+      return `Guardar ${input.fileName ? `«${String(input.fileName).slice(0, 80)}»` : 'el archivo'} en la carpeta de Drive ${String(input.folderId ?? '').slice(0, 40)}${Array.isArray(input.subfolders) && input.subfolders.length ? `, en la subcarpeta «${input.subfolders.map(String).join(' / ').slice(0, 160)}» (se crea si no existe)` : ''}`;
     case 'projects_create':
       return input.fromDocument
         ? `Abrir un proyecto desde ${input.fromDocument}${input.tasksFromLines ? ', con una tarea por línea' : ''}`

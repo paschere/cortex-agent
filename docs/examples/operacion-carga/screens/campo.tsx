@@ -97,7 +97,7 @@ export default function EnCampo() {
   };
 
   return (
-    <Pantalla clase="campo" titulo={nombre ? `Hola, ${nombre.split(' ')[0]}` : 'Mi trabajo'}>
+    <Pantalla ayuda="campo" clase="campo" titulo={nombre ? `Hola, ${nombre.split(' ')[0]}` : 'Mi trabajo'}>
       <BarraSinSenal alVaciar={() => void refresh()} />
       <TurnoCampo miId={miRef} ocupadoEn={enCurso[0]?.vuelo} />
       {op.error ? <ErrorCaja mensaje={op.error} /> : null}

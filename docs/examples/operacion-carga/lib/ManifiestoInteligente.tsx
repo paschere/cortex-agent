@@ -7,7 +7,7 @@ import { TIPOS_GUIA } from './estados';
 import { N, kg, num } from './formato';
 import { desdeTexto, evaluar, faltantes, renglonDePrealerta, renglonesDe } from './manifiesto';
 import type { Cruce, EstadoCruce, Renglon } from './manifiesto';
-import { Boton, Chip, ErrorCaja, SelectorArchivo, Tabla, avisar, mensajeDe } from './ui';
+import { Boton, Chip, ErrorCaja, SelectorArchivo, Tabla, avisar, mensajeDe, olvidarCopia } from './ui';
 import type { Tono } from './estados';
 
 /**
@@ -175,7 +175,7 @@ export function ManifiestoInteligente({
     if (archivo && !docSubido.current && hechas.size) {
       setProgreso('Guardando el documento en el vuelo…');
       try {
-        await cortex.files.upload(archivo, { table: 'vuelos', id: vuelo.id, field: campoArchivo, name: archivo.name });
+        { await cortex.files.upload(archivo, { table: 'vuelos', id: vuelo.id, field: campoArchivo, name: archivo.name }); await olvidarCopia({ table: 'vuelos', id: vuelo.id, field: 'manifiesto_archivo' }); }
         docSubido.current = true;
       } catch (e) {
         malas.push(`Documento: ${mensajeDe(e)}`);

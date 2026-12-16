@@ -5,6 +5,7 @@ import { useLocations, cortex } from '@cortex/app-sdk';
 import { useQueryVivo } from '../lib/enVivo';
 import { Plane, Users, AlertTriangle, Clock, MapPin, RefreshCw } from 'lucide-react';
 import { hoyBogota, minutosHasta, minutosDesde, textoMinutos, texto } from '../lib/tiempo';
+import { Ayuda } from '../lib/Ayuda';
 import { Actualizado, BarraSuperior } from '../lib/ui';
 import { RadarPlataforma, posicionDe } from '../lib/PiezasCentro';
 import type { PosicionRadar } from '../lib/PiezasCentro';
@@ -109,6 +110,7 @@ export default function Torre() {
           <button className="btn" onClick={refrescar} aria-label="Actualizar">
             <RefreshCw size={16} /> Actualizar
           </button>
+          <Ayuda de="torre" />
         </div>
       </header>
 

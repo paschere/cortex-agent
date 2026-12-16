@@ -23,7 +23,7 @@ export const CONFIRMATION_NOTES: Record<string, string> = {
   'whatsapp.group_send':
     'Escribe en un grupo de WhatsApp desde el número de la empresa, solo en un grupo que un administrador habilitó. Lo ve todo el grupo (también quien no trabaja aquí) y no se puede borrar de sus teléfonos. El número no usa la API oficial: demasiados mensajes automáticos pueden hacer que WhatsApp lo bloquee.',
   'gdrive.upload_file':
-    'Copia el archivo a una carpeta de tu Google Drive que ya existe (no crea carpetas). Usa tu permiso de escritura en Drive; si lo repites no se duplica.',
+    'Copia el archivo a una carpeta de tu Google Drive que ya existe y, si se piden, crea dentro las subcarpetas que falten. Usa tu permiso de escritura en Drive; si lo repites no se duplica.',
   // Trámites web (migration 0087). The note has to say the two things that
   // make this different from every other write on the list: it happens on a
   // system nobody here administers, and with the company's own login.

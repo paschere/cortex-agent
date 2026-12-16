@@ -44,6 +44,7 @@ import {
 } from '../lib/datos';
 import { cop, dia, entero, hoyIso, kg, tarifaTxt, trmTxt, usd } from '../lib/formato';
 import { type Llegada, Llegadas, cargarLlegadas, pasarAManifiesto } from '../lib/llegadas';
+import { useAyuda } from '../lib/ayuda';
 import { Pegar, mensaje } from '../lib/pegar';
 import '../lib/tema.css';
 
@@ -676,6 +677,7 @@ export default function Prefactura() {
     return () => window.removeEventListener('keydown', tecla);
   });
 
+  const ayuda = useAyuda();
   const filtros: { id: Filtro; texto: string; n?: number }[] = [
     { id: 'todo', texto: 'Todo' },
     { id: 'aprobar', texto: 'Por aprobar', n: cuenta.aprobar },
@@ -736,8 +738,11 @@ export default function Prefactura() {
           >
             <Plus size={16} /> Nuevo manifiesto
           </button>
+          {ayuda.boton}
         </div>
       </header>
+
+      {ayuda.hoja}
 
       <div className="pegado" ref={pegado}>
         <label className="buscon entra">

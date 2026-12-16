@@ -41,7 +41,7 @@ export default function Eventos() {
   };
 
   return (
-    <Pantalla
+    <Pantalla ayuda="eventos"
       titulo="Eventos"
       sub="Comienzos y fines de recepción, tanqueos, equipos varados, daños y novedades."
       acciones={

@@ -1,9 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { BellRing, Check, ClipboardCopy, FileText, MessageCircle, Sparkles } from 'lucide-react';
-import type { Guia, Vuelo } from './datos';
-import { Adjuntos, Boton, Campo, Chip, ErrorCaja, Hoja, SelectorArchivo, Tabla, Tarjeta, avisar, confirmar, subirArchivo, useOperacion } from './ui';
-import { FaltaAplicar, CuentaRegresiva, porVencimiento } from './PiezasDoc';
+import { Check, ClipboardCopy, FileText, MessageCircle, PackageCheck, PackageX, Pencil, Plus, Sparkles } from 'lucide-react';
+import type { Guia, Prealerta, Vuelo } from './datos';
+import { Adjuntos, Boton, Campo, Chip, ErrorCaja, SelectorArchivo, Tabla, avisar, confirmar, subirArchivo, useOperacion } from './ui';
+import { Pliegue } from './Calma';
+import { CuentaRegresiva, FaltaAplicar, porVencimiento } from './PiezasDoc';
+import { fueraDeMargen } from './estados';
 import { hoyBogota } from './tiempo';
 import { fechaHora, hhmm, kg, num } from './formato';
 import { normNombre } from './manifiesto';
@@ -14,7 +17,6 @@ import {
   TIPOS_AVISO,
   TONO_AVISO,
   TONO_CRUCE_DOC,
-  TONO_TRAMITE,
   aplicarCruce,
   armarBorrador,
   asegurarTramites,
@@ -29,6 +31,7 @@ import {
   numeroWa,
   resumenCruce,
   semaforo,
+  sinConfirmar,
   soloExistentes,
   sugerirAvisos,
   textoPedirDocumentos,
@@ -37,221 +40,325 @@ import {
 import type { AvisoCliente, ClienteContacto, Esquema, FilaCruce, Plazo, Tramite } from './documental';
 
 /**
- * Pestañas del vuelo para el documental: cruce de tres vías, trámites DIAN y avisos al cliente.
+ * Pasos del vuelo para el documental: diferencias, DIAN y clientes.
  * Cortex nunca envía nada a la DIAN ni a los clientes: arma borradores y textos, y la persona
  * los carga en MUISCA o los manda por su propio WhatsApp o correo.
  */
 
-/* ───────────── Cruce de tres vías ───────────── */
+/* ───────────── Diferencias ───────────── */
 
-export function CruceTresVias({
+/**
+ * Guarda el cruce solo, una vez por resultado: el documental no tiene que acordarse de «guardar el cruce».
+ * Espera a que el vuelo esté contado y confirmado; antes de eso cambiaría a cada rato. Si falla, queda el botón.
+ */
+export function useCruceGuardado(vuelo: Vuelo | undefined, guias: Guia[], filas: FilaCruce[], esq: Esquema | undefined, puede: boolean, onCambio: () => void | Promise<void>): { fallo: boolean } {
+  const visto = useRef('');
+  const [fallo, setFallo] = useState(false);
+  const ref = useRef(onCambio);
+  ref.current = onCambio;
+  useEffect(() => {
+    if (!vuelo || !esq?.listo || !puede || !guias.length || !['Recibido', 'Cerrado'].includes(vuelo.estado) || sinConfirmar(guias, vuelo).length) return;
+    const firma = `${vuelo.id}|${filas.map((f) => `${f.clave}:${f.estado}:${f.kilosRec}:${f.piezasRec}:${f.clienteId}`).join(',')}`;
+    if (visto.current === firma) return;
+    visto.current = firma;
+    aplicarCruce(vuelo, filas, esq)
+      .then((x) => {
+        setFallo(false);
+        return x.escritos ? ref.current() : undefined;
+      })
+      .catch(() => setFallo(true));
+  }, [vuelo, guias, filas, esq, puede]);
+  return { fallo };
+}
+
+const cifra = (kilos: number | null, piezas: number | null): ReactNode =>
+  kilos === null && piezas === null ? '—' : (
+    <>
+      {kilos === null ? '' : kg(kilos)}
+      {piezas === null ? null : <small>{num(piezas)} {piezas === 1 ? 'pieza' : 'piezas'}</small>}
+    </>
+  );
+
+/** La diferencia en una frase. Las cifras ya se ven debajo, así que no se repiten. */
+function quePaso(f: FilaCruce): string {
+  const de = (rec: number | null, base: number | null, unidad: (n: number) => string) => (rec === null || base === null || Math.abs(rec - base) < 0.05 ? '' : `${unidad(Math.abs(rec - base))} ${rec < base ? 'menos' : 'más'}`);
+  const piezas = (n: number) => `${num(n)} ${n === 1 ? 'pieza' : 'piezas'}`;
+  const llego = f.kilosRec || f.piezasRec ? [de(f.kilosRec, f.kilosMan ?? f.kilosPre, kg), de(f.piezasRec, f.piezasMan ?? f.piezasPre, piezas)].filter(Boolean) : [];
+  const anuncio = llego.length ? [] : [de(f.kilosMan, f.kilosPre, kg), de(f.piezasMan, f.piezasPre, piezas)].filter(Boolean);
+  const otras = f.notas.filter((n) => !/^(kilos|piezas)\b/i.test(n));
+  const frases = [...otras, llego.length ? `Llegaron ${llego.join(' y ')}` : '', anuncio.length && f.estado === 'Diferencia' ? `El manifiesto dice ${anuncio.join(' y ')} que lo anunciado` : ''].filter(Boolean);
+  return `${(frases.length ? frases : f.notas).join('. ')}.`;
+}
+
+export function PasoDiferencias({
   vuelo,
+  guias,
   filas,
   esq,
   puede,
+  falloGuardado,
   onCambio,
+  onGuia,
+  onAgregar,
 }: {
   vuelo: Vuelo;
+  guias: Guia[];
   filas: FilaCruce[];
   esq: Esquema;
   puede: boolean;
+  falloGuardado: boolean;
   onCambio: () => void | Promise<void>;
+  onGuia: (g: Guia) => void;
+  onAgregar: (p: Prealerta) => void;
 }) {
   const r = useMemo(() => resumenCruce(filas), [filas]);
   const op = useOperacion();
-  const sinGuardar = vuelo.inconsistencias !== r.inconsistencias || filas.some((f) => (f.g && f.g.estadoCruce !== f.estado) || (f.pre && f.pre.estadoCruce !== f.estado));
+  const [progreso, setProgreso] = useState('');
+  const faltan = sinConfirmar(guias, vuelo);
+  const malas = filas.filter((f) => f.estado !== 'Coincide');
   const total = (f: (x: FilaCruce) => number | null) => filas.reduce((a, x) => a + (f(x) ?? 0), 0);
+  const manifiesto = guias.reduce((a, g) => a + g.kilosEsp, 0);
+  const m = fueraDeMargen({ kilosEsp: manifiesto, kilosRec: vuelo.kilosRec, palletsEsp: 0, palletsRec: null, margenKilosPct: vuelo.margenKilos, margenPallets: vuelo.margenPallets });
 
-  if (!filas.length) return <p className="oc-sub">Todavía no hay prealertas ni guías para cruzar. Carga el manifiesto o enlaza prealertas al vuelo.</p>;
+  const llegaron = async () => {
+    if (m.kilos && !(await confirmar(`En plataforma contaron ${kg(vuelo.kilosRec ?? 0)} y el manifiesto dice ${kg(manifiesto)}. ¿Seguro que ${faltan.length === 1 ? 'esta guía llegó completa' : `estas ${faltan.length} guías llegaron completas`}?`, 'Sí, llegaron completas'))) return;
+    const ok = await op.correr(async () => {
+      let i = 0;
+      for (const g of faltan) {
+        i += 1;
+        setProgreso(`Guardando ${i} de ${faltan.length}…`);
+        await cortex.tables.update('prefacturacion', g.id, { kilos_recibidos: g.kilosEsp, piezas_recibidas: g.piezasEsp });
+      }
+    }, 'Listo: quedó confirmado lo que llegó.');
+    setProgreso('');
+    if (!ok) avisar('No se pudieron guardar todas. Vuelve a intentarlo: sigue con las que faltan.');
+    await onCambio();
+  };
+  const noVino = async (g: Guia) => {
+    if (!(await confirmar(`¿La guía ${g.guia} no llegó en este vuelo?`, 'No llegó'))) return;
+    const ok = await op.correr(() => cortex.tables.update('prefacturacion', g.id, { kilos_recibidos: 0, piezas_recibidas: 0 }), 'Anotada como no llegó.');
+    if (ok) await onCambio();
+  };
+
+  if (!filas.length) return <p className="oc-sub">Aquí se compara lo anunciado, lo del manifiesto y lo que llegó. Primero carga el manifiesto.</p>;
   return (
-    <div className="oc-form">
-      <div className="oc-chips">
-        <Chip tono="good">{r.coinciden} coinciden</Chip>
-        <Chip tono={r.faltantes ? 'warn' : 'quiet'}>{r.faltantes} faltantes</Chip>
-        <Chip tono={r.sobrantes ? 'accent' : 'quiet'}>{r.sobrantes} sobrantes</Chip>
-        <Chip tono={r.diferencias ? 'bad' : 'quiet'}>{r.diferencias} con diferencia</Chip>
-      </div>
-      <Tabla
-        columnas={[{ t: 'Guía' }, { t: 'Cliente' }, { t: 'Prealerta (kg)', n: true }, { t: 'Manifiesto (kg)', n: true }, { t: 'Recibido (kg)', n: true }, { t: 'Cruce' }]}
-        pie={
-          <tr>
-            <td colSpan={2}>{filas.length} guías</td>
-            <td className="n">{num(total((f) => f.kilosPre), 1)}</td>
-            <td className="n">{num(total((f) => f.kilosMan), 1)}</td>
-            <td className="n">{num(total((f) => f.kilosRec), 1)}</td>
-            <td />
-          </tr>
-        }
-      >
-        {filas.map((f) => (
-          <tr key={f.clave}>
-            <td className="oc-mono">
-              <b>{f.guia}</b>
-            </td>
-            <td>{f.cliente || '—'}</td>
-            <td className="n">{f.kilosPre === null ? '—' : num(f.kilosPre, 1)}</td>
-            <td className="n">{f.kilosMan === null ? '—' : num(f.kilosMan, 1)}</td>
-            <td className="n">{f.kilosRec === null ? '—' : num(f.kilosRec, 1)}</td>
-            <td>
-              <Chip tono={TONO_CRUCE_DOC[f.estado] ?? 'neutral'}>{f.estado}</Chip>
-              {f.notas.map((n) => (
-                <div key={n} className="oc-sub">
-                  {n}
-                </div>
-              ))}
-            </td>
-          </tr>
-        ))}
-      </Tabla>
+    <>
       {op.error ? <ErrorCaja mensaje={op.error} /> : null}
-      {puede ? (
-        <div className="oc-btns" style={{ alignItems: 'center' }}>
-          <Boton
-            tono={sinGuardar ? 'primario' : undefined}
-            disabled={op.ocupado}
-            onClick={() =>
-              void op
-                .correr(async () => {
-                  const x = await aplicarCruce(vuelo, filas, esq);
-                  avisar(x.escritos ? `Cruce guardado (${x.escritos} cambios).` : 'El cruce ya estaba guardado.');
-                })
-                .then(() => onCambio())
-            }
-          >
-            {op.ocupado ? 'Guardando…' : 'Guardar el cruce'}
-          </Boton>
-          <span className="oc-sub">
-            {sinGuardar ? 'Hay cambios sin guardar: se actualizan el estado de cada guía, si está lista para prefacturar y las inconsistencias del vuelo.' : 'El cruce guardado coincide con lo que ves.'}
-          </span>
-        </div>
+      {faltan.length ? (
+        <>
+          <p className="dc-intro">En plataforma contaron el total del vuelo. Di qué guías llegaron distinto; las demás se confirman de una vez.</p>
+          <div className="dc-tres">
+            <div><span>Dice el manifiesto</span><b>{kg(manifiesto)}</b></div>
+            <div><span>Contaron en plataforma</span><b className={m.kilos ? 'bad' : ''}>{vuelo.kilosRec === null ? '—' : kg(vuelo.kilosRec)}</b></div>
+          </div>
+          <ul className="dc-lista dentro">
+            {faltan.map((g) => (
+              <li key={g.id}>
+                <span className="cm-tx">
+                  <b>{g.guia}</b>
+                  <span>{[g.cliente, `${num(g.piezasEsp)} piezas`, kg(g.kilosEsp)].filter(Boolean).join(' · ')}</span>
+                </span>
+                {puede ? (
+                  <span className="dc-bot">
+                    <Boton chico disabled={op.ocupado} onClick={() => onGuia(g)} icono={<Pencil size={14} />}>Llegó distinto</Boton>
+                    <Boton chico tono="suave" disabled={op.ocupado} onClick={() => void noVino(g)} icono={<PackageX size={15} />}>No llegó</Boton>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {puede ? (
+            <Boton tono="primario" disabled={op.ocupado} onClick={() => void llegaron()} icono={<PackageCheck size={18} />}>
+              {progreso || (faltan.length === guias.length ? 'Todo llegó como dice el manifiesto' : faltan.length === 1 ? 'La que falta llegó bien' : `Las otras ${faltan.length} llegaron bien`)}
+            </Boton>
+          ) : null}
+        </>
       ) : null}
+
+      {malas.length ? (
+        <>
+          {faltan.length ? <h3>Diferencias encontradas</h3> : <p className="dc-intro">{r.coinciden ? `${num(r.coinciden)} de ${num(r.total)} guías cuadran. ` : ''}Corrige lo que sea un error; lo demás va en el informe de la DIAN.</p>}
+          <ul className="dc-difs">
+            {malas.map((f) => (
+              <li key={f.clave}>
+                <div className="dc-dif-top">
+                  <span className="cm-tx">
+                    <b>{f.guia}</b>
+                    <span>{f.cliente || 'Sin cliente'}</span>
+                  </span>
+                  <Chip tono={TONO_CRUCE_DOC[f.estado] ?? 'neutral'}>{f.estado === 'Sobrante' ? 'Sin prealerta' : f.estado}</Chip>
+                </div>
+                <p>{quePaso(f)}</p>
+                <dl>
+                  <div><dt>Anunciado</dt><dd>{cifra(f.kilosPre, f.piezasPre)}</dd></div>
+                  <div><dt>Manifiesto</dt><dd>{cifra(f.kilosMan, f.piezasMan)}</dd></div>
+                  <div><dt>Llegó</dt><dd>{cifra(f.kilosRec, f.piezasRec)}</dd></div>
+                </dl>
+                {puede && f.g ? <Boton chico onClick={() => f.g && onGuia(f.g)} icono={<Pencil size={14} />}>Corregir la guía</Boton> : null}
+                {puede && !f.g && f.pre ? <Boton chico onClick={() => f.pre && onAgregar(f.pre)} icono={<Plus size={15} />}>Agregarla al vuelo</Boton> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : !faltan.length ? (
+        <div className="cp-cuadra"><Check size={20} /> {['Recibido', 'Cerrado'].includes(vuelo.estado) ? 'Todo cuadra' : 'Hasta ahora todo cuadra'}: {num(filas.length)} {filas.length === 1 ? 'guía' : 'guías'}.</div>
+      ) : null}
+
+      {puede && falloGuardado ? (
+        <Boton disabled={op.ocupado} onClick={() => void op.correr(() => aplicarCruce(vuelo, filas, esq), 'Comparación guardada.').then((ok) => (ok ? onCambio() : undefined))}>
+          {op.ocupado ? 'Guardando…' : 'Guardar esta comparación'}
+        </Boton>
+      ) : null}
+
+      <Pliegue titulo="Ver todas las guías lado a lado" nota={num(filas.length)}>
+        <Tabla
+          columnas={[{ t: 'Guía' }, { t: 'Cliente' }, { t: 'Anunciado (kg)', n: true }, { t: 'Manifiesto (kg)', n: true }, { t: 'Llegó (kg)', n: true }, { t: '' }]}
+          pie={
+            <tr>
+              <td colSpan={2}>{num(filas.length)} {filas.length === 1 ? 'guía' : 'guías'}</td>
+              <td className="n">{num(total((f) => f.kilosPre), 1)}</td>
+              <td className="n">{num(total((f) => f.kilosMan), 1)}</td>
+              <td className="n">{num(total((f) => f.kilosRec), 1)}</td>
+              <td />
+            </tr>
+          }
+        >
+          {filas.map((f) => (
+            <tr key={f.clave}>
+              <td className="oc-mono"><b>{f.guia}</b></td>
+              <td>{f.cliente || '—'}</td>
+              <td className="n">{f.kilosPre === null ? '—' : num(f.kilosPre, 1)}</td>
+              <td className="n">{f.kilosMan === null ? '—' : num(f.kilosMan, 1)}</td>
+              <td className="n">{f.kilosRec === null ? '—' : num(f.kilosRec, 1)}</td>
+              <td><Chip tono={TONO_CRUCE_DOC[f.estado] ?? 'neutral'}>{f.estado === 'Sobrante' ? 'Sin prealerta' : f.estado}</Chip></td>
+            </tr>
+          ))}
+        </Tabla>
+      </Pliegue>
+    </>
+  );
+}
+
+/* ───────────── Fin del descargue ───────────── */
+
+export function FinDescargue({ vuelo, plazos, esq, puede, onCambio }: { vuelo: Vuelo; plazos: Plazo[]; esq: Esquema; puede: boolean; onCambio: () => void | Promise<void> }) {
+  const op = useOperacion();
+  const [cambiar, setCambiar] = useState(false);
+  const [fecha, setFecha] = useState(vuelo.finDescargueFecha || vuelo.fecha || hoyBogota());
+  const [hora, setHora] = useState(hhmm(vuelo.finDescargueHora));
+  if (!hayCampo(esq, 'vuelos', 'fin_descargue_fecha') || !hayCampo(esq, 'vuelos', 'fin_descargue_hora')) return <p className="oc-sub">Falta aplicar los campos de fin de descargue del vuelo.</p>;
+
+  const guardar = async (f: string, h: string) => {
+    const ok = await op.correr(async () => {
+      await cortex.tables.update('vuelos', vuelo.id, { fin_descargue_fecha: f, fin_descargue_hora: h });
+      const n = await asegurarTramites({ ...vuelo, finDescargueFecha: f, finDescargueHora: h }, plazos, esq);
+      if (n) avisar(n === 1 ? 'Empezó a correr 1 plazo de la DIAN.' : `Empezaron a correr ${n} plazos de la DIAN.`);
+    }, 'Fin del descargue guardado.');
+    if (!ok) return;
+    setCambiar(false);
+    await onCambio();
+  };
+
+  if (vuelo.finDescargueHora && !cambiar)
+    return (
+      <span className="dc-valor">
+        <b>{hhmm(vuelo.finDescargueHora)}</b>
+        {puede ? <Boton chico tono="suave" onClick={() => setCambiar(true)}>Cambiar</Boton> : null}
+      </span>
+    );
+  if (!puede) return <span className="dc-valor">Sin anotar</span>;
+  return (
+    <div className="dc-hora">
+      {op.error ? <ErrorCaja mensaje={op.error} /> : null}
+      <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} aria-label="Fecha en que terminó el descargue" />
+      <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} aria-label="Hora en que terminó el descargue" />
+      <Boton tono="primario" disabled={op.ocupado || !fecha || !hora} onClick={() => void guardar(fecha, hora)}>Guardar</Boton>
+      <Boton
+        disabled={op.ocupado}
+        onClick={() => {
+          const iso = isoBogota(Date.now());
+          void guardar(iso.slice(0, 10), iso.slice(11, 16));
+        }}
+      >
+        Terminó ahora
+      </Boton>
     </div>
   );
 }
 
-/* ───────────── Trámites DIAN ───────────── */
+/* ───────────── DIAN ───────────── */
 
 export function TabTramites({
   vuelo,
   tramites,
   plazos,
+  guias,
   filas,
   esq,
   puede,
   nombre,
   onCambio,
+  onConfirmar,
 }: {
   vuelo: Vuelo;
   tramites: Tramite[];
   plazos: Plazo[];
+  guias: Guia[];
   filas: FilaCruce[];
   esq: Esquema;
   puede: boolean;
   nombre: string;
   onCambio: () => void | Promise<void>;
+  onConfirmar: () => void;
 }) {
   const ahora = useAhora(15_000);
   const op = useOperacion();
-  const [fecha, setFecha] = useState(vuelo.finDescargueFecha || hoyBogota());
-  const [hora, setHora] = useState(hhmm(vuelo.finDescargueHora));
   const faltan = faltantesDe(esq, { tramites_dian: REQUERIDO.tramites_dian ?? [], plazos_dian: REQUERIDO.plazos_dian ?? [] });
-  const avisarDe = new Map(plazos.map((p) => [normNombre(p.tramite), p]));
+  const plazoDe = new Map(plazos.map((p) => [normNombre(p.tramite), p]));
   const ordenados = [...tramites].sort((a, b) => Number(esActivo(b)) - Number(esActivo(a)) || porVencimiento(a, b));
-  const puedeFin = hayCampo(esq, 'vuelos', 'fin_descargue_fecha') && hayCampo(esq, 'vuelos', 'fin_descargue_hora');
-
-  const guardarFin = async (f: string, h: string) => {
-    const ok = await op.correr(async () => {
-      await cortex.tables.update('vuelos', vuelo.id, { fin_descargue_fecha: f, fin_descargue_hora: h });
-      const n = await asegurarTramites({ ...vuelo, finDescargueFecha: f, finDescargueHora: h }, plazos, esq);
-      if (n) avisar(`${n} trámite(s) creados con sus plazos.`);
-    }, 'Fin de descargue guardado.');
-    if (ok) await onCambio();
-  };
+  const porDecir = sinConfirmar(guias, vuelo).length;
 
   return (
-    <div className="oc-form">
-      <div className="oc-aviso">
-        <b>Cortex no envía nada a la DIAN.</b> Aquí se arma el borrador y se guarda el soporte; tú lo cargas en MUISCA y marcas el trámite como presentado con su radicado.
-      </div>
+    <>
+      <p className="dc-intro">Cortex prepara el texto y lleva la cuenta del plazo. <b>Tú lo presentas en MUISCA</b>: desde aquí no se envía nada a la DIAN.</p>
       <FaltaAplicar faltan={faltan} />
       {op.error ? <ErrorCaja mensaje={op.error} /> : null}
-
-      {hayTabla(esq, 'tramites_dian') ? (
-        <Tarjeta titulo="Fin de descargue" chico>
-          <p className="oc-sub" style={{ marginBottom: 10 }}>
-            Algunos plazos arrancan cuando termina el descargue. Al registrarlo se crean los trámites que faltan.
-          </p>
-          {!puedeFin ? (
-            <p className="oc-sub">Falta aplicar los campos de fin de descargue del vuelo.</p>
-          ) : (
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              <div style={{ maxWidth: 180 }}>
-                <Campo etiqueta="Fecha">
-                  <input type="date" value={fecha} disabled={!puede} onChange={(e) => setFecha(e.target.value)} />
-                </Campo>
-              </div>
-              <div style={{ maxWidth: 140 }}>
-                <Campo etiqueta="Hora (Bogotá)">
-                  <input type="time" value={hora} disabled={!puede} onChange={(e) => setHora(e.target.value)} />
-                </Campo>
-              </div>
-              {puede ? (
-                <>
-                  <Boton tono="primario" disabled={op.ocupado || !fecha || !hora} onClick={() => void guardarFin(fecha, hora)}>
-                    Guardar
-                  </Boton>
-                  <Boton
-                    disabled={op.ocupado}
-                    onClick={() => {
-                      const iso = isoBogota(Date.now());
-                      const f = iso.slice(0, 10);
-                      const h = iso.slice(11, 16);
-                      setFecha(f);
-                      setHora(h);
-                      void guardarFin(f, h);
-                    }}
-                  >
-                    Terminó ahora
-                  </Boton>
-                </>
-              ) : null}
-            </div>
-          )}
-        </Tarjeta>
-      ) : null}
-
-      {puede && hayTabla(esq, 'tramites_dian') ? (
-        <div>
-          <Boton
-            chico
-            disabled={op.ocupado}
-            onClick={() =>
-              void op
-                .correr(async () => {
-                  const n = await asegurarTramites(vuelo, plazos, esq);
-                  avisar(n ? `${n} trámite(s) creados.` : 'No faltaba ningún trámite (o su evento todavía no ocurre).');
-                })
-                .then(() => onCambio())
-            }
-          >
-            Revisar si faltan trámites
-          </Boton>
+      {porDecir && ordenados.some(esActivo) ? (
+        <div className="oc-aviso dc-ojo">
+          <span>Falta confirmar qué llegó de {num(porDecir)} {porDecir === 1 ? 'guía' : 'guías'}. Hazlo antes de presentar, para que el informe salga completo.</span>
+          <Boton chico onClick={onConfirmar}>Confirmar</Boton>
         </div>
       ) : null}
 
-      {!ordenados.length ? (
-        <p className="oc-sub">Este vuelo no tiene trámites todavía. Se crean cuando el vuelo aterriza o termina el descargue.</p>
-      ) : (
-        ordenados.map((t) => (
-          <TarjetaTramite key={t.id} t={t} plazo={avisarDe.get(normNombre(t.tramite))} vuelo={vuelo} filas={filas} ahora={ahora} plazos={plazos} esq={esq} puede={puede} nombre={nombre} onCambio={onCambio} />
-        ))
-      )}
-    </div>
+      {!ordenados.length ? <p className="oc-sub">Los trámites aparecen solos, con su plazo, cuando el vuelo aterriza o termina el descargue.</p> : null}
+      {ordenados.map((t, i) => (
+        <TarjetaTramite key={t.id} t={t} primero={i === 0} plazo={plazoDe.get(normNombre(t.tramite))} vuelo={vuelo} filas={filas} ahora={ahora} plazos={plazos} esq={esq} puede={puede} nombre={nombre} onCambio={onCambio} />
+      ))}
+
+      {puede && hayTabla(esq, 'tramites_dian') ? (
+        <Boton
+          chico
+          tono="suave"
+          disabled={op.ocupado}
+          onClick={() =>
+            void op
+              .correr(async () => {
+                const n = await asegurarTramites(vuelo, plazos, esq);
+                avisar(n ? `${n === 1 ? 'Se creó 1 trámite' : `Se crearon ${n} trámites`}.` : 'No falta ninguno por ahora.');
+              })
+              .then(() => onCambio())
+          }
+        >
+          ¿Falta algún trámite? Revisar
+        </Boton>
+      ) : null}
+    </>
   );
 }
 
 function TarjetaTramite({
   t,
+  primero,
   plazo,
   vuelo,
   filas,
@@ -263,6 +370,7 @@ function TarjetaTramite({
   onCambio,
 }: {
   t: Tramite;
+  primero: boolean;
   plazo: Plazo | undefined;
   vuelo: Vuelo;
   filas: FilaCruce[];
@@ -277,173 +385,159 @@ function TarjetaTramite({
   const op = useOperacion();
   const [borrador, setBorrador] = useState(t.borrador);
   const [notas, setNotas] = useState(t.notas);
+  const [radicado, setRadicado] = useState(t.radicado);
   const [armando, setArmando] = useState(false);
-  const [marcando, setMarcando] = useState(false);
+  const [copiado, setCopiado] = useState(false);
   const cerrado = t.estado === 'Presentado' || t.estado === 'No aplica';
+  const armado = !!borrador.trim();
 
   const armar = async () => {
-    if (borrador.trim() && !(await confirmar('Ya hay un borrador. ¿Armar uno nuevo y reemplazarlo?', 'Reemplazar'))) return;
+    if (armado && !(await confirmar('Ya hay un texto. ¿Armar uno nuevo y reemplazarlo?', 'Reemplazar'))) return;
     setArmando(true);
     const r = await armarBorrador(vuelo, filas, t.tramite);
     setBorrador(r.texto);
-    const ok = await op.correr(() => cortex.tables.update('tramites_dian', t.id, { borrador: r.texto }), r.conIa ? 'Borrador armado y guardado.' : 'Borrador armado con la plantilla (la IA no respondió).');
+    setCopiado(false);
+    const ok = await op.correr(
+      () => cortex.tables.update('tramites_dian', t.id, { borrador: r.texto, ...(t.estado === 'Pendiente' ? { estado: 'En curso' } : {}) }),
+      r.conIa ? 'Texto armado. Revísalo.' : 'Texto armado con la plantilla. Revísalo.',
+    );
     setArmando(false);
     if (ok) await onCambio();
   };
-
-  return (
-    <Tarjeta
-      titulo={t.tramite}
-      icono={<FileText size={18} />}
-      tono={s.vencido && !cerrado ? 'alerta' : s.porVencer && !cerrado ? 'aviso' : t.estado === 'Presentado' ? 'ok' : undefined}
-      derecha={
-        <span className="oc-chips">
-          <CuentaRegresiva t={t} ahora={ahora} avisarHoras={plazo?.avisarHorasAntes} />
-          <Chip tono={TONO_TRAMITE[t.estado] ?? 'neutral'}>{t.estado}</Chip>
-        </span>
+  const guardarTexto = () => {
+    if (borrador !== t.borrador) void op.correr(() => cortex.tables.update('tramites_dian', t.id, { borrador }), 'Texto guardado.').then((ok) => (ok ? onCambio() : undefined));
+  };
+  const presentar = async () => {
+    const ok = await op.correr(
+      () => cortex.tables.update('tramites_dian', t.id, { estado: 'Presentado', numero_radicado: radicado.trim(), presentado_por: nombre || undefined, presentado_en: isoBogota(Date.now()) }),
+      'Quedó como presentado.',
+    );
+    if (!ok) return;
+    try {
+      // Presentar el informe arranca el reloj de lo que depende de él (p. ej. la justificación).
+      const n = await asegurarTramites(vuelo, plazos, esq);
+      if (n) avisar('Empezó a correr el siguiente plazo.');
+    } catch {
+      /* se reintenta al volver a abrir el vuelo */
+    }
+    await onCambio();
+  };
+  const subir = (
+    <SelectorArchivo
+      etiqueta={t.soporte.length ? 'Subir otro' : 'Subir el acuse o pantallazo'}
+      accept="image/*,application/pdf"
+      multiple
+      disabled={op.ocupado}
+      onArchivos={(fs) =>
+        void op
+          .correr(async () => {
+            for (const f of fs) await subirArchivo(f, { table: 'tramites_dian', id: t.id, field: 'soporte' });
+          }, 'Soporte guardado.')
+          .then((ok) => (ok ? onCambio() : undefined))
       }
-    >
-      <dl className="oc-pares">
-        <dt>Desde</dt>
-        <dd>{t.desdeEvento || '—'}</dd>
-        <dt>Inicio</dt>
-        <dd>{t.inicio ? fechaHora(t.inicio) : '—'}</dd>
-        <dt>Vence</dt>
-        <dd>{t.vence ? fechaHora(t.vence) : '—'}</dd>
-        {t.estado === 'Presentado' ? (
-          <>
-            <dt>Presentado</dt>
-            <dd>
-              {t.presentadoEn ? fechaHora(t.presentadoEn) : '—'} · {t.presentadoPor || '—'}
-            </dd>
-            <dt>Radicado</dt>
-            <dd className="oc-mono">{t.radicado || '—'}</dd>
-          </>
-        ) : null}
-      </dl>
-      {plazo?.descripcion ? <p className="oc-sub" style={{ marginTop: 8 }}>{plazo.descripcion}</p> : null}
-      {op.error ? <ErrorCaja mensaje={op.error} /> : null}
+    />
+  );
 
-      <div className="oc-form" style={{ marginTop: 12 }}>
-        <Campo etiqueta="Borrador para MUISCA" ayuda="Es solo un borrador: cópialo, revísalo y cárgalo tú en MUISCA. Cortex no lo envía.">
-          <textarea rows={8} value={borrador} disabled={!puede} onChange={(e) => setBorrador(e.target.value)} placeholder="Aún no hay borrador. Usa «Armar borrador» para generarlo con las inconsistencias del cruce." />
-        </Campo>
-        <div className="oc-btns">
-          {puede && !cerrado ? (
-            <Boton tono="primario" disabled={armando || op.ocupado} onClick={() => void armar()} icono={<Sparkles size={16} />}>
-              {armando ? 'Armando…' : 'Armar borrador'}
-            </Boton>
-          ) : null}
-          {puede && borrador !== t.borrador ? (
-            <Boton disabled={op.ocupado} onClick={() => void op.correr(() => cortex.tables.update('tramites_dian', t.id, { borrador }), 'Borrador guardado.').then((ok) => (ok ? onCambio() : undefined))}>
-              Guardar cambios
-            </Boton>
-          ) : null}
-          {borrador.trim() ? (
-            <Boton
-              onClick={() =>
-                void copiar(borrador).then((ok) => avisar(ok ? 'Borrador copiado.' : 'No se pudo copiar: selecciona el texto y cópialo a mano.'))
-              }
-              icono={<ClipboardCopy size={16} />}
-            >
-              Copiar
+  const cuerpo = cerrado ? (
+    <>
+      <p className="oc-sub">{t.estado === 'Presentado' ? `Radicado ${t.radicado || '—'} · ${t.presentadoEn ? fechaHora(t.presentadoEn) : ''}${t.presentadoPor ? ` · ${t.presentadoPor}` : ''}` : 'No aplica para este vuelo.'}</p>
+      <Adjuntos lista={t.soporte} />
+      {puede ? <div className="oc-btns">{subir}</div> : null}
+      {armado ? <details className="dc-texto"><summary>Ver el texto presentado</summary><textarea rows={8} value={borrador} readOnly aria-label="Texto presentado" /></details> : null}
+    </>
+  ) : (
+    <ol className="dc-tres-pasos">
+      <li className={armado ? 'ok' : 'ya'}>
+        <i>{armado ? <Check size={15} /> : 1}</i>
+        <div>
+          <b>{armado ? 'Revisa el texto' : 'Arma el texto'}</b>
+          {armado ? (
+            <textarea rows={9} value={borrador} disabled={!puede} onChange={(e) => setBorrador(e.target.value)} onBlur={guardarTexto} aria-label="Texto para MUISCA" />
+          ) : (
+            <p className="oc-sub">Con los datos del vuelo y las diferencias que encontramos.</p>
+          )}
+          {puede ? (
+            <Boton chico={armado} tono={armado ? 'suave' : 'primario'} disabled={armando || op.ocupado} onClick={() => void armar()} icono={<Sparkles size={16} />}>
+              {armando ? 'Armando…' : armado ? 'Armarlo de nuevo' : 'Armar el texto'}
             </Boton>
           ) : null}
         </div>
-
-        <h3>Soporte</h3>
-        <Adjuntos lista={t.soporte} />
-        {!t.soporte.length ? <p className="oc-sub">Sin soportes. Sube aquí el acuse o el pantallazo de MUISCA.</p> : null}
-        {puede ? (
-          <div className="oc-btns">
-            <SelectorArchivo
-              etiqueta="Subir soporte"
-              accept="image/*,application/pdf"
-              multiple
-              disabled={op.ocupado}
-              onArchivos={(fs) =>
-                void op
-                  .correr(async () => {
-                    for (const f of fs) await subirArchivo(f, { table: 'tramites_dian', id: t.id, field: 'soporte' });
-                  }, 'Soporte guardado.')
-                  .then((ok) => (ok ? onCambio() : undefined))
+      </li>
+      <li className={copiado ? 'ok' : armado ? 'ya' : ''}>
+        <i>{copiado ? <Check size={15} /> : 2}</i>
+        <div>
+          <b>Cárgalo en MUISCA</b>
+          {armado ? (
+            <Boton
+              tono={copiado ? undefined : 'primario'}
+              onClick={() =>
+                void copiar(borrador).then((ok) => {
+                  setCopiado(ok);
+                  avisar(ok ? 'Texto copiado. Pégalo en MUISCA.' : 'No se pudo copiar: selecciona el texto y cópialo a mano.');
+                })
               }
-            />
-          </div>
-        ) : null}
-
-        {puede ? (
-          <Campo etiqueta="Notas">
-            <textarea rows={2} value={notas} onChange={(e) => setNotas(e.target.value)} onBlur={() => notas !== t.notas && void op.correr(() => cortex.tables.update('tramites_dian', t.id, { notas }))} />
-          </Campo>
-        ) : null}
-
-        {puede && !cerrado ? (
-          <div className="oc-btns">
-            {t.estado === 'Pendiente' ? (
-              <Boton disabled={op.ocupado} onClick={() => void op.correr(() => cortex.tables.update('tramites_dian', t.id, { estado: 'En curso' }), 'En curso.').then((ok) => (ok ? onCambio() : undefined))}>
-                Marcar en curso
-              </Boton>
-            ) : null}
-            <Boton tono="ok" disabled={op.ocupado} onClick={() => setMarcando(true)} icono={<Check size={16} />}>
-              Marcar presentado
+              icono={<ClipboardCopy size={16} />}
+            >
+              {copiado ? 'Copiar otra vez' : 'Copiar el texto'}
             </Boton>
-          </div>
-        ) : null}
-      </div>
-
-      {marcando ? (
-        <Presentar
-          t={t}
-          nombre={nombre}
-          onCerrar={() => setMarcando(false)}
-          onListo={async () => {
-            setMarcando(false);
-            try {
-              // Presentar el informe arranca el reloj de lo que depende de él (p. ej. la justificación).
-              const n = await asegurarTramites(vuelo, plazos, esq);
-              if (n) avisar(`${n} trámite(s) nuevos por el informe presentado.`);
-            } catch {
-              /* el siguiente ciclo lo reintenta al abrir el vuelo */
-            }
-            await onCambio();
-          }}
-        />
-      ) : null}
-    </Tarjeta>
+          ) : null}
+        </div>
+      </li>
+      <li className={copiado || radicado.trim() ? 'ya' : ''}>
+        <i>3</i>
+        <div>
+          <b>Escribe el radicado que te dio</b>
+          {puede ? (
+            <div className="dc-hora">
+              <input type="text" value={radicado} onChange={(e) => setRadicado(e.target.value)} placeholder="Número de radicado" aria-label="Número de radicado" />
+              <Boton tono={radicado.trim() ? 'primario' : undefined} disabled={op.ocupado || !radicado.trim()} onClick={() => void presentar()} icono={<Check size={16} />}>
+                Ya lo presenté
+              </Boton>
+            </div>
+          ) : null}
+          <Adjuntos lista={t.soporte} />
+          {puede ? <div className="oc-btns">{subir}</div> : null}
+        </div>
+      </li>
+    </ol>
   );
-}
 
-function Presentar({ t, nombre, onCerrar, onListo }: { t: Tramite; nombre: string; onCerrar: () => void; onListo: () => void | Promise<void> }) {
-  const [radicado, setRadicado] = useState(t.radicado);
-  const op = useOperacion();
+  const cabeza = (
+    <>
+      <FileText size={18} />
+      <span className="cm-tx">
+        <b>{t.tramite}</b>
+        <span>{t.vence && !cerrado ? `Vence ${fechaHora(t.vence)}` : cerrado ? t.estado : 'Sin fecha de vencimiento'}</span>
+      </span>
+      <CuentaRegresiva t={t} ahora={ahora} avisarHoras={plazo?.avisarHorasAntes} />
+    </>
+  );
   return (
-    <Hoja titulo={`Presentado: ${t.tramite}`} onCerrar={onCerrar}>
-      <div className="oc-form">
-        <p className="oc-sub">Confirma que ya lo cargaste en MUISCA. Cortex solo deja constancia: no envía nada.</p>
-        <Campo etiqueta="Número de radicado" ayuda="El que te dio MUISCA al presentar.">
-          <input type="text" value={radicado} onChange={(e) => setRadicado(e.target.value)} autoFocus />
-        </Campo>
+    <details className={`dc-tramite ${s.vencido && !cerrado ? 'bad' : ''}`} open={primero && !cerrado}>
+      <summary>{cabeza}</summary>
+      <div>
         {op.error ? <ErrorCaja mensaje={op.error} /> : null}
-        <Boton
-          tono="ok"
-          disabled={op.ocupado || !radicado.trim()}
-          onClick={async () => {
-            const ok = await op.correr(
-              () => cortex.tables.update('tramites_dian', t.id, { estado: 'Presentado', numero_radicado: radicado.trim(), presentado_por: nombre || undefined, presentado_en: isoBogota(Date.now()) }),
-              'Trámite marcado como presentado.',
-            );
-            if (ok) await onListo();
-          }}
-        >
-          {op.ocupado ? 'Guardando…' : 'Marcar presentado'}
-        </Boton>
+        {cuerpo}
+        <details className="dc-texto">
+          <summary>Notas y de dónde sale el plazo</summary>
+          <p className="oc-sub">
+            {t.desdeEvento ? `Se cuenta desde: ${t.desdeEvento.toLowerCase()}${t.inicio ? `, ${fechaHora(t.inicio)}` : ''}. ` : ''}
+            {plazo?.descripcion ?? ''}
+          </p>
+          {puede ? (
+            <Campo etiqueta="Notas">
+              <textarea rows={2} value={notas} onChange={(e) => setNotas(e.target.value)} onBlur={() => notas !== t.notas && void op.correr(() => cortex.tables.update('tramites_dian', t.id, { notas }), 'Nota guardada.')} />
+            </Campo>
+          ) : t.notas ? (
+            <p>{t.notas}</p>
+          ) : null}
+        </details>
       </div>
-    </Hoja>
+    </details>
   );
 }
 
-/* ───────────── Avisos al cliente ───────────── */
+/* ───────────── Clientes ───────────── */
 
 export function TabAvisos({
   vuelo,
@@ -468,82 +562,66 @@ export function TabAvisos({
   const faltan = faltantesDe(esq, { avisos_cliente: REQUERIDO.avisos_cliente ?? [] });
   const ahora = useAhora(60_000);
   const op = useOperacion();
+  const contado = ['Recibido', 'Cerrado'].includes(vuelo.estado);
+  const marcar = (a: AvisoCliente, e: string) =>
+    void op
+      .correr(() => cortex.tables.update('avisos_cliente', a.id, { estado: e, ...(e === 'Enviado' && !a.enviadoEn ? { enviado_por: nombre || undefined, enviado_en: isoBogota(Date.now()) } : {}) }), `Aviso: ${e.toLowerCase()}.`)
+      .then((ok) => (ok ? onCambio() : undefined));
 
   return (
-    <div className="oc-form">
-      <div className="oc-aviso">
-        <b>Los mensajes los envías tú.</b> Cortex arma el texto según el cruce; al abrir WhatsApp o copiarlo queda registrado el aviso.
-      </div>
+    <>
+      <p className="dc-intro">El mensaje ya está escrito según lo que pasó con sus guías. <b>Lo envías tú</b>, por WhatsApp o correo.</p>
       <FaltaAplicar faltan={faltan} />
       {op.error ? <ErrorCaja mensaje={op.error} /> : null}
+      {!contado && sugerencias.length ? <div className="oc-aviso">La carga todavía no está contada. Si avisas ahora, revisa el mensaje antes de enviarlo.</div> : null}
       {!sugerencias.length ? (
-        <p className="oc-sub">Cuando el vuelo tenga guías con cliente, aquí aparecerá un mensaje por cliente.</p>
+        <p className="oc-sub">Cuando el vuelo tenga guías con cliente, aquí sale un mensaje para cada uno.</p>
       ) : (
-        sugerencias.map((s) => (
-          <AvisoPorCliente
-            key={s.clienteId || s.cliente}
-            s={s}
-            vuelo={vuelo}
-            contacto={contactos.find((c) => c.id === s.clienteId) ?? contactos.find((c) => normNombre(c.nombre) === normNombre(s.cliente))}
-            previos={avisos.filter((a) => (s.clienteId ? a.clienteId === s.clienteId : normNombre(a.cliente) === normNombre(s.cliente)))}
-            esq={esq}
-            puede={puede}
-            nombre={nombre}
-            onCambio={onCambio}
-          />
-        ))
+        <div className="dc-clientes">
+          {sugerencias.map((s) => (
+            <AvisoPorCliente
+              key={s.clienteId || s.cliente}
+              s={s}
+              vuelo={vuelo}
+              contacto={contactos.find((c) => c.id === s.clienteId) ?? contactos.find((c) => normNombre(c.nombre) === normNombre(s.cliente))}
+              previos={avisos.filter((a) => (s.clienteId && a.clienteId ? a.clienteId === s.clienteId : normNombre(a.cliente) === normNombre(s.cliente)))}
+              esq={esq}
+              puede={puede}
+              nombre={nombre}
+              onCambio={onCambio}
+            />
+          ))}
+        </div>
       )}
 
       {avisos.length ? (
-        <>
-          <h3>Avisos registrados</h3>
+        <Pliegue titulo="Avisos registrados" nota={num(avisos.length)} abierto={!sugerencias.length}>
           <ul className="oc-lista">
             {avisos.map((a) => (
               <li key={a.id} className="oc-item">
                 <div className="oc-item-top">
-                  <span>
-                    <b>{a.cliente || 'Cliente'}</b> <span className="oc-sub">· {a.tipo} · {a.canal}</span>
-                  </span>
+                  <span><b>{a.cliente || 'Cliente'}</b> <span className="oc-sub">· {a.tipo} · {a.canal}</span></span>
                   <Chip tono={TONO_AVISO[a.estado] ?? 'neutral'}>{a.estado}</Chip>
                 </div>
                 <p className="oc-sub" style={{ whiteSpace: 'pre-wrap' }}>{a.mensaje}</p>
-                <div className="oc-meta">
-                  {a.enviadoPor ? <span>Por {a.enviadoPor}</span> : null}
-                  {a.enviadoEn ? <span>{fechaHora(a.enviadoEn)} · {hace(a.enviadoEn, ahora)}</span> : null}
-                </div>
+                {a.enviadoEn ? <p className="oc-sub">{a.enviadoPor ? `${a.enviadoPor} · ` : ''}{fechaHora(a.enviadoEn)} · {hace(a.enviadoEn, ahora)}</p> : null}
                 {puede ? (
                   <div className="oc-btns">
                     {ESTADOS_AVISO.filter((e) => e !== a.estado).map((e) => (
-                      <Boton
-                        key={e}
-                        chico
-                        disabled={op.ocupado}
-                        onClick={() =>
-                          void op
-                            .correr(
-                              () =>
-                                cortex.tables.update('avisos_cliente', a.id, {
-                                  estado: e,
-                                  ...(e === 'Enviado' && !a.enviadoEn ? { enviado_por: nombre || undefined, enviado_en: isoBogota(Date.now()) } : {}),
-                                }),
-                              `Aviso: ${e}.`,
-                            )
-                            .then((ok) => (ok ? onCambio() : undefined))
-                        }
-                      >
-                        Marcar {e.toLowerCase()}
-                      </Boton>
+                      <Boton key={e} chico disabled={op.ocupado} onClick={() => marcar(a, e)}>Marcar {e.toLowerCase()}</Boton>
                     ))}
                   </div>
                 ) : null}
               </li>
             ))}
           </ul>
-        </>
+        </Pliegue>
       ) : null}
-    </div>
+    </>
   );
 }
+
+const QUE_PASO: Record<string, string> = { Llegada: 'Todo llegó bien', Faltante: 'Le faltó carga', 'Diferencia de peso': 'Llegó con diferencia', Sobrante: 'Llegó sin prealerta' };
 
 function AvisoPorCliente({
   s,
@@ -564,18 +642,32 @@ function AvisoPorCliente({
   nombre: string;
   onCambio: () => void | Promise<void>;
 }) {
-  const [mensaje, setMensaje] = useState(s.mensaje);
-  const [tipo, setTipo] = useState<string>(s.tipo);
+  const pendiente = previos.find((p) => p.estado === 'Por enviar');
+  const enviado = previos.find((p) => p.estado !== 'Por enviar');
+  const [mensaje, setMensaje] = useState(pendiente?.mensaje || s.mensaje);
+  const [tipo, setTipo] = useState<string>(pendiente?.tipo || s.tipo);
   const [canal, setCanal] = useState<string>('Correo');
   const [enlace, setEnlace] = useState(previos.find((p) => p.enlace)?.enlace ?? '');
   const [whatsapp, setWhatsapp] = useState(contacto?.whatsapp ?? '');
+  const tocado = useRef(false);
   const op = useOperacion();
-  const registrado = useRef<string>('');
+  // El aviso que quedó «por enviar» se completa; no se crea otro.
+  const registrado = useRef<string>(pendiente?.id ?? '');
   const numero = numeroWa(whatsapp);
   const tablaOk = hayTabla(esq, 'avisos_cliente');
   const conProblema = s.guias.filter((g) => g.estado !== 'Coincide');
 
-  /** Registra (o actualiza) el aviso de este cliente. */
+  // Mientras la persona no lo cambie, el mensaje sigue a lo que se va sabiendo del vuelo.
+  useEffect(() => {
+    if (!tocado.current && !pendiente) {
+      setMensaje(s.mensaje);
+      setTipo(s.tipo);
+    }
+  }, [s.mensaje, s.tipo, pendiente]);
+  useEffect(() => {
+    if (contacto?.whatsapp) setWhatsapp((w) => w || contacto.whatsapp);
+  }, [contacto?.whatsapp]);
+
   const registrar = async (canalUso: string, estado: 'Por enviar' | 'Enviado', texto = mensaje, tipoUso = tipo) => {
     if (!tablaOk) return;
     const valores = soloExistentes(esq, 'avisos_cliente', {
@@ -592,6 +684,7 @@ function AvisoPorCliente({
     });
     if (registrado.current) await cortex.tables.update('avisos_cliente', registrado.current, valores);
     else registrado.current = (await cortex.tables.insert('avisos_cliente', valores)).id;
+    if (estado === 'Enviado') registrado.current = '';
     await onCambio();
   };
 
@@ -599,84 +692,82 @@ function AvisoPorCliente({
     if (!contacto || whatsapp.trim() === contacto.whatsapp || !hayCampo(esq, 'clientes_facturacion', 'whatsapp')) return;
     await op.correr(() => cortex.tables.update('clientes_facturacion', contacto.id, { whatsapp: whatsapp.trim() }), 'WhatsApp del cliente guardado.');
   };
-
   const pedirDocs = async () => {
     const texto = textoPedirDocumentos(s.cliente, vuelo, (conProblema.length ? conProblema : s.guias).map((g) => g.guia), enlace.trim());
     const ok = await copiar(texto);
     avisar(ok ? 'Texto copiado: pégalo en tu mensaje.' : 'No se pudo copiar. Selecciona el texto del mensaje.');
-    if (!ok) setMensaje(texto);
-    await op.correr(() => registrar('WhatsApp', 'Por enviar', texto, 'Documento faltante'));
+    tocado.current = true;
+    setMensaje(texto);
+    setTipo('Documento faltante');
+    await op.correr(() => registrar(canal, 'Por enviar', texto, 'Documento faltante'));
   };
+  const bien = s.tipo === 'Llegada';
 
   return (
-    <Tarjeta
-      titulo={s.cliente}
-      icono={<BellRing size={18} />}
-      tono={s.tipo === 'Llegada' ? undefined : 'aviso'}
-      derecha={<Chip tono={s.tipo === 'Llegada' ? 'good' : 'warn'}>{s.tipo}</Chip>}
-    >
-      <p className="oc-sub" style={{ marginBottom: 8 }}>
-        {s.guias.length} guía(s): {s.guias.map((g) => g.guia).join(', ')} · {kg(s.guias.reduce((a, g) => a + (g.kilosRec ?? g.kilosMan ?? 0), 0))}
-      </p>
-      <div className="oc-form">
-        <div className="oc-fila2">
-          <Campo etiqueta="Tipo de aviso">
-            <select value={tipo} disabled={!puede} onChange={(e) => setTipo(e.target.value)}>
-              {TIPOS_AVISO.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </Campo>
-          <Campo etiqueta="Canal al copiar">
-            <select value={canal} disabled={!puede} onChange={(e) => setCanal(e.target.value)}>
-              {CANALES_AVISO.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </Campo>
-        </div>
-        <Campo etiqueta="WhatsApp del cliente" ayuda={numero ? `Se abrirá el chat con +${numero}.` : 'Escribe el número con indicativo (ej. 3001234567 o 573001234567).'}>
-          <input type="tel" value={whatsapp} disabled={!puede} onChange={(e) => setWhatsapp(e.target.value)} onBlur={() => void guardarWhatsapp()} placeholder="300 123 4567" />
-        </Campo>
-        <Campo etiqueta="Mensaje" ayuda="Puedes editarlo antes de enviarlo.">
-          <textarea rows={7} value={mensaje} disabled={!puede} onChange={(e) => setMensaje(e.target.value)} />
-        </Campo>
-        <Campo etiqueta="Enlace para que el cliente suba documentos (opcional)" ayuda="Por ahora se guarda el enlace en el aviso y se incluye en el texto que pide los documentos.">
-          <input type="url" value={enlace} disabled={!puede} onChange={(e) => setEnlace(e.target.value)} placeholder="https://…" />
-        </Campo>
-        {op.error ? <ErrorCaja mensaje={op.error} /> : null}
-        {puede ? (
-          <div className="oc-btns">
-            {numero ? (
-              <a
-                className="oc-btn ok"
-                href={enlaceWa(numero, mensaje)}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => void op.correr(() => registrar('WhatsApp', 'Enviado'))}
-              >
-                <MessageCircle size={18} /> Abrir WhatsApp
-              </a>
-            ) : null}
-            <Boton
-              onClick={async () => {
-                const ok = await copiar(mensaje);
-                avisar(ok ? 'Mensaje copiado. Cuando lo envíes, márcalo como enviado.' : 'No se pudo copiar: selecciona el texto y cópialo a mano.');
-                await op.correr(() => registrar(canal, 'Por enviar'));
-              }}
-              icono={<ClipboardCopy size={16} />}
-            >
-              Copiar mensaje
-            </Boton>
-            <Boton onClick={() => void pedirDocs()} icono={<FileText size={16} />}>
-              Copiar pedido de documentos
-            </Boton>
-          </div>
-        ) : null}
-        {previos.length ? <p className="oc-sub">Ya hay {previos.length} aviso(s) registrado(s) a este cliente en este vuelo.</p> : null}
+    <section className="dc-cliente">
+      <div className="dc-dif-top">
+        <span className="cm-tx">
+          <b>{s.cliente}</b>
+          <span>{num(s.guias.length)} {s.guias.length === 1 ? 'guía' : 'guías'} · {kg(s.guias.reduce((a, g) => a + (g.kilosRec ?? g.kilosMan ?? 0), 0))}</span>
+        </span>
+        {pendiente ? <Chip tono="warn">Por enviar</Chip> : enviado ? <Chip tono="good">{enviado.estado === 'Respondido' ? 'Respondió' : 'Avisado'}</Chip> : <Chip tono={bien ? 'quiet' : 'warn'}>{QUE_PASO[s.tipo] ?? s.tipo}</Chip>}
       </div>
-    </Tarjeta>
+      {op.error ? <ErrorCaja mensaje={op.error} /> : null}
+      {puede ? (
+        <div className="oc-btns">
+          {numero ? (
+            <a className={`oc-btn ${enviado && !pendiente ? '' : 'ok'}`} href={enlaceWa(numero, mensaje)} target="_blank" rel="noreferrer" onClick={() => void op.correr(() => registrar('WhatsApp', 'Enviado'))}>
+              <MessageCircle size={17} /> {enviado && !pendiente ? 'Escribir otra vez' : 'Enviar por WhatsApp'}
+            </a>
+          ) : null}
+          <Boton
+            onClick={async () => {
+              const ok = await copiar(mensaje);
+              avisar(ok ? 'Mensaje copiado. Cuando lo envíes, toca «Ya lo envié».' : 'No se pudo copiar: ábrelo abajo y cópialo a mano.');
+              await op.correr(() => registrar(canal, 'Por enviar'));
+            }}
+            icono={<ClipboardCopy size={16} />}
+          >
+            Copiar el mensaje
+          </Boton>
+          {pendiente ? <Boton tono="primario" disabled={op.ocupado} onClick={() => void op.correr(() => registrar(pendiente.canal || canal, 'Enviado'), 'Quedó como enviado.')} icono={<Check size={16} />}>Ya lo envié</Boton> : null}
+        </div>
+      ) : null}
+      <details className="dc-texto">
+        <summary>{numero ? 'Ver y cambiar el mensaje' : 'Ver el mensaje y poner el WhatsApp'}</summary>
+        <div className="oc-form">
+          <Campo etiqueta="Mensaje">
+            <textarea
+              rows={7}
+              value={mensaje}
+              disabled={!puede}
+              onChange={(e) => {
+                tocado.current = true;
+                setMensaje(e.target.value);
+              }}
+            />
+          </Campo>
+          <Campo etiqueta="WhatsApp del cliente" ayuda={numero ? `Se abrirá el chat con +${numero}.` : 'Escríbelo una vez y queda guardado para los próximos vuelos.'}>
+            <input type="tel" value={whatsapp} disabled={!puede} onChange={(e) => setWhatsapp(e.target.value)} onBlur={() => void guardarWhatsapp()} placeholder="300 123 4567" />
+          </Campo>
+          <div className="oc-fila2">
+            <Campo etiqueta="Motivo">
+              <select value={tipo} disabled={!puede} onChange={(e) => setTipo(e.target.value)}>
+                {TIPOS_AVISO.map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </Campo>
+            <Campo etiqueta="Si lo copias, ¿por dónde lo envías?">
+              <select value={canal} disabled={!puede} onChange={(e) => setCanal(e.target.value)}>
+                {CANALES_AVISO.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </Campo>
+          </div>
+          <Campo etiqueta="Enlace para que suba documentos (opcional)">
+            <input type="url" value={enlace} disabled={!puede} onChange={(e) => setEnlace(e.target.value)} placeholder="https://…" />
+          </Campo>
+          {puede ? <div><Boton chico onClick={() => void pedirDocs()} icono={<FileText size={15} />}>Pedirle los documentos</Boton></div> : null}
+        </div>
+      </details>
+    </section>
   );
 }
-
-export type { Guia };

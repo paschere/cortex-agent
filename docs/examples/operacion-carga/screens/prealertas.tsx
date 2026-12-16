@@ -1,23 +1,25 @@
 import { useMemo, useState } from 'react';
 import type { DragEvent } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { ArrowRight, ClipboardPaste, Copy, FileScan, Link2, Plane, Search, Trash2, UploadCloud } from 'lucide-react';
+import { ClipboardPaste, Copy, FileScan, Link2, Plane, PlaneLanding, Plus, Search, Trash2, UploadCloud } from 'lucide-react';
 import { MAX_ESCANEO, reducirImagen } from '../lib/archivos';
 import { aPrealerta, cargarVuelos, traerTodo, useCarga, useRol } from '../lib/datos';
 import type { Prealerta, Vuelo } from '../lib/datos';
 import { fechaCorta, kg, num, N } from '../lib/formato';
-import { desdeTexto, leer, normGuia, normNombre, normVuelo } from '../lib/manifiesto';
+import { desdeTexto, leer, normGuia, normNombre, normVuelo, sinMiles } from '../lib/manifiesto';
 import { fechaIso } from '../lib/encabezado';
-import { CANALES_PREALERTA, ESTADOS_CRUCE, TONO_CRUCE_DOC, faltantesDe, hayCampo, leerEsquema, puedeEditarDoc, soloExistentes, hace } from '../lib/documental';
+import { aerolineaDe } from '../lib/aerolineas';
+import { CANALES_PREALERTA, faltantesDe, hayCampo, leerEsquema, puedeEditarDoc, soloExistentes, hace } from '../lib/documental';
 import { FaltaAplicar } from '../lib/PiezasDoc';
 import { parametro } from '../lib/ruta';
-import { Boton, Campo, Chip, ErrorCaja, Estado, Hoja, Metrica, Pantalla, SelectorArchivo, Tabla, Tarjeta, avisar, mensajeDe, useOperacion } from '../lib/ui';
+import { Filtros, Piden, Titulo } from '../lib/Calma';
+import { Boton, Campo, Chip, ErrorCaja, Estado, Hoja, Pantalla, SelectorArchivo, avisar, mensajeDe, useOperacion } from '../lib/ui';
 import { useGuardado } from '../lib/guardado';
 
 /**
- * PREALERTAS — la entrada del documental. Soltar varias fotos o PDF, o pegar el texto de un
- * correo: se leen las guías, se revisan en una tabla y recién ahí se crean las prealertas con
- * su canal y su documento, enlazadas al vuelo cuando hay uno con ese número y fecha.
+ * PREALERTAS — la entrada del documental. Soltar fotos o PDF, o pegar el texto de un correo: se leen
+ * las guías, se revisan y recién ahí se crean, enlazadas a su vuelo. Las que anuncian un vuelo que
+ * todavía no existe se agrupan: un toque crea el vuelo y las une todas.
  */
 
 interface Borrador {
@@ -55,9 +57,20 @@ const nuevaClave = () => `b${Date.now().toString(36)}${SEQ++}`;
 /** Lo que más pide acción va primero. */
 const PRIORIDAD = (p: Prealerta): number => (p.estado === 'Duplicada' ? 5 : p.estadoCruce === 'Diferencia' ? 0 : p.estadoCruce === 'Faltante' || p.estadoCruce === 'Sobrante' ? 1 : p.estadoCruce === 'Sin vuelo' || !p.vueloId ? 2 : p.estadoCruce === 'En vuelo' ? 3 : 4);
 
-/** Siguiente acción de una prealerta. */
-const SIGUIENTE = (p: Prealerta): string =>
-  p.estado === 'Duplicada' ? '' : p.estadoCruce === 'Diferencia' ? 'Siguiente: aclarar la diferencia con el cliente' : p.estadoCruce === 'Faltante' ? 'Siguiente: confirmar si llegó o avisar al cliente' : p.estadoCruce === 'Sobrante' ? 'Siguiente: pedir la prealerta que falta' : !p.vueloId ? 'Siguiente: enlazarla a un vuelo' : p.estadoCruce === 'En vuelo' ? 'Siguiente: esperar el recibo del vuelo' : '';
+/** En qué va una prealerta, en palabras de todos los días. */
+const EN_QUE_VA = (p: Prealerta): [string, 'good' | 'warn' | 'bad' | 'info' | 'neutral'] =>
+  p.estado === 'Duplicada' ? ['Duplicada', 'neutral'] : p.estadoCruce === 'Diferencia' ? ['No cuadra', 'bad'] : p.estadoCruce === 'Faltante' ? ['No vino en el vuelo', 'bad'] : p.estadoCruce === 'Coincide' ? ['Cuadra', 'good'] : p.vueloId ? ['En un vuelo', 'info'] : ['Sin vuelo', 'warn'];
+
+type Filtro = 'todas' | 'Sin vuelo' | 'En vuelo' | 'problema' | 'Coincide' | 'duplicadas';
+const ES: Record<Filtro, (p: Prealerta) => boolean> = {
+  todas: () => true,
+  'Sin vuelo': (p) => p.estado !== 'Duplicada' && !p.vueloId && (!p.estadoCruce || p.estadoCruce === 'Sin vuelo'),
+  'En vuelo': (p) => p.estado !== 'Duplicada' && !!p.vueloId && (!p.estadoCruce || ['En vuelo', 'Sin vuelo'].includes(p.estadoCruce)),
+  problema: (p) => p.estado !== 'Duplicada' && ['Diferencia', 'Faltante', 'Sobrante'].includes(p.estadoCruce),
+  Coincide: (p) => p.estadoCruce === 'Coincide',
+  duplicadas: (p) => p.estado === 'Duplicada',
+};
+const esFiltro = (x: string): x is Filtro => x in ES;
 
 const irA = (screen: string, prefill?: Record<string, string | number>) => void cortex.nav.go({ screen, prefill }).catch(() => undefined);
 
@@ -89,11 +102,14 @@ export default function Prealertas() {
   const [canalTexto, setCanalTexto] = useState<string>('Correo');
   const [filtroG, setFiltroG] = useGuardado<string>('prealertas-filtro', 'todas');
   const [filtroU, setFiltroU] = useState<string>(parametro('estado'));
-  const filtro = filtroU || filtroG;
-  const setFiltro = (v: string) => {
+  const pedido = filtroU || filtroG;
+  const filtro: Filtro = esFiltro(pedido) ? pedido : 'todas';
+  const setFiltro = (v: Filtro) => {
     setFiltroU(v);
     setFiltroG(v);
   };
+  const [pegando, setPegando] = useState(false);
+  const [ver, setVer] = useState(40);
   const [q, setQ] = useState('');
   const [enlazar, setEnlazar] = useState<Prealerta | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
@@ -246,7 +262,7 @@ export default function Prealertas() {
             origen: b.origen.trim() || undefined,
             fecha_estimada: b.fecha || undefined,
             piezas: b.piezas ? N(b.piezas) : undefined,
-            kilos: b.kilos ? N(b.kilos) : undefined,
+            kilos: b.kilos ? N(sinMiles(b.kilos)) : undefined,
             estado: b.duplicada ? 'Duplicada' : undefined,
             canal: b.canal || undefined,
             guia_normalizada: normGuia(b.guia),
@@ -269,7 +285,7 @@ export default function Prealertas() {
     }
     setProgreso('');
     setBorradores((p) => p.filter((b) => !ok.has(b.k)));
-    if (hechas) avisar(`${hechas} prealertas creadas.`);
+    if (hechas) avisar(hechas === 1 ? '1 prealerta creada.' : `${hechas} prealertas creadas.`);
     if (malas.length) throw new Error(`No se pudo crear: ${malas.join(' · ')}`);
     await refresh();
   };
@@ -277,19 +293,55 @@ export default function Prealertas() {
   const filtradas = useMemo(() => {
     const qn = normNombre(q);
     return lista
-      .filter((p) => (filtro === 'todas' ? true : filtro === 'duplicadas' ? p.estado === 'Duplicada' : p.estadoCruce === filtro || (filtro === 'Sin vuelo' && !p.estadoCruce && !p.vueloId)))
-      .filter((p) => !qn || normNombre(`${p.guia} ${p.cliente} ${p.numeroVuelo}`).includes(qn))
-      .sort((a, b) => PRIORIDAD(a) - PRIORIDAD(b))
-      .slice(0, 150);
+      .filter((p) => (qn ? normNombre(`${p.guia} ${p.cliente} ${p.numeroVuelo}`).includes(qn) : ES[filtro](p)))
+      .sort((a, b) => PRIORIDAD(a) - PRIORIDAD(b));
   }, [lista, filtro, q]);
+  const conteo = (f: Filtro) => lista.filter(ES[f]).length;
+
+  /** Sin vuelo pero con su número escrito: se resuelven juntas, por vuelo. */
+  const porUnir = useMemo(() => {
+    const m = new Map<string, { numero: string; fecha: string; ps: Prealerta[]; vuelo: Vuelo | null }>();
+    for (const p of lista) {
+      if (!ES['Sin vuelo'](p) || !normVuelo(p.numeroVuelo)) continue;
+      const k = `${normVuelo(p.numeroVuelo)}|${p.fecha}`;
+      const g = m.get(k) ?? { numero: p.numeroVuelo, fecha: p.fecha, ps: [], vuelo: p.fecha ? buscarVuelo(vuelos, p.numeroVuelo, p.fecha) : null };
+      g.ps.push(p);
+      m.set(k, g);
+    }
+    return [...m.values()].filter((g) => g.fecha).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  }, [lista, vuelos]);
+
+  const unir = async (g: (typeof porUnir)[number]) => {
+    if (!esq) return;
+    const n = g.ps.length;
+    const ok = await op.correr(async () => {
+      let id = g.vuelo?.id ?? '';
+      if (!id) {
+        // Se vuelve a mirar justo antes de crear: otra persona pudo hacerlo mientras tanto.
+        id = buscarVuelo(await cargarVuelos(300), g.numero, g.fecha)?.id ?? '';
+      }
+      if (!id) {
+        const p = g.ps[0];
+        const fila = await cortex.tables.insert('vuelos', soloExistentes(esq, 'vuelos', { numero_vuelo: g.numero.trim().toUpperCase(), fecha: g.fecha, aerolinea: g.ps.find((x) => x.aerolinea)?.aerolinea || aerolineaDe(g.numero) || undefined, origen: p?.origen || undefined, estado: 'Programado', estado_documental: 'Prealertado' }));
+        id = fila.id;
+      }
+      let i = 0;
+      for (const p of g.ps) {
+        i += 1;
+        setProgreso(`Uniendo ${i} de ${n}…`);
+        await cortex.tables.update('prealertas', p.id, soloExistentes(esq, 'prealertas', { vuelo: id, estado_cruce: 'En vuelo' }));
+      }
+    }, g.vuelo ? `${n === 1 ? 'Quedó unida' : `Quedaron unidas ${n}`} a ${g.numero}.` : `Se creó ${g.numero} con ${n === 1 ? '1 prealerta' : `${n} prealertas`}.`);
+    setProgreso('');
+    await refresh();
+    return ok;
+  };
 
   const merflex = useMemo(() => {
     const m = lista.filter((p) => p.canal === 'Hoja MERFLEX');
     const base = m.length ? m : lista.filter((p) => !p.canal);
     return base.length ? base.reduce((a, b) => (a.creada > b.creada ? a : b)) : null;
   }, [lista]);
-
-  const conteo = (e: string) => lista.filter((p) => p.estadoCruce === e || (e === 'Sin vuelo' && !p.estadoCruce && !p.vueloId)).length;
 
   const soltar = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -299,214 +351,157 @@ export default function Prealertas() {
   };
 
   return (
-    <Pantalla activa="prealertas" titulo="Prealertas" sub="Lo que anuncian los clientes antes de que llegue el vuelo: se lee, se revisa y se cruza.">
+    <Pantalla
+      activa="prealertas"
+      titulo="Prealertas"
+      sub={data ? `${num(lista.length)} anunciadas${merflex ? ` · la última de MERFLEX llegó ${hace(merflex.creada)}` : ''}` : 'Lo que anuncian los clientes antes de que llegue el vuelo'}
+    >
       <FaltaAplicar faltan={faltan} />
 
-      <div className="oc-kpis">
-        <Metrica etiqueta="Prealertas" valor={num(lista.length)} />
-        <Metrica etiqueta="Sin vuelo" valor={conteo('Sin vuelo')} tono={conteo('Sin vuelo') ? 'warn' : undefined} />
-        <Metrica etiqueta="Coinciden" valor={conteo('Coincide')} tono="good" anillo={lista.length ? (conteo('Coincide') / lista.length) * 100 : 0} tonoAnillo="ok" />
-        <Metrica etiqueta="Con problema" valor={conteo('Faltante') + conteo('Sobrante') + conteo('Diferencia')} tono={conteo('Faltante') + conteo('Sobrante') + conteo('Diferencia') ? 'bad' : undefined} />
-        <Metrica etiqueta="Última fila de MERFLEX" valor={merflex ? hace(merflex.creada).replace('hace ', '') : '—'} pista={merflex ? `${merflex.guia} · ${merflex.creada.slice(0, 10)}` : 'La hoja todavía no ha traído filas'} />
-      </div>
-
       {puede ? (
-        <div className="oc-sec">
-          <h2>Entrada</h2>
-          <Tarjeta>
+        <section
+          className={`cm-ficha dc-entrada ${arrastrando ? 'encima' : ''}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setArrastrando(true);
+          }}
+          onDragLeave={() => setArrastrando(false)}
+          onDrop={soltar}
+        >
+          <div className="dc-entrada-f">
+            <span className="cm-ic"><UploadCloud size={20} /></span>
+            <span className="cm-tx"><b>Trae prealertas nuevas</b><span>Suelta aquí las fotos o PDF, o pega el correo. Cortex las lee y tú revisas.</span></span>
+            <span className="oc-btns">
+              <SelectorArchivo etiqueta="Subir fotos o PDF" accept="image/*,application/pdf" multiple tono="primario" disabled={!!leyendo || op.ocupado} onArchivos={(fs) => void leerArchivos(fs)} />
+              <Boton aria-expanded={pegando} onClick={() => setPegando(!pegando)} icono={<ClipboardPaste size={17} />}>Pegar un correo</Boton>
+              <span className="dc-camara"><SelectorArchivo etiqueta="Tomar foto" camara="environment" disabled={!!leyendo || op.ocupado} onArchivos={(fs) => void leerArchivos(fs)} /></span>
+            </span>
+          </div>
+          {pegando ? (
             <div className="oc-form">
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setArrastrando(true);
-                }}
-                onDragLeave={() => setArrastrando(false)}
-                onDrop={soltar}
-                style={{ border: `2px dashed ${arrastrando ? 'var(--acento)' : 'var(--linea2)'}`, borderRadius: 16, padding: 18, textAlign: 'center', background: arrastrando ? 'var(--acento-fondo)' : 'transparent' }}
-              >
-                <UploadCloud size={30} style={{ color: 'var(--acento)' }} />
-                <p style={{ margin: '6px 0 12px' }}>
-                  <b>Suelta aquí fotos o PDF</b> de las prealertas, o elígelos.
-                </p>
-                <div className="oc-btns" style={{ justifyContent: 'center' }}>
-                  <SelectorArchivo etiqueta="Subir fotos o PDF" accept="image/*,application/pdf" multiple tono="primario" disabled={!!leyendo || op.ocupado} onArchivos={(fs) => void leerArchivos(fs)} />
-                  <SelectorArchivo etiqueta="Fotografiar" camara="environment" disabled={!!leyendo || op.ocupado} onArchivos={(fs) => void leerArchivos(fs)} />
-                </div>
+              <textarea className="oc-pegar" rows={6} value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Texto del correo o mensaje" placeholder={'Pega el correo completo, o una guía por línea:\n176-12345678  12  340,5'} />
+              <div className="dc-hora">
+                <select aria-label="¿Por dónde llegó?" value={canalTexto} onChange={(e) => setCanalTexto(e.target.value)}>
+                  {CANALES_PREALERTA.filter((c) => c !== 'Escaneo').map((c) => (
+                    <option key={c} value={c}>Llegó por {c}</option>
+                  ))}
+                </select>
+                <Boton tono="primario" onClick={() => void leerTexto()} disabled={!texto.trim() || !!leyendo}>Leer las guías</Boton>
               </div>
-              <Campo etiqueta="O pega el correo o el mensaje" ayuda="Se leen las guías del texto; revisas antes de crear nada.">
-                <textarea className="oc-pegar" rows={5} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={'Asunto y cuerpo del correo, o una guía por línea:\n176-12345678  12  340,5'} />
-              </Campo>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <div style={{ maxWidth: 220 }}>
-                  <select aria-label="Canal del texto" value={canalTexto} onChange={(e) => setCanalTexto(e.target.value)}>
-                    {CANALES_PREALERTA.filter((c) => c !== 'Escaneo').map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
-                <Boton onClick={() => void leerTexto()} disabled={!texto.trim() || !!leyendo} icono={<ClipboardPaste size={18} />}>
-                  Leer el texto
-                </Boton>
-              </div>
-              {leyendo ? (
-                <>
-                  <div className="oc-escaner" aria-hidden="true" />
-                  <div className="oc-aviso" role="status">
-                    <FileScan size={16} style={{ verticalAlign: -3 }} /> {leyendo}
-                  </div>
-                </>
-              ) : null}
-              {errorLectura ? <ErrorCaja mensaje={errorLectura} /> : null}
             </div>
-          </Tarjeta>
-        </div>
+          ) : null}
+          {leyendo ? (
+            <>
+              <div className="oc-escaner" aria-hidden="true" />
+              <div className="oc-aviso" role="status"><FileScan size={16} style={{ verticalAlign: -3 }} /> {leyendo}</div>
+            </>
+          ) : null}
+          {errorLectura ? <ErrorCaja mensaje={errorLectura} /> : null}
+        </section>
       ) : null}
 
       {borradores.length ? (
-        <div className="oc-sec">
-          <h2>Revisar antes de crear</h2>
-          <Tarjeta>
-            <div className="oc-form">
-              <Tabla
-                columnas={[{ t: 'Crear' }, { t: 'Guía' }, { t: 'Cliente' }, { t: 'Vuelo' }, { t: 'Fecha' }, { t: 'Piezas', n: true }, { t: 'Kilos', n: true }, { t: 'Canal' }, { t: 'Duplicada' }, { t: '' }]}
-                pie={
-                  <tr>
-                    <td colSpan={10}>{elegidos.length} de {borradores.length} prealertas a crear</td>
-                  </tr>
-                }
-              >
-                {borradores.map((b) => (
-                  <tr key={b.k} className={b.incluir ? '' : 'sin'}>
-                    <td>
-                      <input type="checkbox" checked={b.incluir} onChange={(e) => cambiar(b.k, { incluir: e.target.checked })} aria-label="Crear esta prealerta" style={{ width: 22, height: 22, minHeight: 0, minWidth: 0 }} />
-                    </td>
-                    <td>
-                      <input type="text" value={b.guia} onChange={(e) => cambiar(b.k, { guia: e.target.value.toUpperCase() })} aria-label="Guía" style={{ minWidth: 140 }} />
-                      <div className="oc-sub">{b.fuente}</div>
-                    </td>
-                    <td>
-                      <input type="text" value={b.cliente} onChange={(e) => cambiar(b.k, { cliente: e.target.value })} aria-label="Cliente" style={{ minWidth: 150 }} />
-                    </td>
-                    <td>
-                      <input type="text" value={b.numeroVuelo} onChange={(e) => cambiar(b.k, { numeroVuelo: e.target.value.toUpperCase() })} aria-label="Número de vuelo" style={{ minWidth: 90 }} />
-                      <div>{b.vueloId ? <Chip tono="info">En vuelo</Chip> : <Chip tono="warn">Sin vuelo</Chip>}</div>
-                    </td>
-                    <td>
-                      <input type="date" value={b.fecha} onChange={(e) => cambiar(b.k, { fecha: e.target.value })} aria-label="Fecha" />
-                    </td>
-                    <td className="n">
-                      <input type="text" inputMode="decimal" value={b.piezas} onChange={(e) => cambiar(b.k, { piezas: e.target.value })} aria-label="Piezas" style={{ minWidth: 70, textAlign: 'right' }} />
-                    </td>
-                    <td className="n">
-                      <input type="text" inputMode="decimal" value={b.kilos} onChange={(e) => cambiar(b.k, { kilos: e.target.value })} aria-label="Kilos" style={{ minWidth: 90, textAlign: 'right' }} />
-                    </td>
-                    <td>
-                      <select value={b.canal} onChange={(e) => cambiar(b.k, { canal: e.target.value })} aria-label="Canal">
-                        {CANALES_PREALERTA.map((c) => (
-                          <option key={c}>{c}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <input type="checkbox" checked={b.duplicada} onChange={(e) => cambiar(b.k, { duplicada: e.target.checked })} aria-label="Marcar duplicada" style={{ width: 22, height: 22, minHeight: 0, minWidth: 0 }} />
-                      {b.duplicada ? <div className="oc-sub">Ya existe</div> : null}
-                    </td>
-                    <td>
-                      <Boton chico tono="suave" aria-label="Quitar" onClick={() => setBorradores((p) => p.filter((x) => x.k !== b.k))} icono={<Trash2 size={16} />} />
-                    </td>
-                  </tr>
-                ))}
-              </Tabla>
-              {op.error ? <ErrorCaja mensaje={op.error} /> : null}
-              <div className="oc-btns">
-                <Boton tono="primario" disabled={!elegidos.length || op.ocupado} onClick={() => void op.correr(crear)}>
-                  {op.ocupado ? progreso || 'Creando…' : `Crear ${elegidos.length} prealertas`}
-                </Boton>
-                <Boton tono="suave" disabled={op.ocupado} onClick={() => setBorradores([])}>
-                  Descartar todo
-                </Boton>
-              </div>
-            </div>
-          </Tarjeta>
-        </div>
-      ) : null}
-
-      <div className="oc-sec">
-        <h2>Prealertas registradas</h2>
-        <div className="oc-form" style={{ marginBottom: 14 }}>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ maxWidth: 230 }}>
-              <select aria-label="Filtrar por cruce" value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-                <option value="todas">Todas</option>
-                {ESTADOS_CRUCE.map((e) => (
-                  <option key={e} value={e}>
-                    {e}
-                  </option>
-                ))}
-                <option value="duplicadas">Duplicadas</option>
-              </select>
-            </div>
-            <div style={{ flex: '1 1 200px', position: 'relative', maxWidth: 340 }}>
-              <input type="search" placeholder="Buscar guía, cliente o vuelo" value={q} onChange={(e) => setQ(e.target.value)} style={{ paddingLeft: 38 }} />
-              <Search size={16} style={{ position: 'absolute', left: 12, top: 15, color: 'var(--suave)' }} />
-            </div>
-          </div>
-        </div>
-        <Estado cargando={loading} error={error} vacio={!filtradas.length} tituloVacio="No hay prealertas con ese filtro" textoVacio={<p>Suelta una foto o pega un correo arriba para crear la primera.</p>} reintentar={() => void refresh()}>
-          <ul className="oc-lista">
-            {filtradas.map((p) => (
-              <li key={p.id} className={`oc-item ${p.estadoCruce === 'Diferencia' ? 'bad' : p.estadoCruce === 'Sin vuelo' || p.estadoCruce === 'Faltante' ? 'hot' : ''}`}>
-                <div className="oc-item-top">
-                  <span>
-                    <b className="oc-mono">{p.guia}</b> <span className="oc-sub">{p.cliente}</span>
-                  </span>
-                  <span className="oc-chips">
-                    {p.estado === 'Duplicada' ? <Chip tono="bad">Duplicada</Chip> : null}
-                    {p.estadoCruce ? <Chip tono={TONO_CRUCE_DOC[p.estadoCruce] ?? 'neutral'}>{p.estadoCruce}</Chip> : !p.vueloId ? <Chip tono="warn">Sin vuelo</Chip> : null}
-                    {p.canal ? <Chip tono="quiet">{p.canal}</Chip> : null}
-                  </span>
-                </div>
-                <div className="oc-meta">
-                  {p.numeroVuelo ? <span>Vuelo {p.numeroVuelo}</span> : null}
-                  {p.fecha ? <span>{fechaCorta(p.fecha)}</span> : null}
-                  {p.kilos ? <span>{kg(p.kilos)}</span> : null}
-                  {p.piezas ? <span>{num(p.piezas)} piezas</span> : null}
-                  {p.documento.length ? (
-                    <a href={p.documento[0]?.url} target="_blank" rel="noreferrer">
-                      Ver documento
-                    </a>
-                  ) : null}
-                </div>
-                {SIGUIENTE(p) ? <p className="oc-siguiente"><ArrowRight size={14} /> {SIGUIENTE(p)}</p> : null}
-                <div className="oc-btns">
-                  {p.vueloId ? (
-                    <Boton chico onClick={() => irA('vuelo', { vuelo: p.vueloId, tab: 'guias' })} icono={<Plane size={15} />}>
-                      Abrir vuelo
-                    </Boton>
-                  ) : null}
-                  {puede && p.estado !== 'Duplicada' ? (
-                    <Boton chico onClick={() => setEnlazar(p)} icono={<Link2 size={15} />}>
-                      {p.vueloId ? 'Cambiar vuelo' : 'Enlazar a vuelo'}
-                    </Boton>
-                  ) : null}
-                  {puede && p.estado !== 'Duplicada' ? (
-                    <Boton
-                      chico
-                      tono="suave"
-                      disabled={op.ocupado}
-                      onClick={() => void op.correr(() => cortex.tables.update('prealertas', p.id, { estado: 'Duplicada' }), 'Marcada como duplicada.').then((ok) => (ok ? refresh() : undefined))}
-                      icono={<Copy size={15} />}
-                    >
-                      Marcar duplicada
-                    </Boton>
-                  ) : null}
+        <section className="cm-ficha dc-paso" style={{ marginTop: 16 }}>
+          <header>
+            <h2>Revisa antes de crear</h2>
+            <p>{borradores.length === 1 ? 'Se leyó 1 guía' : `Se leyeron ${borradores.length} guías`}</p>
+          </header>
+          <ul className="dc-revisar">
+            {borradores.map((b) => (
+              <li key={b.k} className={b.incluir ? '' : 'sin'}>
+                <label className="dc-si"><input type="checkbox" checked={b.incluir} onChange={(e) => cambiar(b.k, { incluir: e.target.checked })} aria-label={`Crear ${b.guia}`} /></label>
+                <label className="g2">Guía<input type="text" value={b.guia} onChange={(e) => cambiar(b.k, { guia: e.target.value.toUpperCase() })} /></label>
+                <label className="g2">Cliente<input type="text" value={b.cliente} onChange={(e) => cambiar(b.k, { cliente: e.target.value })} /></label>
+                <label>Vuelo<input type="text" value={b.numeroVuelo} onChange={(e) => cambiar(b.k, { numeroVuelo: e.target.value.toUpperCase() })} /></label>
+                <label>Fecha<input type="date" value={b.fecha} onChange={(e) => cambiar(b.k, { fecha: e.target.value })} /></label>
+                <label>Piezas<input type="text" inputMode="decimal" value={b.piezas} onChange={(e) => cambiar(b.k, { piezas: e.target.value })} /></label>
+                <label>Kilos<input type="text" inputMode="decimal" value={b.kilos} onChange={(e) => cambiar(b.k, { kilos: e.target.value })} /></label>
+                <Boton chico tono="suave" aria-label={`Quitar ${b.guia}`} onClick={() => setBorradores((p) => p.filter((x) => x.k !== b.k))} icono={<Trash2 size={16} />} />
+                <div className="dc-nota">
+                  {b.vueloId ? <Chip tono="info">Va a un vuelo que ya existe</Chip> : b.numeroVuelo ? <Chip tono="warn">Ese vuelo todavía no existe</Chip> : <Chip tono="warn">Sin número de vuelo</Chip>}
+                  <label className="dc-dup"><input type="checkbox" checked={b.duplicada} onChange={(e) => cambiar(b.k, { duplicada: e.target.checked })} /> {existentes.has(normGuia(b.guia)) ? 'Ya existía: es duplicada' : 'Es duplicada'}</label>
+                  <select value={b.canal} onChange={(e) => cambiar(b.k, { canal: e.target.value })} aria-label={`Por dónde llegó ${b.guia}`}>
+                    {CANALES_PREALERTA.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                  <span className="oc-sub">{b.fuente}</span>
                 </div>
               </li>
             ))}
           </ul>
-          {lista.length > filtradas.length && filtro === 'todas' && !q ? <p className="oc-sub" style={{ marginTop: 8 }}>Se muestran las 150 más recientes; usa la búsqueda para encontrar otras.</p> : null}
-        </Estado>
+          {op.error ? <ErrorCaja mensaje={op.error} /> : null}
+          <footer>
+            <Boton tono="suave" disabled={op.ocupado} onClick={() => setBorradores([])}>Descartar todo</Boton>
+            <Boton tono="primario" disabled={!elegidos.length || op.ocupado} onClick={() => void op.correr(crear)} icono={<Plus size={17} />}>
+              {op.ocupado ? progreso || 'Creando…' : elegidos.length === 1 ? 'Crear la prealerta' : `Crear las ${elegidos.length} prealertas`}
+            </Boton>
+          </footer>
+        </section>
+      ) : op.error && !enlazar ? (
+        <ErrorCaja mensaje={op.error} />
+      ) : null}
+
+      {puede && porUnir.length ? (
+        <>
+          <Titulo nota={op.ocupado ? progreso : undefined}>Anunciadas para un vuelo</Titulo>
+          <Piden
+            lista={porUnir.map((g) => ({
+              id: `${g.numero}${g.fecha}`,
+              tono: g.vuelo ? 'info' : 'warn',
+              icono: <PlaneLanding size={19} />,
+              titulo: `${g.numero} del ${fechaCorta(g.fecha)} · ${g.ps.length === 1 ? '1 prealerta' : `${num(g.ps.length)} prealertas`}`,
+              detalle: g.vuelo ? g.ps.length === 1 ? 'El vuelo ya existe, falta unirla' : 'El vuelo ya existe, falta unirlas' : 'Ese vuelo todavía no existe en Cortex',
+              boton: g.vuelo ? (g.ps.length === 1 ? 'Unirla' : 'Unirlas') : g.ps.length === 1 ? 'Crear el vuelo y unirla' : 'Crear el vuelo y unirlas',
+              ir: () => void (op.ocupado ? undefined : unir(g)),
+            }))}
+          />
+        </>
+      ) : null}
+
+      <div className="dc-buscar">
+        <Search size={18} aria-hidden="true" />
+        <input type="search" placeholder="Guía, cliente o vuelo" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar una prealerta" />
       </div>
+      {q.trim() ? null : (
+        <Filtros
+          valor={filtro}
+          onChange={setFiltro}
+          opciones={[
+            { id: 'todas', texto: 'Todas', n: lista.length },
+            { id: 'Sin vuelo', texto: 'Sin vuelo', n: conteo('Sin vuelo') },
+            { id: 'En vuelo', texto: 'En un vuelo', n: conteo('En vuelo') },
+            { id: 'problema', texto: 'No cuadran', n: conteo('problema') },
+            { id: 'Coincide', texto: 'Cuadran', n: conteo('Coincide') },
+            { id: 'duplicadas', texto: 'Duplicadas', n: conteo('duplicadas') },
+          ]}
+        />
+      )}
+      <Estado cargando={loading} error={error} vacio={!filtradas.length} tituloVacio={q.trim() ? 'No encontré esa prealerta' : 'No hay prealertas aquí'} textoVacio={<p>{puede ? 'Sube una foto o pega un correo arriba para crear la primera.' : 'Cuando los clientes anuncien carga, aparece aquí.'}</p>} reintentar={() => void refresh()}>
+        <ul className="cm-ficha dc-lista" style={{ marginTop: 14 }}>
+          {filtradas.slice(0, ver).map((p) => {
+            const [va, color] = EN_QUE_VA(p);
+            return (
+              <li key={p.id}>
+                <span className="cm-tx">
+                  <b>{p.guia}</b>
+                  <span>{[p.cliente || 'Sin cliente', p.numeroVuelo ? `Vuelo ${p.numeroVuelo}` : '', p.fecha ? fechaCorta(p.fecha) : '', p.piezas ? `${num(p.piezas)} piezas` : '', p.kilos ? kg(p.kilos) : '', p.canal].filter(Boolean).join(' · ')}</span>
+                </span>
+                <Chip tono={color}>{va}</Chip>
+                <span className="dc-bot">
+                  {p.documento[0] ? <a className="oc-btn chico suave" href={p.documento[0].url} target="_blank" rel="noreferrer">Documento</a> : null}
+                  {puede && p.estado !== 'Duplicada' && !p.vueloId ? (
+                    <Boton chico tono="suave" disabled={op.ocupado} onClick={() => void op.correr(() => cortex.tables.update('prealertas', p.id, { estado: 'Duplicada' }), 'Marcada como duplicada.').then((ok) => (ok ? refresh() : undefined))} icono={<Copy size={14} />}>
+                      Es duplicada
+                    </Boton>
+                  ) : null}
+                  {p.vueloId ? <Boton chico onClick={() => irA('vuelo', { vuelo: p.vueloId, tab: ES.problema(p) ? 'diferencias' : 'prealertas' })} icono={<Plane size={14} />}>Abrir vuelo</Boton> : null}
+                  {puede && p.estado !== 'Duplicada' ? <Boton chico tono={p.vueloId ? 'suave' : undefined} onClick={() => setEnlazar(p)} icono={<Link2 size={14} />}>{p.vueloId ? 'Cambiar' : 'Elegir el vuelo'}</Boton> : null}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {filtradas.length > ver ? <div className="dc-mas"><Boton onClick={() => setVer(ver + 60)}>Ver más ({num(filtradas.length - ver)})</Boton></div> : null}
+      </Estado>
 
       {enlazar ? (
         <EnlazarVuelo
@@ -527,29 +522,29 @@ function EnlazarVuelo({ prealerta, vuelos, onCerrar, onListo }: { prealerta: Pre
   const [id, setId] = useState(prealerta.vueloId);
   const [q, setQ] = useState('');
   const op = useOperacion();
+  // Primero los de fechas cercanas a la anunciada.
+  const base = Date.parse(prealerta.fecha || prealerta.creada.slice(0, 10)) || Date.now();
+  const cerca = (v: Vuelo) => Math.abs((Date.parse(v.fecha) || 0) - base);
   const opciones = vuelos
     .filter((v) => !['Cancelado'].includes(v.estado))
     .filter((v) => !q.trim() || normNombre(`${v.numero} ${v.aerolinea} ${v.fecha}`).includes(normNombre(q)))
-    .slice(0, 40);
+    .sort((a, b) => cerca(a) - cerca(b))
+    .slice(0, 30);
   return (
-    <Hoja titulo={`Enlazar ${prealerta.guia}`} onCerrar={onCerrar}>
+    <Hoja titulo={`Guía ${prealerta.guia}`} onCerrar={onCerrar}>
       <div className="oc-form">
         <p className="oc-sub">
-          Prealerta con vuelo «{prealerta.numeroVuelo || '—'}» {prealerta.fecha ? `del ${fechaCorta(prealerta.fecha)}` : ''}. Elige el vuelo al que pertenece.
+          {prealerta.numeroVuelo || prealerta.fecha ? `Anunciada para ${[prealerta.numeroVuelo, prealerta.fecha ? `el ${fechaCorta(prealerta.fecha)}` : ''].filter(Boolean).join(', ')}.` : 'No dice en qué vuelo viene.'} ¿En cuál va?
         </p>
-        <input type="search" placeholder="Buscar vuelo, aerolínea o fecha" value={q} onChange={(e) => setQ(e.target.value)} />
-        <ul className="oc-lista" style={{ maxHeight: 300, overflow: 'auto' }}>
+        <input type="search" placeholder="Buscar vuelo, aerolínea o fecha" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar vuelo" />
+        <div className="dc-elegir">
           {opciones.map((v) => (
-            <li key={v.id} className={`oc-item ${id === v.id ? 'hot' : ''}`} style={{ cursor: 'pointer' }} onClick={() => setId(v.id)}>
-              <div className="oc-item-top">
-                <span>
-                  <b>{v.numero}</b> <span className="oc-sub">{fechaCorta(v.fecha)} · {v.aerolinea}</span>
-                </span>
-                {id === v.id ? <Chip tono="info">Elegido</Chip> : null}
-              </div>
-            </li>
+            <button key={v.id} type="button" aria-pressed={id === v.id} onClick={() => setId(v.id)}>
+              <span className="cm-tx"><b>{v.numero}</b><span>{[fechaCorta(v.fecha), v.aerolinea, v.estado].filter(Boolean).join(' · ')}</span></span>
+            </button>
           ))}
-        </ul>
+          {!opciones.length ? <p className="oc-sub">No hay vuelos con ese texto.</p> : null}
+        </div>
         {op.error ? <ErrorCaja mensaje={op.error} /> : null}
         <Boton
           tono="primario"
@@ -563,12 +558,12 @@ function EnlazarVuelo({ prealerta, vuelos, onCerrar, onListo }: { prealerta: Pre
                   estado_cruce: 'En vuelo',
                   ...(prealerta.numeroVuelo ? {} : { numero_vuelo: v?.numero }),
                 }),
-              'Prealerta enlazada al vuelo.',
+              'Quedó en el vuelo.',
             );
             if (ok) await onListo();
           }}
         >
-          {op.ocupado ? 'Guardando…' : 'Enlazar'}
+          {op.ocupado ? 'Guardando…' : 'Va en este vuelo'}
         </Boton>
       </div>
     </Hoja>

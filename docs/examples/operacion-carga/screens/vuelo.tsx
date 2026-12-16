@@ -1,76 +1,39 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { cortex } from '@cortex/app-sdk';
-import { ArrowLeft, FileText, Pencil, Plus, Search } from 'lucide-react';
-import {
-  T,
-  aAtencion,
-  aEquipo,
-  aEvento,
-  aGuia,
-  aPrealerta,
-  aVuelo,
-  cargarVuelos,
-  porRelacion,
-  traerTodo,
-  useAcciones,
-  useCarga,
-  useRol,
-} from '../lib/datos';
+import { ArrowLeft, ArrowRight, Check, FileScan, FileSpreadsheet, FileText, Gauge, History, Pencil, PlaneLanding, Plus, Search } from 'lucide-react';
+import { T, aAtencion, aEquipo, aEvento, aGuia, aPrealerta, aVuelo, cargarVuelos, porRelacion, traerTodo, useAcciones, useCarga, useRol } from '../lib/datos';
 import type { Atencion, Equipo, Evento, Guia, Prealerta, Vuelo } from '../lib/datos';
 import { ManifiestoInteligente } from '../lib/ManifiestoInteligente';
 import { RellenarVuelo, campoManifiesto, escanearManifiesto } from '../lib/ManifiestoVuelo';
 import { ManifiestoNuevo } from '../lib/ManifiestoNuevo';
 import type { Encabezado } from '../lib/encabezado';
 import { leerEncabezado } from '../lib/encabezado';
-import { CruceTresVias, TabAvisos, TabTramites } from '../lib/TabsVuelo';
-import { CuentaRegresiva, FaltaAplicar, Pestañas } from '../lib/PiezasDoc';
-import {
-  TONO_CRUCE_DOC,
-  aAviso,
-  aContacto,
-  aPlazo,
-  aTramite,
-  asegurarTramites,
-  cruzarTresVias,
-  esActivo,
-  hayTabla,
-  leerEsquema,
-  puedeEditarDoc,
-  semaforo,
-  useAhora,
-} from '../lib/documental';
+import { FinDescargue, PasoDiferencias, TabAvisos, TabTramites, useCruceGuardado } from '../lib/TabsVuelo';
+import { aAviso, aContacto, aPlazo, aTramite, asegurarTramites, cruzarTresVias, hayTabla, leerEsquema, puedeEditarDoc, semaforo, useAhora } from '../lib/documental';
 import type { AvisoCliente, ClienteContacto, Esquema, Plazo, Tramite } from '../lib/documental';
-import { Etapas, TarjetaEmbarque } from '../lib/Piezas';
+import { Etapas, Medidor, TarjetaEmbarque } from '../lib/Piezas';
 import { PARCIALES, TIPOS_GUIA, TONO_ATENCION, TONO_EVENTO, TONO_ETAPA, TONO_VUELO, fueraDeMargen, tono } from '../lib/estados';
-import type { Tono } from '../lib/estados';
 import { N, cop, dinero, fechaCorta, hay, hhmm, kg, minTxt, num } from '../lib/formato';
-import { prealertasDelVuelo } from '../lib/manifiesto';
+import { normGuia } from '../lib/manifiesto';
+import { SIN_LLEGAR, marchaDe } from '../lib/marcha';
 import { parametro } from '../lib/ruta';
-import {
-  Adjuntos,
-  Boton,
-  Campo,
-  Chip,
-  ES_VIVO,
-  ErrorCaja,
-  Estado,
-  Hoja,
-  Numero,
-  Pantalla,
-  SelectorArchivo,
-  Tabla,
-  Tarjeta,
-  confirmar,
-  subirArchivo,
-  useOperacion,
-} from '../lib/ui';
-import { Medidor } from '../lib/Piezas';
+import { hoyBogota } from '../lib/tiempo';
+import { ORDEN_PASOS, prealertasDe, recorridoDe } from '../lib/recorrido';
+import type { PasoId } from '../lib/recorrido';
+import { aDoc, aRequerido, carpetaDe, papelesDe } from '../lib/documentos';
+import type { Doc, Requerido } from '../lib/documentos';
+import { PasoDocumentos } from '../lib/DocsVuelo';
+import { Pliegue, Titulo } from '../lib/Calma';
+import { FilaVuelo } from '../lib/FilaVuelo';
+import { Demora, FormVuelo, useAerolineas } from '../lib/FormVuelo';
+import { Adjuntos, Boton, Campo, Chip, ES_VIVO, ErrorCaja, Estado, Hoja, Numero, Pantalla, SelectorArchivo, Tabla, Tarjeta, confirmar, subirArchivo, useOperacion } from '../lib/ui';
 import { LineaVuelo } from '../lib/LineaVuelo';
 
 /**
- * VUELO — detalle de un vuelo: tarjeta de embarque, esperado vs recibido, guías,
- * prealertas cruzadas, documentos, atención y equipos, eventos y línea de tiempo.
- * El manifiesto inteligente convierte una foto o PDF en las guías del vuelo.
+ * VUELO — un solo recorrido, de la prealerta al aviso al cliente: prealertas, manifiesto, llegada,
+ * diferencias, DIAN, clientes y documentos. Se abre en el paso que toca y al terminarlo dice cuál sigue.
+ * Lo de plataforma y los eventos quedan debajo, a un toque.
  */
 
 interface Todo {
@@ -84,12 +47,14 @@ interface Todo {
   tramites: Tramite[];
   plazos: Plazo[];
   avisos: AvisoCliente[];
+  docs: Doc[];
+  requeridos: Requerido[];
 }
 
 async function cargar(id: string): Promise<Todo> {
   const fila = await cortex.tables.get('vuelos', id);
   const esq = await leerEsquema();
-  const [gs, as, ev, pre, trs, pls, avs] = await Promise.all([
+  const [gs, as, ev, pre, trs, pls, avs, dcs, rqs] = await Promise.all([
     porRelacion('prefacturacion', 'vuelo', id),
     porRelacion('atenciones', 'vuelo', id),
     porRelacion('eventos_operacion', 'vuelo', id),
@@ -97,6 +62,8 @@ async function cargar(id: string): Promise<Todo> {
     hayTabla(esq, 'tramites_dian') ? porRelacion('tramites_dian', 'vuelo', id).catch(() => []) : Promise.resolve([]),
     hayTabla(esq, 'plazos_dian') ? traerTodo('plazos_dian', {}, 100).catch(() => []) : Promise.resolve([]),
     hayTabla(esq, 'avisos_cliente') ? porRelacion('avisos_cliente', 'vuelo', id, { order: { field: 'created_at', dir: 'desc' } }).catch(() => []) : Promise.resolve([]),
+    hayTabla(esq, 'documentos_vuelo') ? porRelacion('documentos_vuelo', 'vuelo', id).catch(() => []) : Promise.resolve([]),
+    hayTabla(esq, 'documentos_requeridos') ? traerTodo('documentos_requeridos', {}, 100).catch(() => []) : Promise.resolve([]),
   ]);
   const atenciones = as.map(aAtencion);
   let equipos: Equipo[] = [];
@@ -116,6 +83,8 @@ async function cargar(id: string): Promise<Todo> {
     tramites: trs.map(aTramite),
     plazos: pls.map(aPlazo),
     avisos: avs.map(aAviso),
+    docs: dcs.map(aDoc),
+    requeridos: rqs.map(aRequerido),
   };
 }
 
@@ -124,63 +93,45 @@ const irA = (screen: string, prefill?: Record<string, string | number>) => void 
 export default function VueloPantalla() {
   const [id, setId] = useState(parametro('vuelo') || parametro('id'));
   if (!id) return <Selector onElegir={setId} />;
-  return <Detalle id={id} onVolver={() => setId('')} />;
+  return <Detalle key={id} id={id} onVolver={() => setId('')} />;
 }
 
 function Selector({ onElegir }: { onElegir: (id: string) => void }) {
   const { data, loading, error, refresh } = useCarga(() => cargarVuelos(120), []);
+  const ahora = useAhora(60_000);
   const [q, setQ] = useState('');
+  const hoy = hoyBogota();
   const lista = (data ?? []).filter((v) => !q.trim() || `${v.numero} ${v.aerolinea}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <Pantalla titulo="Vuelo" sub="Elige el vuelo que quieres ver.">
+    <Pantalla ayuda="vuelo" titulo="Vuelo" sub="Elige el vuelo que quieres ver.">
       <div style={{ maxWidth: 360, marginBottom: 16 }}>
         <input type="search" placeholder="Buscar vuelo o aerolínea" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <Estado cargando={loading} error={error} vacio={!lista.length} tituloVacio="No hay vuelos" textoVacio={<p>Crea uno en la pantalla Vuelos.</p>} reintentar={() => void refresh()}>
-        <ul className="oc-lista">
-          {lista.map((v) => (
-            <li key={v.id} className="oc-item">
-              <div className="oc-item-top">
-                <span>
-                  <b className="oc-mono">{v.numero}</b> <span className="oc-sub">{fechaCorta(v.fecha)} · {v.aerolinea}</span>
-                </span>
-                <Chip tono={tono(TONO_VUELO, v.estado)} vivo={ES_VIVO.has(v.estado)}>{v.estado}</Chip>
-              </div>
-              <div className="oc-btns">
-                <Boton chico onClick={() => onElegir(v.id)}>Abrir</Boton>
-              </div>
-            </li>
-          ))}
+        <ul className="cm-ficha cm-vuelos">
+          {lista.map((v) => <FilaVuelo key={v.id} v={v} ahora={ahora} anterior={v.fecha !== hoy} onAbrir={() => onElegir(v.id)} />)}
         </ul>
       </Estado>
     </Pantalla>
   );
 }
 
-type Tab = 'resumen' | 'guias' | 'tramites' | 'avisos' | 'documentos';
-
-function tabInicial(): Tab {
+/** El paso con el que se abre: el que pidieron (también con los nombres de antes) o el que toca. */
+const PEDIDO: Record<string, PasoId> = { guias: 'manifiesto', tramites: 'dian', avisos: 'clientes' };
+function pasoPedido(): PasoId | null {
   const t = parametro('tab');
-  return t === 'guias' || t === 'tramites' || t === 'avisos' || t === 'documentos' ? t : 'resumen';
+  return PEDIDO[t] ?? (ORDEN_PASOS as string[]).find((x) => x === t) as PasoId ?? null;
 }
 
-/** Franja con lo documental del vuelo: estado, inconsistencias y el trámite más urgente. */
-function ResumenDocumental({ vuelo, tramites, filas, ahora }: { vuelo: Vuelo; tramites: Tramite[]; filas: ReturnType<typeof cruzarTresVias>; ahora: number }) {
-  const siguiente = [...tramites].filter(esActivo).sort((a, b) => (a.venceMs ?? Infinity) - (b.venceMs ?? Infinity))[0];
-  const incons = filas.filter((f) => f.estado !== 'Coincide').length;
-  return (
-    <div className="oc-chips" aria-label="Estado documental">
-      <Chip tono={vuelo.estadoDocumental === 'Listo' ? 'good' : vuelo.estadoDocumental === 'Con inconsistencias' ? 'bad' : 'neutral'}>Documental: {vuelo.estadoDocumental || 'Sin prealertas'}</Chip>
-      <Chip tono={incons ? 'bad' : filas.length ? 'good' : 'quiet'}>{incons ? `${num(incons)} inconsistencias` : filas.length ? 'Sin inconsistencias' : 'Sin cruce todavía'}</Chip>
-      {siguiente ? (
-        <>
-          <span className="oc-sub">{siguiente.tramite}:</span>
-          <CuentaRegresiva t={siguiente} ahora={ahora} />
-        </>
-      ) : null}
-    </div>
-  );
-}
+const TITULAR: Record<PasoId, string> = {
+  prealertas: 'Lo que anunciaron los clientes',
+  manifiesto: 'El manifiesto y sus guías',
+  llegada: 'La llegada y el descargue',
+  diferencias: 'Lo que llegó y lo que no cuadra',
+  dian: 'Lo que hay que presentar en la DIAN',
+  clientes: 'Avisar a los clientes',
+  documentos: 'Los documentos del vuelo',
+};
 
 function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
   const { data, loading, error, refresh } = useCarga(() => cargar(id), [id], 30_000);
@@ -189,40 +140,34 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
   const [extra, setExtra] = useState<Prealerta[]>([]);
   const [guiaForm, setGuiaForm] = useState<Guia | 'nueva' | null>(null);
   const [clientes, setClientes] = useState<{ id: string; label: string }[]>([]);
-  const [clientesCargados, setClientesCargados] = useState(false);
   const [contactos, setContactos] = useState<ClienteContacto[]>([]);
-  const [tab, setTab] = useState<Tab>(tabInicial());
+  const [elegido, setElegido] = useState<PasoId | null>(pasoPedido());
+  const [leer, setLeer] = useState(false);
   const [relleno, setRelleno] = useState<{ enc: Encabezado; archivo: File | null } | null>(null);
   const [verManifiesto, setVerManifiesto] = useState(false);
+  const [editando, setEditando] = useState(false);
+  const [demora, setDemora] = useState(false);
   const { rol, nombre } = useRol();
   const puede = puedeEditarDoc(rol);
   const ahora = useAhora(20_000);
   const aseguradoPara = useRef('');
-
-  const cargarClientes = useCallback(async () => {
-    if (clientesCargados) return;
-    setClientesCargados(true);
-    try {
-      const rows = await traerTodo('clientes_facturacion', {}, 1500);
-      setClientes(rows.map((r) => ({ id: r.id, label: T(r.values.nombre) || T(r.values.razon_social) || r.label })));
-      setContactos(rows.map(aContacto));
-    } catch {
-      /* sin clientes no se puede crear: la revisión lo avisa */
-    }
-  }, [clientesCargados]);
+  const panel = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    void cargarClientes();
-  }, [cargarClientes]);
+    void traerTodo('clientes_facturacion', {}, 1500)
+      .then((rows) => {
+        setClientes(rows.map((r) => ({ id: r.id, label: T(r.values.nombre) || T(r.values.razon_social) || r.label })));
+        setContactos(rows.map(aContacto));
+      })
+      .catch(() => undefined); // sin clientes no se puede crear una guía: la revisión lo avisa
+  }, []);
 
   const v = data?.vuelo;
-  const pdv = useMemo(() => {
-    if (!data || !v) return [];
-    const porNumero = prealertasDelVuelo(data.prealertas, v.numero, v.fecha);
-    const ids = new Set(porNumero.map((p) => p.id));
-    return [...porNumero, ...data.prealertas.filter((p) => p.vueloId === v.id && !ids.has(p.id))];
-  }, [data, v]);
+  const pdv = useMemo(() => (data && v ? prealertasDe(v, data.prealertas) : []), [data, v]);
   const filas = useMemo(() => (data && v ? cruzarTresVias(pdv, data.guias, v) : []), [data, v, pdv]);
+  const listaAero = useMemo(() => (v ? [v] : []), [v]);
+  const { aerolineas, aprendidas } = useAerolineas(listaAero);
+  const { fallo } = useCruceGuardado(v, data?.guias ?? [], filas, data?.esq, puede && rol !== 'supervisor', refresh);
 
   // Al abrir el vuelo se aseguran los trámites que falten (idempotente por vuelo + trámite).
   useEffect(() => {
@@ -234,16 +179,24 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
       .catch(() => undefined);
   }, [data, v, puede, refresh]);
 
+  // El paso inicial se fija una vez: si algo cambia mientras trabaja, la pantalla no salta sola.
+  const papeles = useMemo(() => (data && v ? papelesDe(v, { requeridos: data.requeridos, docs: data.docs, prealertas: pdv, guias: data.guias, tramites: data.tramites }) : []), [data, v, pdv]);
+  const r = data && v ? recorridoDe(v, { papeles, prealertas: pdv, guias: data.guias, tramites: data.tramites, avisos: data.avisos, plazos: data.plazos, filas }, ahora) : null;
+  const inicial = r ? (r.toca ?? r.pasos.find((p) => p.estado === 'espera')?.id ?? 'manifiesto') : null;
+  useEffect(() => {
+    if (!elegido && inicial) setElegido(inicial);
+  }, [elegido, inicial]);
+
   if (error && !data) {
     return (
-      <Pantalla titulo="Vuelo" acciones={<Boton onClick={onVolver} icono={<ArrowLeft size={16} />}>Otros vuelos</Boton>}>
+      <Pantalla ayuda="vuelo" titulo="Vuelo" acciones={<Boton onClick={onVolver} icono={<ArrowLeft size={16} />}>Otros vuelos</Boton>}>
         <ErrorCaja mensaje={error} reintentar={() => void refresh()} />
       </Pantalla>
     );
   }
-  if (!data || !v) {
+  if (!data || !v || !r) {
     return (
-      <Pantalla titulo="Vuelo">
+      <Pantalla ayuda="vuelo" titulo="Vuelo">
         <Estado cargando={loading} error={error} vacio tituloVacio="No se encontró el vuelo" textoVacio={<p>Puede que lo hayan borrado o que tu rol no lo vea.</p>}>
           <span />
         </Estado>
@@ -251,69 +204,233 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
     );
   }
 
+  const paso = elegido ?? inicial ?? 'manifiesto';
+  const irPaso = (p: PasoId) => {
+    setElegido(p);
+    requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  };
+  const agregar = (p: Prealerta) => {
+    setExtra([p]);
+    setLeer(true);
+    irPaso('manifiesto');
+  };
   const accion = async (clave: string, texto: string, confirma?: string) => {
     if (confirma && !(await confirmar(confirma, texto))) return;
     const ok = await op.correr(() => cortex.tables.action('vuelos', v.id, clave), `${v.numero}: ${texto}`);
     if (ok) await refresh();
   };
 
-  const m = fueraDeMargen({
-    kilosEsp: v.kilosEsp,
-    kilosRec: v.kilosRec,
-    palletsEsp: v.palletsEsp,
-    palletsRec: v.palletsRec,
-    margenKilosPct: v.margenKilos,
-    margenPallets: v.margenPallets,
-  });
-  const idsGuias = new Set(data.guias.map((g) => g.prealertaId));
-  const faltanPre = pdv.filter((p) => !idsGuias.has(p.id) && !data.guias.some((g) => g.guia.replace(/[\s-]/g, '').toUpperCase() === p.guia.replace(/[\s-]/g, '').toUpperCase()));
-  const sumaKilosGuias = data.guias.reduce((a, g) => a + g.kilosEsp, 0);
+  const m = fueraDeMargen({ kilosEsp: v.kilosEsp, kilosRec: v.kilosRec, palletsEsp: v.palletsEsp, palletsRec: v.palletsRec, margenKilosPct: v.margenKilos, margenPallets: v.margenPallets });
+  const enLista = new Set(data.guias.map((g) => normGuia(g.guia)));
+  const idsPre = new Set(data.guias.map((g) => g.prealertaId));
+  const yaEsGuia = (p: Prealerta) => idsPre.has(p.id) || enLista.has(normGuia(p.guia));
+  const sinLlegar = SIN_LLEGAR.includes(v.estado);
+  const tramite = r.tramite;
+  const actual = r.pasos.find((p) => p.id === paso);
+  const otroToca = r.toca && r.toca !== paso ? r.toca : null;
 
-  const botonesEstado = (
-    <div className="oc-btns">
-      {acc.tiene('en_camino') && ['Programado', 'Demorado'].includes(v.estado) ? (
-        <Boton chico disabled={op.ocupado} onClick={() => void accion('en_camino', 'En camino')}>En camino</Boton>
-      ) : null}
-      {acc.tiene('demorado') && ['Programado', 'En camino'].includes(v.estado) ? (
-        <Boton chico tono="aviso" disabled={op.ocupado} onClick={() => void accion('demorado', 'Demorado')}>Demorado</Boton>
-      ) : null}
-      {acc.tiene('llego') && ['Programado', 'En camino', 'Demorado'].includes(v.estado) ? (
-        <Boton chico tono="ok" disabled={op.ocupado} onClick={() => void accion('llego', 'Llegó', `¿Confirmas que ${v.numero} aterrizó? Se avisa a los operarios de turno.`)}>Llegó</Boton>
-      ) : null}
-    </div>
-  );
+  const contenido: Record<PasoId, () => ReactNode> = {
+    prealertas: () => (
+      <>
+        {pdv.length ? (
+          <ul className="dc-lista dentro">
+            {pdv.map((p) => (
+              <li key={p.id}>
+                <span className="cm-tx">
+                  <b>{p.guia}</b>
+                  <span>{[p.cliente, p.piezas ? `${num(p.piezas)} piezas` : '', p.kilos ? kg(p.kilos) : ''].filter(Boolean).join(' · ')}</span>
+                </span>
+                {p.documento[0] ? <a className="oc-btn chico suave" href={p.documento[0].url} target="_blank" rel="noreferrer"><FileText size={15} /> Ver</a> : null}
+                {p.estado === 'Duplicada' ? <Chip tono="bad">Duplicada</Chip> : yaEsGuia(p) ? <Chip tono="good">En el manifiesto</Chip> : puede && data.guias.length ? <Boton chico onClick={() => agregar(p)}>Agregar al vuelo</Boton> : <Chip tono="neutral">Anunciada</Chip>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="dc-intro">Nadie ha anunciado carga para {v.numero}. No es obligatorio: puedes seguir con el manifiesto.</p>
+        )}
+        {puede ? (
+          <>
+            <div className="oc-btns"><Boton onClick={() => irA('prealertas')} icono={<Plus size={16} />}>Traer prealertas</Boton></div>
+            <Pliegue titulo="Buscar una prealerta que quedó en otro lado">
+              <BuscarPrealertas onAsociar={agregar} />
+            </Pliegue>
+          </>
+        ) : null}
+      </>
+    ),
+    manifiesto: () => (
+      <>
+        {puede && (!data.guias.length || leer) ? (
+          <ManifiestoInteligente
+            vuelo={v}
+            existentes={data.guias}
+            prealertas={data.prealertas}
+            clientes={clientes}
+            extra={extra}
+            onExtraUsado={() => setExtra([])}
+            onListo={async () => {
+              setLeer(true); // si alguna guía falló, la revisión sigue abierta con ella
+              await refresh();
+            }}
+            campoArchivo={campoManifiesto(data.esq)}
+            onEscaneo={(fields, rows) => setRelleno({ enc: leerEncabezado(fields, rows), archivo: null })}
+          />
+        ) : null}
+        {data.guias.length ? (
+          <>
+            <div className="oc-btns">
+              <Boton tono={leer ? undefined : 'primario'} onClick={() => setVerManifiesto(true)} icono={<FileSpreadsheet size={17} />}>{puede ? 'Editar o imprimir el manifiesto' : 'Ver e imprimir el manifiesto'}</Boton>
+              {puede ? <Boton onClick={() => setGuiaForm('nueva')} icono={<Plus size={16} />}>Agregar una guía</Boton> : null}
+              {puede ? <Boton tono="suave" onClick={() => setLeer(!leer)} icono={<FileScan size={16} />}>{leer ? 'Cerrar la lectura' : 'Leer otra foto o PDF'}</Boton> : null}
+            </div>
+            <div className="dc-ancho">
+            <Tabla
+              columnas={[{ t: 'Guía' }, { t: 'Cliente' }, { t: 'Piezas', n: true }, { t: 'Kilos', n: true }, { t: 'Llegó (kg)', n: true }, { t: 'Va en' }, { t: '' }]}
+              pie={
+                <tr>
+                  <td colSpan={2}>{num(data.guias.length)} {data.guias.length === 1 ? 'guía' : 'guías'}</td>
+                  <td className="n">{num(data.guias.reduce((a, g) => a + g.piezasEsp, 0))}</td>
+                  <td className="n">{num(data.guias.reduce((a, g) => a + g.kilosEsp, 0), 1)}</td>
+                  <td className="n">{data.guias.some((g) => g.kilosRec !== null) ? num(data.guias.reduce((a, g) => a + (g.kilosRec ?? 0), 0), 1) : '—'}</td>
+                  <td colSpan={2} />
+                </tr>
+              }
+            >
+              {data.guias.map((g) => (
+                <tr key={g.id}>
+                  <td className="oc-mono"><b>{g.guia}</b>{g.tipo || g.madre ? <div className="oc-sub">{[g.tipo, g.madre ? `madre ${g.madre}` : ''].filter(Boolean).join(' · ')}</div> : null}</td>
+                  <td>{g.cliente || <span style={{ color: 'var(--malo)' }}>Falta el cliente</span>}</td>
+                  <td className="n">{num(g.piezasEsp)}</td>
+                  <td className="n">{num(g.kilosEsp, 1)}</td>
+                  <td className="n">{g.kilosRec === null ? '—' : num(g.kilosRec, 1)}{g.novedad ? <div style={{ color: 'var(--malo)', fontSize: 12 }}>{g.novedad}</div> : null}</td>
+                  <td>{g.etapa ? <Chip tono={tono(TONO_ETAPA, g.etapa)}>{g.etapa}</Chip> : '—'}</td>
+                  <td>{puede ? <Boton chico tono="suave" onClick={() => setGuiaForm(g)} aria-label={`Editar ${g.guia}`} icono={<Pencil size={15} />} /> : null}</td>
+                </tr>
+              ))}
+            </Tabla>
+            </div>
+            <ul className="dc-lista dentro dc-angosto">
+              {data.guias.map((g) => (
+                <li key={g.id}>
+                  <span className="cm-tx">
+                    <b>{g.guia}</b>
+                    <span>{g.cliente || 'Falta el cliente'}</span>
+                    <span>{num(g.piezasEsp)} piezas · {kg(g.kilosEsp)}{g.kilosRec === null ? '' : ` · llegaron ${kg(g.kilosRec)}`}</span>
+                  </span>
+                  {puede ? <Boton chico onClick={() => setGuiaForm(g)} icono={<Pencil size={15} />}>Editar</Boton> : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : puede ? (
+          <p className="oc-sub">¿No hay manifiesto todavía y tienes las guías? <button type="button" className="dc-enlace" onClick={() => setVerManifiesto(true)}>Ármalo aquí con el formato de la aerolínea</button>.</p>
+        ) : (
+          <p className="dc-intro">El documental todavía no ha cargado el manifiesto.</p>
+        )}
+        <Adjuntos lista={v.manifiestoArchivo} />
+      </>
+    ),
+    llegada: () => (
+      <>
+        <p className="dc-intro">{sinLlegar ? 'Cuando aterrice, el operario lo toma desde su celular y aquí se va llenando solo.' : 'Esto lo va anotando el operario desde su celular. Si se le pasó algo, complétalo aquí.'}</p>
+        {sinLlegar ? (
+          <div className="oc-btns">
+            {acc.tiene('llego') ? <Boton tono="primario" disabled={op.ocupado} onClick={() => void accion('llego', 'Llegó', `¿Confirmas que ${v.numero} aterrizó? Se avisa a los operarios de turno.`)} icono={<PlaneLanding size={17} />}>Ya llegó</Boton> : null}
+            {acc.tiene('en_camino') && v.estado !== 'En camino' ? <Boton disabled={op.ocupado} onClick={() => void accion('en_camino', 'En camino')}>Viene en camino</Boton> : null}
+            {acc.tiene('demorado') && v.estado !== 'Demorado' ? <Boton disabled={op.ocupado} onClick={() => setDemora(true)}>Se demoró</Boton> : null}
+          </div>
+        ) : null}
+        <dl className="dc-hechos">
+          <div className={v.llegadaHora && !sinLlegar ? 'ok' : ''}><dt>Aterrizó</dt><dd>{sinLlegar ? `Estimado ${hhmm(v.horaActual) || 'sin hora'}` : hhmm(v.llegadaHora) || 'Sí, sin hora'}</dd></div>
+          <div className={v.atendidoPor ? 'ok' : ''}><dt>Lo tomó</dt><dd>{v.atendidoPor ? `${v.atendidoPor}, ${hhmm(v.tomadoHora)}` : v.asignados ? `Le toca a ${v.asignados}` : 'Nadie todavía'}</dd></div>
+          <div className={v.finDescargueHora ? 'ok' : ''}><dt>Terminó el descargue</dt><dd>{sinLlegar ? '—' : <FinDescargue vuelo={v} plazos={data.plazos} esq={data.esq} puede={puede} onCambio={refresh} />}</dd></div>
+          <div className={v.kilosRec !== null ? 'ok' : ''}><dt>Contaron</dt><dd>{v.kilosRec === null ? '—' : <>{[kg(v.kilosRec), v.palletsRec === null ? '' : `${num(v.palletsRec)} pallets`].filter(Boolean).join(' · ')} {m.kilos || m.pallets ? <Chip tono="bad">Fuera del margen</Chip> : null}</>}</dd></div>
+        </dl>
+      </>
+    ),
+    diferencias: () => <PasoDiferencias vuelo={v} guias={data.guias} filas={filas} esq={data.esq} puede={puede} falloGuardado={fallo} onCambio={refresh} onGuia={setGuiaForm} onAgregar={agregar} />,
+    dian: () => <TabTramites vuelo={v} tramites={data.tramites} plazos={data.plazos} guias={data.guias} filas={filas} esq={data.esq} puede={puede} nombre={nombre} onCambio={refresh} onConfirmar={() => irPaso('diferencias')} />,
+    clientes: () => <TabAvisos vuelo={v} filas={filas} avisos={data.avisos} contactos={contactos} esq={data.esq} puede={puede} nombre={nombre} onCambio={refresh} />,
+    documentos: () => (
+      <PasoDocumentos
+        papeles={papeles}
+        carpeta={carpetaDe(v, data.docs)}
+        guias={data.guias}
+        ctx={{
+          vuelo: v,
+          esq: data.esq,
+          puede,
+          nombre,
+          onCambio: refresh,
+          // El manifiesto se guarda y, de paso, completa los datos del vuelo.
+          onManifiesto: async (f) => {
+            const x = await escanearManifiesto(f);
+            setRelleno({ enc: x.enc, archivo: x.archivo });
+          },
+        }}
+      />
+    ),
+  };
 
   return (
-    <Pantalla
-      titulo={`Vuelo ${v.numero}`}
-      sub={`${fechaCorta(v.fecha)} · ${v.aerolinea}`}
-      acciones={<Boton onClick={onVolver} icono={<ArrowLeft size={16} />}>Otros vuelos</Boton>}
+    <Pantalla ayuda="vuelo"
+      titulo={v.numero}
+      sub={
+        <span className="dc-sub">
+          {[v.aerolinea, `${v.origen || '—'} → ${v.destino || 'BOG'}`, fechaCorta(v.fecha), v.posicion ? `Posición ${v.posicion}` : ''].filter(Boolean).join(' · ')}
+          <Chip tono={tono(TONO_VUELO, v.estado)} vivo={ES_VIVO.has(v.estado)}>{v.estado}</Chip>
+          {tramite && semaforo(tramite, ahora).vencido ? <Chip tono="bad">DIAN vencida</Chip> : null}
+        </span>
+      }
+      acciones={
+        <>
+          {puede ? <Boton onClick={() => setEditando(true)} icono={<Pencil size={15} />}>Editar</Boton> : null}
+          <Boton onClick={onVolver} icono={<ArrowLeft size={16} />}>Otros vuelos</Boton>
+        </>
+      }
     >
       {op.error ? <ErrorCaja mensaje={op.error} /> : null}
-      <TarjetaEmbarque v={v} acciones={botonesEstado} />
-      <div style={{ margin: '16px 0 4px' }}>
-        <Etapas estado={v.estado} />
-      </div>
+      {error ? <ErrorCaja mensaje={`No se pudo actualizar: ${error}`} reintentar={() => void refresh()} /> : null}
 
-      <div className="oc-sec" style={{ marginTop: 14 }}>
-        <ResumenDocumental vuelo={v} tramites={data.tramites} filas={filas} ahora={ahora} />
-        <div style={{ marginTop: 12 }}>
-          <Pestañas
-            valor={tab}
-            onChange={setTab}
-            opciones={[
-              { id: 'resumen', texto: 'Resumen' },
-              { id: 'guias', texto: 'Guías y cruce', cuenta: v.inconsistencias || undefined, alerta: true },
-              { id: 'tramites', texto: 'Trámites DIAN', cuenta: data.tramites.filter((t) => esActivo(t) && semaforo(t, ahora).vencido).length || undefined, alerta: true },
-              { id: 'avisos', texto: 'Avisos', cuenta: data.avisos.filter((a) => a.estado === 'Por enviar').length || undefined },
-              { id: 'documentos', texto: 'Documentos' },
-            ]}
-          />
-        </div>
-      </div>
+      <ol className="dc-riel" aria-label="Pasos del vuelo">
+        {r.pasos.map((p, i) => (
+          <li key={p.id}>
+            <button type="button" className={`${p.estado} ${p.id === r.toca ? 'sigue' : ''}`} aria-current={p.id === paso ? 'step' : undefined} onClick={() => irPaso(p.id)}>
+              <i>{p.estado === 'hecho' ? <Check size={15} aria-label="Listo" /> : i + 1}</i>
+              <b>{p.id === 'documentos' ? <>Doc<span className="dc-largo">umento</span>s</> : p.titulo}</b>
+              <small>{p.frase}</small>
+            </button>
+          </li>
+        ))}
+      </ol>
 
-      {tab === 'resumen' ? (
-        <>
+      <section className="cm-ficha dc-paso" ref={panel} aria-label={actual?.titulo}>
+        <header>
+          <h2>{TITULAR[paso]}</h2>
+          {actual ? <p className={actual.estado}>{actual.frase}</p> : null}
+        </header>
+        {contenido[paso]()}
+        {puede ? (
+          <footer>
+            {otroToca ? (
+              <>
+                <span>Sigue: {r.frase.toLowerCase().startsWith('falta') || r.frase.startsWith('Hay') ? r.frase.charAt(0).toLowerCase() + r.frase.slice(1) : r.frase}</span>
+                <Boton tono={actual?.estado === 'toca' ? undefined : 'primario'} onClick={() => irPaso(otroToca)} icono={<ArrowRight size={16} />}>{r.accion}</Boton>
+              </>
+            ) : r.toca ? null : (
+              <>
+                <span>{r.terminado ? 'Este vuelo está listo. No falta nada.' : `Por ahora no te toca nada. ${marchaDe(v, ahora).frase}.`}</span>
+                <Boton onClick={() => irA('bandeja')} icono={<ArrowRight size={16} />}>Ir a mi bandeja</Boton>
+              </>
+            )}
+          </footer>
+        ) : null}
+      </section>
+
+      <Titulo>Más de este vuelo</Titulo>
+      <Pliegue titulo="Cómo fue en plataforma" icono={<Gauge size={18} />} nota="Esperado y recibido, tiempos, atención y equipos">
+        <TarjetaEmbarque v={v} />
+        <div style={{ margin: '16px 0' }}><Etapas estado={v.estado} /></div>
       <div className="oc-sec oc-grid oc-g2">
         <Tarjeta titulo="Esperado y recibido">
           <div className="oc-form">
@@ -360,7 +477,7 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
       </div>
 
       <div className="oc-sec">
-        <h2>Atención y equipos</h2>
+        <h3 style={{ margin: '0 0 10px' }}>Atención y equipos</h3>
         {!data.atenciones.length ? (
           <Tarjeta><p className="oc-sub">Este vuelo todavía no tiene atención. Se crea sola cuando un operario lo toma.</p></Tarjeta>
         ) : (
@@ -398,9 +515,10 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
           })
         )}
       </div>
-
-      <div className="oc-sec oc-grid oc-g2">
-        <Tarjeta titulo="Eventos del vuelo">
+      </Pliegue>
+      <Pliegue titulo="Eventos y línea de tiempo" icono={<History size={18} />} nota={data.eventos.length ? `${num(data.eventos.length)} ${data.eventos.length === 1 ? 'evento' : 'eventos'}` : 'Sin eventos'}>
+        <div className="oc-grid oc-g2">
+        <Tarjeta titulo="Eventos">
           {!data.eventos.length ? (
             <p className="oc-sub">Sin eventos registrados.</p>
           ) : (
@@ -422,192 +540,34 @@ function Detalle({ id, onVolver }: { id: string; onVolver: () => void }) {
             <Boton chico onClick={() => irA('eventos', { vuelo: v.id })}>Registrar evento</Boton>
           </div>
         </Tarjeta>
-
-        <Tarjeta titulo="Línea de tiempo del vuelo">
+        <Tarjeta titulo="Qué ha pasado">
           <LineaVuelo v={v} atenciones={data.atenciones} eventos={data.eventos} />
         </Tarjeta>
-      </div>
+        </div>
+      </Pliegue>
 
-        </>
+      {editando ? (
+        <FormVuelo
+          vuelo={v}
+          aerolineas={aerolineas}
+          aprendidas={aprendidas}
+          onCerrar={() => setEditando(false)}
+          onGuardado={async () => {
+            setEditando(false);
+            await refresh();
+          }}
+        />
       ) : null}
-
-      {tab === 'guias' ? (
-        <>
-      <div className="oc-sec">
-        <h2>Manifiesto de la aerolínea</h2>
-        <Tarjeta>
-          <p className="oc-sub" style={{ marginBottom: 10 }}>Ábrelo para editar las guías, imprimirlo en el formato de la aerolínea o bajarlo en Excel.</p>
-          <Boton tono="primario" onClick={() => setVerManifiesto(true)}>{puede ? 'Abrir / editar manifiesto' : 'Ver e imprimir manifiesto'}</Boton>
-        </Tarjeta>
-      </div>
-
-      <div className="oc-sec">
-        <h2>Manifiesto inteligente</h2>
-        <Tarjeta>
-          <ManifiestoInteligente
+      {demora ? (
+        <Hoja titulo={`${v.numero} se demoró`} onCerrar={() => setDemora(false)}>
+          <Demora
             vuelo={v}
-            existentes={data.guias}
-            prealertas={data.prealertas}
-            clientes={clientes}
-            extra={extra}
-            onExtraUsado={() => setExtra([])}
-            onListo={refresh}
-            campoArchivo={campoManifiesto(data.esq)}
-            onEscaneo={puede ? (fields, rows, archivo) => setRelleno({ enc: leerEncabezado(fields, rows), archivo: null }) : undefined}
+            onListo={async () => {
+              setDemora(false);
+              await refresh();
+            }}
           />
-        </Tarjeta>
-      </div>
-
-      <div className="oc-sec">
-        <h2>Cruce prealerta ↔ manifiesto ↔ recibido</h2>
-        <Tarjeta>
-          <CruceTresVias vuelo={v} filas={filas} esq={data.esq} puede={puede} onCambio={refresh} />
-        </Tarjeta>
-      </div>
-
-      <div className="oc-sec">
-        <h2>Guías del vuelo</h2>
-        <Tarjeta
-          derecha={
-            <Boton chico onClick={() => { void cargarClientes(); setGuiaForm('nueva'); }} icono={<Plus size={15} />}>Agregar guía</Boton>
-          }
-          titulo={`${data.guias.length} guías · ${kg(sumaKilosGuias)}`}
-        >
-          {!data.guias.length ? (
-            <p className="oc-sub">Aún no hay guías. Escanea el manifiesto arriba, pega la lista o agrégalas a mano.</p>
-          ) : (
-            <Tabla
-              columnas={[{ t: 'Guía' }, { t: 'Tipo' }, { t: 'Cliente' }, { t: 'Piezas', n: true }, { t: 'Kilos', n: true }, { t: 'Recibido (kg)', n: true }, { t: 'Etapa' }, { t: 'Cruce' }, { t: '' }]}
-              pie={
-                <tr>
-                  <td colSpan={3}>Total</td>
-                  <td className="n">{num(data.guias.reduce((a, g) => a + g.piezasEsp, 0))}</td>
-                  <td className="n">{kg(sumaKilosGuias)}</td>
-                  <td className="n">{kg(data.guias.reduce((a, g) => a + (g.kilosRec ?? 0), 0))}</td>
-                  <td colSpan={3} />
-                </tr>
-              }
-            >
-              {data.guias.map((g) => (
-                <tr key={g.id}>
-                  <td className="oc-mono"><b>{g.guia}</b>{g.madre ? <div className="oc-sub">Madre {g.madre}</div> : null}</td>
-                  <td>{g.tipo || '—'}</td>
-                  <td>{g.cliente || '—'}</td>
-                  <td className="n">{num(g.piezasEsp)}</td>
-                  <td className="n">{num(g.kilosEsp, 1)}</td>
-                  <td className="n">
-                    {g.kilosRec === null ? '—' : num(g.kilosRec, 1)}
-                    {g.novedad ? <div style={{ color: 'var(--malo)', fontSize: 12 }}>{g.novedad}</div> : null}
-                  </td>
-                  <td>{g.etapa ? <Chip tono={tono(TONO_ETAPA, g.etapa)}>{g.etapa}</Chip> : '—'}</td>
-                  <td>
-                    {g.estadoCruce ? <Chip tono={TONO_CRUCE_DOC[g.estadoCruce] ?? 'neutral'}>{g.estadoCruce}</Chip> : '—'}
-                    {g.listaPrefactura === 'Sí' ? <div className="oc-sub">Lista para prefacturar</div> : g.falta ? <div className="oc-sub">{g.falta}</div> : null}
-                  </td>
-                  <td><Boton chico tono="suave" onClick={() => { void cargarClientes(); setGuiaForm(g); }} aria-label="Editar guía" icono={<Pencil size={15} />} /></td>
-                </tr>
-              ))}
-            </Tabla>
-          )}
-        </Tarjeta>
-      </div>
-
-      <div className="oc-sec">
-        <h2>Prealertas cruzadas</h2>
-        <Tarjeta>
-          <p className="oc-sub" style={{ marginBottom: 10 }}>
-            Prealertas con el número de vuelo {v.numero}: {pdv.length - faltanPre.length} ya están como guía, {faltanPre.length} faltan por asociar.
-          </p>
-          {faltanPre.length ? (
-            <ul className="oc-lista">
-              {faltanPre.map((p) => (
-                <li key={p.id} className="oc-item hot">
-                  <div className="oc-item-top">
-                    <span><b className="oc-mono">{p.guia}</b> <span className="oc-sub">{p.cliente}</span></span>
-                    <Boton chico onClick={() => { void cargarClientes(); setExtra([p]); }}>Agregar al vuelo</Boton>
-                  </div>
-                  <div className="oc-meta">
-                    <span>{kg(p.kilos)}</span>
-                    <span>{num(p.piezas)} piezas</span>
-                    {p.estado === 'Duplicada' ? <Chip tono="bad">Duplicada</Chip> : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="oc-sub">No hay prealertas pendientes de asociar a este vuelo.</p>
-          )}
-          <BuscarPrealertas onAsociar={(p) => { void cargarClientes(); setExtra([p]); }} />
-        </Tarjeta>
-      </div>
-
-        </>
-      ) : null}
-
-      {tab === 'tramites' ? (
-        <div className="oc-sec">
-          <TabTramites vuelo={v} tramites={data.tramites} plazos={data.plazos} filas={filas} esq={data.esq} puede={puede} nombre={nombre} onCambio={refresh} />
-        </div>
-      ) : null}
-
-      {tab === 'avisos' ? (
-        <div className="oc-sec">
-          <TabAvisos vuelo={v} filas={filas} avisos={data.avisos} contactos={contactos} esq={data.esq} puede={puede} nombre={nombre} onCambio={refresh} />
-        </div>
-      ) : null}
-
-      {tab === 'documentos' ? (
-      <div className="oc-sec">
-        <h2>Documentos</h2>
-        <Tarjeta>
-          {v.manifiestoArchivo.length ? (
-            <>
-              <h3>Manifiesto</h3>
-              <Adjuntos lista={v.manifiestoArchivo} />
-            </>
-          ) : null}
-          <h3>Documentos del vuelo</h3>
-          <Adjuntos lista={v.documentos} />
-          {!v.documentos.length && !v.manifiestoArchivo.length ? <p className="oc-sub">Sin documentos todavía.</p> : null}
-          <div className="oc-btns" style={{ marginTop: 12 }}>
-            {puede ? (
-              <SelectorArchivo
-                etiqueta="Adjuntar manifiesto"
-                accept="image/*,application/pdf"
-                tono="primario"
-                disabled={op.ocupado}
-                onArchivos={(fs) =>
-                  void op
-                    .correr(async () => {
-                      const f = fs[0];
-                      if (!f) return;
-                      const r = await escanearManifiesto(f);
-                      setRelleno({ enc: r.enc, archivo: r.archivo });
-                    })
-                }
-              />
-            ) : null}
-            <SelectorArchivo
-              etiqueta="Adjuntar documento"
-              accept="image/*,application/pdf,.xlsx,.xls,.csv"
-              multiple
-              disabled={op.ocupado}
-              onArchivos={(fs) =>
-                void op
-                  .correr(async () => {
-                    for (const f of fs) await subirArchivo(f, { table: 'vuelos', id: v.id, field: 'documentos' });
-                  }, 'Documento guardado en el vuelo.')
-                  .then((ok) => (ok ? refresh() : undefined))
-              }
-            />
-            {v.carpeta ? (
-              <a className="oc-btn" href={v.carpeta} target="_blank" rel="noreferrer">
-                <FileText size={18} /> Carpeta de Drive
-              </a>
-            ) : null}
-          </div>
-        </Tarjeta>
-      </div>
+        </Hoja>
       ) : null}
 
       {verManifiesto ? (

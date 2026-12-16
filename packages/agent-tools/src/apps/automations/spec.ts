@@ -176,7 +176,7 @@ const emailSchema = z.string().trim().toLowerCase().email().max(200);
 /** Las únicas herramientas que `ask_cortex.allow` puede soltar sin aprobación. */
 export const ASK_ALLOWABLE_TOOLS = ['gdrive.upload_file', 'whatsapp.group_send'] as const;
 export const ASK_ALLOW_LABEL: Record<(typeof ASK_ALLOWABLE_TOOLS)[number], string> = {
-  'gdrive.upload_file': 'Guardar archivos en una carpeta de Drive que ya existe',
+  'gdrive.upload_file': 'Guardar archivos en una carpeta de Drive y crear sus subcarpetas',
   'whatsapp.group_send': 'Escribir en un grupo de WhatsApp habilitado',
 };
 

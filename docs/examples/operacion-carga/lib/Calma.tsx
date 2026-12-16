@@ -70,7 +70,7 @@ export function Piden({ lista, tope = 3 }: { lista: Pide[]; tope?: number }) {
 export function Pliegue({ titulo, nota, icono, abierto, children }: { titulo: string; nota?: ReactNode; icono?: ReactNode; abierto?: boolean; children: ReactNode }) {
   return (
     <details className="cm-pliegue" open={abierto}>
-      <summary>
+      <summary className={icono ? undefined : 'solo'}>
         {icono}
         {titulo}
         {nota ? <small>{nota}</small> : null}
