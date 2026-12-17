@@ -1,7 +1,8 @@
 'use client';
 
+import { resetSandbox } from '@/lib/apps/code-sandbox';
 import { previewQuery } from '@/lib/apps/preview-query';
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -29,6 +30,8 @@ export interface ViewAsInfo {
   mode: 'prueba' | null;
   /** Esta pantalla se pintó con datos de prueba (Inicio, tableros y portal no pueden). */
   sampled: boolean;
+  /** Pantalla con código: la prueba es una copia en el navegador donde SÍ se escribe. */
+  code?: boolean;
 }
 
 export function ViewAsBanner({
@@ -39,6 +42,7 @@ export function ViewAsBanner({
   current,
   attributes,
   editHref,
+  appSlug,
 }: {
   roleKey: string;
   roleName: string;
@@ -48,6 +52,8 @@ export function ViewAsBanner({
   current: string;
   attributes?: Record<string, string>;
   editHref: string;
+  /** Para «Volver a empezar» la copia de prueba de una app con código. */
+  appSlug?: string;
 }) {
   const router = useRouter();
   const test = view.mode === 'prueba';
@@ -75,11 +81,13 @@ export function ViewAsBanner({
         </Link>
       </span>
       <span className="mt-1 block text-xs font-normal text-ink-muted">
-        {test
-          ? view.sampled
-            ? 'Filas de ejemplo: los formularios se validan como de verdad y muestran «se habría guardado esto», pero no se guarda nada.'
-            : 'Esta pantalla no tiene datos de prueba y se muestra con datos reales en sólo lectura. Los formularios no escriben.'
-          : 'Ves lo que ese rol vería con los datos de verdad. Nada se guarda.'}
+        {test && view.code
+          ? 'Datos inventados. Aquí puedes usar la app de verdad —tomar, registrar, aprobar— y todo queda sólo en esta prueba, en este navegador: nada toca los datos reales. Las reglas automáticas (avisos, facturas) no corren en la prueba.'
+          : test
+            ? view.sampled
+              ? 'Filas de ejemplo: los formularios se validan como de verdad y muestran «se habría guardado esto», pero no se guarda nada.'
+              : 'Esta pantalla no tiene datos de prueba y se muestra con datos reales en sólo lectura. Los formularios no escriben.'
+            : 'Ves lo que ese rol vería con los datos de verdad. Nada se guarda.'}
         {!test && needs.length > 0 && !attributes?.[needs[0] as string]
           ? ` Este rol filtra por ${needs.join(', ')}: elige el dato en «Ver como…» del editor o usa los datos de prueba.`
           : ''}
@@ -117,6 +125,19 @@ export function ViewAsBanner({
             Datos reales
           </button>
         </span>
+        {test && view.code && appSlug && (
+          <button
+            type="button"
+            onClick={() => {
+              resetSandbox(appSlug);
+              window.location.reload();
+            }}
+            className="inline-flex min-h-7 items-center gap-1 rounded-pill border border-border bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-ink"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+            Volver a empezar
+          </button>
+        )}
       </span>
     </output>
   );

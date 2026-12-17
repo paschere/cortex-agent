@@ -677,6 +677,7 @@ export function AppRunner({
                       current={current}
                       attributes={previewAttributes}
                       editHref={editHref}
+                      appSlug={app.slug}
                     />
                   )}
                   {readOnly && !preview && !viewAs && (

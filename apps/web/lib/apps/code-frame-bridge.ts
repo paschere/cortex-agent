@@ -1,13 +1,14 @@
-import { PRINT_MAX_BYTES, buildPrintDoc } from '@/lib/apps/print-html';
-import { INVALIDATING_OPS, READ_OPS, readCache, serveRead } from '@/lib/apps/code-read-cache';
+import type { PrefillSource, ThenNav } from '@/lib/apps/after-submit';
+import type { LiveStatus } from '@/lib/apps/code-live';
 import { CODE_OPS, type CodeOpName, type CodeOutbox, rowIdOf } from '@/lib/apps/code-outbox';
 import type { CodeOutboxState } from '@/lib/apps/code-outbox';
+import { INVALIDATING_OPS, READ_OPS, readCache, serveRead } from '@/lib/apps/code-read-cache';
+import type { CodeSandbox } from '@/lib/apps/code-sandbox';
 import { callSdk } from '@/lib/apps/code-sdk-call';
-import { isOfflineFailure } from '@/lib/views/offline-queue';
+import { PRINT_MAX_BYTES, buildPrintDoc } from '@/lib/apps/print-html';
 import { confirmDialog } from '@/lib/ui/dialog-queue';
 import { compressImage } from '@/lib/views/compress-image';
-import type { LiveStatus } from '@/lib/apps/code-live';
-import type { PrefillSource, ThenNav } from '@/lib/apps/after-submit';
+import { isOfflineFailure } from '@/lib/views/offline-queue';
 
 /**
  * EL PUENTE DEL PADRE para UN marco de una pantalla con código: atiende cada mensaje
@@ -188,6 +189,8 @@ export interface FrameBridgeCtx {
   setLiveTables(tables: string[]): LiveStatus;
   outbox(): CodeOutbox | null;
   outboxState(): CodeOutboxState | null;
+  /** «Ver como…» con datos de prueba: la copia que contesta el SDK (null con datos reales). */
+  sandbox?(): CodeSandbox | null;
 }
 
 function isRequest(data: unknown): data is Request {
@@ -279,6 +282,8 @@ export async function handleFrameMessage(ctx: FrameBridgeCtx, event: MessageEven
       void printHtml(a.html, typeof a.title === 'string' ? a.title : undefined);
       return reply({ ok: true, data: null });
     }
+    const sandbox = ctx.sandbox?.() ?? null;
+    if (op === 'location.current' && sandbox) return reply(await sandbox.position());
     if (op === 'location.current') {
       // El consentimiento de la app manda: si comparte ubicación y la persona no aceptó, no se pide.
       const status = await callSdk(url, 'location.status', null);
@@ -322,6 +327,21 @@ export async function handleFrameMessage(ctx: FrameBridgeCtx, event: MessageEven
       return reply({ ok: true, data: null });
     }
 
+    // Datos de prueba: TODO lo demás lo contesta la copia del navegador (escrituras incluidas).
+    if (sandbox) {
+      const raw = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+      const { offline: _o, ...plain } = raw;
+      const fileKey = FILE_OPS[op];
+      if (fileKey && op === 'files.upload') {
+        const { [fileKey]: blob, ...rest } = plain;
+        const file = await prepareFile(blob, rest.name);
+        if (typeof file === 'string') return reply({ ok: false, error: file });
+        const res = await sandbox.run(op, rest, file);
+        return reply(res.ok ? { ok: true, data: res.data } : { ok: false, error: res.error ?? '' });
+      }
+      const res = await sandbox.run(op, plain);
+      return reply(res.ok ? { ok: true, data: res.data } : { ok: false, error: res.error ?? '' });
+    }
     if (ro && WRITE_OPS.has(op)) {
       return reply({ ok: false, error: 'Estás viendo como otro rol: nada se guarda.' });
     }

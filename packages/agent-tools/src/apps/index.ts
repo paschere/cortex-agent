@@ -93,6 +93,22 @@ export * from './code/build';
 export * from './code/github';
 export { runSdkOp, SDK_OPS, SDK_CALLS_PER_MINUTE } from './code/sdk';
 export {
+  assembleSandbox,
+  buildSandbox,
+  SANDBOX_FILE,
+  shiftValue,
+  parseSeedFile,
+} from './code/sandbox';
+export type {
+  SandboxPayload,
+  SandboxTable,
+  SandboxRow,
+  SandboxAction,
+  SandboxField,
+  SandboxPolicy,
+  SandboxSeedFile,
+} from './code/sandbox';
+export {
   changedTables,
   fingerprintOf,
   parseLiveTables,

@@ -100,7 +100,9 @@ export async function AppScreenServer({
           needs: requiredAttributes(r.permissions),
         })),
         mode,
-        sampled: Boolean(sample),
+        // Una pantalla con código corre sobre la copia de prueba del navegador (code-sandbox.ts).
+        sampled: Boolean(sample) || Boolean(mode && isCode),
+        code: isCode,
       }
     : undefined;
   const [read, home, brand, allButtons, location] = await Promise.all([

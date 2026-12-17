@@ -9,6 +9,7 @@ import { AppLive, type EventSourceLike, type LiveStatus } from '@/lib/apps/code-
 import type { CodeOutboxState } from '@/lib/apps/code-outbox';
 import { type HostedOutbox, hostedOutbox } from '@/lib/apps/code-outbox-host';
 import { readCache } from '@/lib/apps/code-read-cache';
+import { type CodeSandbox, sandboxFor } from '@/lib/apps/code-sandbox';
 import {
   MAX_LIVE_FRAMES,
   MAX_LIVE_FRAMES_DESKTOP,
@@ -84,6 +85,8 @@ interface Runtime {
   sdkUrl: string;
   cacheScope: string;
   readOnly: boolean;
+  /** «?como=…» de este marco: con `modo=prueba` contesta la copia de prueba. */
+  como: string;
   attempt: number;
   loaded: boolean;
   shown: boolean;
@@ -122,6 +125,8 @@ export class FramePool {
   private liveKey = '';
   private liveStatusCache: LiveStatus = 'off';
   private hosted: HostedOutbox | null = null;
+  private sandbox: CodeSandbox | null = null;
+  private offSandbox: (() => void) | null = null;
   private hostedKey = '';
   private offOutbox: Array<() => void> = [];
   private observer: ResizeObserver | null = null;
@@ -212,6 +217,9 @@ export class FramePool {
     this.hosted?.stop();
     this.hosted = null;
     this.hostedKey = '';
+    this.offSandbox?.();
+    this.offSandbox = null;
+    this.sandbox = null;
     this.snap = EMPTY;
   }
 
@@ -226,6 +234,7 @@ export class FramePool {
     if (!this.rt.has(a.active.id)) this.start(a.active, input, null);
     this.hold(before, a.active.id);
     this.ensureLive(input.appId, input.como);
+    this.ensureSandbox(input.appId, input.sdkUrl, input.como);
     if (!input.readOnly) this.ensureOutbox(input.appId, input.cacheScope, input.sdkUrl);
     const prev = this.activeId;
     this.activeId = a.active.id;
@@ -249,6 +258,7 @@ export class FramePool {
       sdkUrl: input.sdkUrl,
       cacheScope: input.cacheScope,
       readOnly: input.readOnly,
+      como: input.como,
       attempt: 0,
       loaded: false,
       shown: false,
@@ -434,6 +444,7 @@ export class FramePool {
         this.live?.setFrameTables(id, tables);
         return this.live?.getStatus() ?? 'off';
       },
+      sandbox: () => sandboxFor(r.appId, r.sdkUrl, r.como),
       outbox: () => this.hosted?.box ?? null,
       outboxState: () => this.hosted?.box.state() ?? null,
     };
@@ -466,6 +477,24 @@ export class FramePool {
         this.postAll({ event: 'live-status', status });
       },
     });
+  }
+
+  /** En «Ver como…» con datos de prueba: lo que cambia la copia se avisa como un cambio en vivo. */
+  private ensureSandbox(appId: string, sdkUrl: string, como: string): void {
+    const box = sandboxFor(appId, sdkUrl, como);
+    if (box === this.sandbox) return;
+    this.offSandbox?.();
+    this.offSandbox = null;
+    this.sandbox = box;
+    if (box)
+      this.offSandbox = box.onChange((table) =>
+        this.tableChanged(
+          appId,
+          table,
+          new Date().toISOString(),
+          this.live?.framesFor(table) ?? [],
+        ),
+      );
   }
 
   private ensureOutbox(appId: string, scope: string, sdkUrl: string): void {

@@ -687,7 +687,7 @@ function geofencesList(access: AppAccess) {
 export const SDK_APPROVE_KEY = 'aprobar';
 export const SDK_REJECT_KEY = 'rechazar';
 
-interface ActionCandidate {
+export interface ActionCandidate {
   key: string;
   label: string;
   /** El id que entiende `runAppAction` (el del botón, o el de aprobar/rechazar). */
@@ -701,7 +701,7 @@ interface ActionCandidate {
  * versión). Las pantallas de código no llevan botones de fila. Una pantalla que ninguna persona
  * abre sigue valiendo: es la definición del botón.
  */
-async function blockViews(db: SupabaseClient, access: AppAccess): Promise<CustomViewRow[]> {
+export async function blockViews(db: SupabaseClient, access: AppAccess): Promise<CustomViewRow[]> {
   const screens = access.screens.filter((s) => s.kind !== 'code' && s.view_id);
   if (!screens.length) return [];
   const live = await screenViews(db, screens);
@@ -720,7 +720,7 @@ async function blockViews(db: SupabaseClient, access: AppAccess): Promise<Custom
 }
 
 /** Cada botón de fila (y Aprobar / Rechazar) que las vistas de la app definen para esta tabla. */
-function actionCandidates(views: CustomViewRow[], table: string): ActionCandidate[] {
+export function actionCandidates(views: CustomViewRow[], table: string): ActionCandidate[] {
   const found = new Map<string, ActionCandidate>();
   const add = (c: ActionCandidate) => {
     if (!found.has(c.key)) found.set(c.key, c);
