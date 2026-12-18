@@ -526,12 +526,16 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
     label: 'Comparar lo contratado y cotizado con lo facturado',
     icon: 'Calculator',
   },
-  accounting_catchup: { label: 'Ver qué falta para tener la contabilidad al día', icon: 'ListChecks' },
+  accounting_catchup: {
+    label: 'Ver qué falta para tener la contabilidad al día',
+    icon: 'ListChecks',
+  },
   reviewer_run: { label: 'Revisar la contabilidad', icon: 'Calculator' },
   reviewer_dismiss: { label: 'Marcar un hallazgo como «no es problema»', icon: 'Calculator' },
   duplicates_list: { label: 'Ver los posibles duplicados entre fuentes', icon: 'Calculator' },
   duplicates_resolve: { label: 'Decidir si dos registros son el mismo', icon: 'Calculator' },
   trackers_define: { label: 'Crear o cambiar una tabla', icon: 'Table2' },
+  trackers_rehearse_formula: { label: 'Ensayar una fórmula con las filas reales', icon: 'History' },
   trackers_list: { label: 'Ver las tablas inventadas', icon: 'Table2' },
   trackers_query: { label: 'Consultar la tabla', icon: 'Table2' },
   trackers_upsert: { label: 'Anotar en la tabla', icon: 'Table2' },
@@ -576,6 +580,10 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
   apps_automations_update: { label: 'Cambiar una automatización', icon: 'Zap' },
   apps_automations_pause: { label: 'Pausar o reanudar una automatización', icon: 'Zap' },
   apps_automations_test: { label: 'Probar una automatización con una fila real', icon: 'Zap' },
+  apps_automations_rehearse: {
+    label: 'Ensayar una automatización con la operación real',
+    icon: 'History',
+  },
   apps_report_preview: { label: 'Ver cómo saldría un reporte por correo', icon: 'FileSpreadsheet' },
   accounting_invoice_drafts_list: { label: 'Ver lo que está por enviar a Siigo', icon: 'Receipt' },
   accounting_invoice_draft_approve: {

@@ -7,8 +7,14 @@
 
 import './tools';
 import './flow-tools';
+import './rehearse-formula';
 
 export { trackersSetFlow } from './flow-tools';
+export {
+  rehearseFields,
+  rehearseTrackerFields,
+  describeFormulaRehearsal,
+} from './rehearse-formula';
 export {
   trackersDefine,
   trackersList,
@@ -62,7 +68,13 @@ export {
   triggerSignature,
 } from './autofill-shape';
 export type { AutofillConfig, MergeResult as SuggestionMerge, Suggestion } from './autofill-shape';
-export { mergeScan, scanMessage, scannableFields, shapeScan, type ScanDelivered } from './scan-shape';
+export {
+  mergeScan,
+  scanMessage,
+  scannableFields,
+  shapeScan,
+  type ScanDelivered,
+} from './scan-shape';
 
 export {
   FLOW_REQUIREMENT_KINDS,

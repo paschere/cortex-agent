@@ -399,6 +399,7 @@ export const TOOL_PHRASE: Record<string, string> = {
 
   'kb.propose_memory': 'Recuerda para la empresa que ',
   'trackers.define': 'Crea una tabla para vigilar ',
+  'trackers.rehearse_formula': 'Ensaya con las filas reales la fórmula ',
   'trackers.list': 'Muéstrame las tablas que hemos inventado',
   'trackers.query': 'Muéstrame la tabla de ',
   'trackers.remove': 'Borra de la tabla ',
@@ -475,6 +476,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   'apps.automations.update': 'Cambia la automatización ',
   'apps.automations.pause': 'Pausa la automatización ',
   'apps.automations.test': 'Prueba sin hacer nada la automatización ',
+  'apps.automations.rehearse': 'Ensaya con los últimos días reales la automatización ',
   'apps.report.preview': 'Muéstrame cómo saldría el reporte de ',
   'accounting.invoice_drafts_list': 'Muéstrame lo que está por enviar a Siigo',
   'accounting.invoice_draft_approve': 'Aprueba y envía a Siigo el borrador ',

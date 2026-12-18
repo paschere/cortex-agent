@@ -373,6 +373,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   duplicates_list: 'Ver los posibles duplicados entre fuentes',
   duplicates_resolve: 'Decidir si dos registros son el mismo',
   trackers_define: 'Crear o cambiar una tabla',
+  trackers_rehearse_formula: 'Ensayar una fórmula con las filas reales',
   trackers_list: 'Ver las tablas inventadas',
   trackers_query: 'Consultar la tabla',
   trackers_upsert: 'Anotar en la tabla',
@@ -414,6 +415,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   apps_automations_update: 'Cambiar una automatización',
   apps_automations_pause: 'Pausar o reanudar una automatización',
   apps_automations_test: 'Probar una automatización con una fila real',
+  apps_automations_rehearse: 'Ensayar una automatización con la operación real',
   apps_report_preview: 'Ver cómo saldría un reporte por correo',
   accounting_invoice_drafts_list: 'Ver lo que está por enviar a Siigo',
   accounting_invoice_draft_approve:

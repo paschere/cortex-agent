@@ -54,6 +54,8 @@ export * from './store';
 export * from './run';
 export * from './templates';
 export { simulateAutomation } from './simulate';
+export { rehearseAutomation, replayHistory, rehearseRuleOn, describeRehearsal } from './rehearse';
+export type { RuleRehearsal, ReplayedEvent, HistoryRow, HistoryEvent } from './rehearse';
 export {
   describeRelatedPlan,
   describeRollupPlan,

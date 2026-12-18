@@ -5,6 +5,12 @@ import { ACCOUNTING_EVENT_LABEL } from '../../accounting/events';
 import { isCompanyManager } from '../../directory/store';
 import { registerTool } from '../../index';
 import { mustGetApp } from '../store';
+import {
+  REHEARSE_DEFAULT_DAYS,
+  REHEARSE_MAX_DAYS,
+  describeRehearsal,
+  rehearseAutomation,
+} from './rehearse';
 import { simulateAutomation } from './simulate';
 import {
   ACTION_LABEL,
@@ -157,7 +163,8 @@ ${GRAMMAR}`,
       actions: z.array(automationActionSchema).max(8).optional(),
     })
     .refine((v) => Boolean(v.template) !== Boolean(v.trigger && v.actions?.length), {
-      message: 'Da una plantilla, o un disparador con sus acciones (no las dos cosas).',
+      message:
+        'Da una plantilla, o un disparador con sus acciones (no las dos cosas). If the app is already in use, call apps.automations.rehearse first (with the id to compare, when changing one) and tell the person how many times it would have run in the last days.',
     }),
   outputSchema: z.object({ id: z.string(), name: z.string(), markdown: z.string() }),
   requiresConfirmation: true,
@@ -229,7 +236,7 @@ ${GRAMMAR}`,
 });
 
 export const appsAutomationsPause = registerTool({
-  id: 'apps.automations.pause',
+  id: 'apps.automations.pause If the app is already in use, call apps.automations.rehearse first (with the id to compare, when changing one) and tell the person how many times it would have run in the last days.',
   description:
     'Pause or resume an automation of an application. A paused automation keeps its history and stops reacting; runs already queued are skipped. Requires confirmation; company owners/admins only.',
   inputSchema: z.object({
@@ -316,6 +323,73 @@ export const appsAutomationsTest = registerTool({
       conditionsOk: sim.conditions.ok,
       sample: sim.sample?.label ?? null,
       markdown: lines.join('\n'),
+    };
+  },
+});
+
+export const appsAutomationsRehearse = registerTool({
+  id: 'apps.automations.rehearse',
+  description:
+    "Rehearse an automation against what REALLY happened in the app's tables over the last days (default 7, max 60) WITHOUT doing anything: replays every row created and every recorded change (edits, buttons, rules, code-app writes) through the trigger and conditions, and says how many times it would have run and with which rows. With `id` AND a draft (trigger + conditions + actions), compares the draft against the current version: how many more or fewer runs, and which rows. Use it BEFORE creating or changing a rule in an app people already use, and show the result to the user. Schedules, buttons and accounting events cannot be replayed (it says so). Read-only; company owners/admins only.",
+  inputSchema: z.object({
+    app: z.string().trim().min(1).max(80).describe('App id or slug.'),
+    id: z
+      .string()
+      .uuid()
+      .optional()
+      .describe(
+        'An existing automation. Alone: rehearse it. With a draft: the version to compare against.',
+      ),
+    trigger: automationTriggerSchema.optional(),
+    conditions: z.array(automationConditionSchema).max(8).default([]),
+    actions: z.array(automationActionSchema).min(1).max(8).optional(),
+    days: z.number().int().min(1).max(REHEARSE_MAX_DAYS).default(REHEARSE_DEFAULT_DAYS),
+  }),
+  outputSchema: z.object({
+    fires: z.number(),
+    compareFires: z.number().nullable(),
+    markdown: z.string(),
+  }),
+  rateLimit: { perMinute: 10 },
+  handler: async (input, ctx) => {
+    await requireAppAdmin(ctx);
+    const app = await mustGetApp(ctx.db, input.app);
+    const current = input.id ? await mustGetAutomation(ctx.db, app.id, input.id) : null;
+    let draft: Pick<AutomationInput, 'trigger' | 'conditions' | 'actions'> | null = null;
+    if (input.trigger && input.actions?.length) {
+      const parsed = automationInputSchema.safeParse({
+        name: 'Ensayo',
+        trigger: input.trigger,
+        conditions: input.conditions ?? [],
+        actions: input.actions,
+      });
+      if (!parsed.success)
+        throw new ValidationError(
+          `La regla no es válida (${parsed.error.issues
+            .slice(0, 3)
+            .map((i) => `${i.path.join('.') || 'regla'}: ${i.message}`)
+            .join('; ')}).`,
+        );
+      const problems = structuralProblems(parsed.data);
+      if (problems.length) throw new ValidationError(problems.join(' '));
+      draft = parsed.data;
+    }
+    const base = current
+      ? { trigger: current.trigger, conditions: current.conditions, actions: current.actions }
+      : null;
+    const rule = draft ?? base;
+    if (!rule)
+      throw new ValidationError(
+        'Da el id de una automatización, un borrador de regla, o las dos cosas para comparar.',
+      );
+    const r = await rehearseAutomation(ctx.db, app, rule, {
+      days: input.days,
+      compareTo: draft && base ? base : null,
+    });
+    return {
+      fires: r.fires,
+      compareFires: r.compare?.fires ?? null,
+      markdown: describeRehearsal(r),
     };
   },
 });

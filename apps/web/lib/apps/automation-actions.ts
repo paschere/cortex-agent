@@ -269,6 +269,42 @@ export async function testAutomationAction(
   }
 }
 
+/**
+ * Ensayo con la operación real: la regla (y, si se está editando una que ya existe,
+ * la versión de hoy para comparar) contra lo que pasó en los últimos días. No hace nada.
+ */
+export async function rehearseAutomationAction(
+  appRef: string,
+  input: unknown,
+  editingId?: string | null,
+  days = 7,
+): Promise<AutomationActionResult<{ text: string; fires: number; compareFires: number | null }>> {
+  try {
+    const { db, app } = await admin(appRef);
+    const { validateAutomation, rehearseAutomation, describeRehearsal } = await import(
+      '@cortex/agent-tools'
+    );
+    const { input: valid } = await validateAutomation(db, app.id, input);
+    const current = editingId
+      ? await mustGetAutomation(db, app.id, editingId).catch(() => null)
+      : null;
+    const r = await rehearseAutomation(db, app, valid, {
+      days,
+      compareTo: current
+        ? { trigger: current.trigger, conditions: current.conditions, actions: current.actions }
+        : null,
+    });
+    return {
+      ok: true,
+      text: describeRehearsal(r),
+      fires: r.fires,
+      compareFires: r.compare?.fires ?? null,
+    };
+  } catch (err) {
+    return { ok: false, error: describe(err, 'No se pudo ensayar la automatización.') };
+  }
+}
+
 /** Cambia los topes diarios de la app (corridas y pedidos a Cortex). */
 export async function saveLimitsAction(
   appRef: string,

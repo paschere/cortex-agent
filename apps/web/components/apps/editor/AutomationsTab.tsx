@@ -1,6 +1,5 @@
 'use client';
 
-import { confirmDialog } from '@/lib/ui/dialog-queue';
 import {
   type AutomationView,
   type RunView,
@@ -8,12 +7,14 @@ import {
   deleteAutomationAction,
   loadAutomationsAction,
   loadRunsAction,
+  rehearseAutomationAction,
   sampleRowsAction,
   saveAutomationAction,
   saveLimitsAction,
   testAutomationAction,
   toggleAutomationAction,
 } from '@/lib/apps/automation-actions';
+import { confirmDialog } from '@/lib/ui/dialog-queue';
 import { clsx } from 'clsx';
 import { BellOff, History, Pause, Play, Plus, Trash2, Zap } from 'lucide-react';
 import { useCallback, useEffect, useState, useTransition } from 'react';
@@ -201,7 +202,11 @@ const TRIGGERS: Array<{ type: string; label: string }> = [
   { type: 'schedule', label: 'A una hora (diaria o semanal)' },
   { type: 'button', label: 'Alguien toca un botón en una pantalla' },
   { type: 'rows_poll', label: 'Cada cierto tiempo, para cada fila que cumpla' },
-  { type: 'accounting_event', label: 'Pasa algo en el programa contable (Siigo): factura pagada, compra, pago a proveedor, poco inventario…' },
+  {
+    type: 'accounting_event',
+    label:
+      'Pasa algo en el programa contable (Siigo): factura pagada, compra, pago a proveedor, poco inventario…',
+  },
 ];
 
 /** Sucesos contables y la tabla sincronizada de la que salen (mismo nombre que accounting/tables.ts). */
@@ -213,8 +218,16 @@ const ACCOUNTING_EVENTS: Array<{ id: string; label: string; table: string }> = [
   { id: 'receipt_created', label: 'Entra un recibo de caja (pago de un cliente)', table: 'pagos' },
   { id: 'credit_note_created', label: 'Se crea una nota crédito', table: 'notas_credito' },
   { id: 'customer_created', label: 'Hay un cliente nuevo', table: 'clientes' },
-  { id: 'purchase_created', label: 'Entra una compra (factura de proveedor o documento soporte)', table: 'compras' },
-  { id: 'supplier_payment_created', label: 'Se registra un pago a un proveedor', table: 'pagos_proveedores' },
+  {
+    id: 'purchase_created',
+    label: 'Entra una compra (factura de proveedor o documento soporte)',
+    table: 'compras',
+  },
+  {
+    id: 'supplier_payment_created',
+    label: 'Se registra un pago a un proveedor',
+    table: 'pagos_proveedores',
+  },
   { id: 'stock_low', label: 'Un producto queda bajo de existencias', table: 'existencias' },
   { id: 'quotation_created', label: 'Se crea una cotización', table: 'cotizaciones' },
   { id: 'invoice_rejected', label: 'La DIAN rechaza una factura electrónica', table: 'facturas' },
@@ -245,9 +258,15 @@ const ACTIONS: Array<{ type: string; label: string }> = [
   { type: 'ledger_payable', label: 'Anotar el costo como cuenta por pagar en el libro de plata' },
   { type: 'report', label: 'Mandar un reporte por correo (tabla + Excel / PDF)' },
   { type: 'accounting_draft_invoice', label: 'Preparar una prefactura para Siigo (por revisar)' },
-  { type: 'accounting_upsert_customer', label: 'Crear el cliente en Siigo si no existe (por revisar)' },
+  {
+    type: 'accounting_upsert_customer',
+    label: 'Crear el cliente en Siigo si no existe (por revisar)',
+  },
   { type: 'accounting_draft_receipt', label: 'Preparar un recibo de caja en Siigo (por revisar)' },
-  { type: 'accounting_draft_credit_note', label: 'Preparar una nota crédito en Siigo (por revisar)' },
+  {
+    type: 'accounting_draft_credit_note',
+    label: 'Preparar una nota crédito en Siigo (por revisar)',
+  },
   { type: 'wait', label: 'Esperar y volver a revisar la fila' },
 ];
 /** Acciones que necesitan una fila de partida. */
@@ -585,31 +604,33 @@ function toInput(d: Draft): unknown {
                     type: t.type,
                     event: t.acEvent,
                     provider: t.acProvider,
-                    ...(t.acEvent === 'stock_low' && t.acThreshold.trim() !== '' && Number(t.acThreshold) >= 0
+                    ...(t.acEvent === 'stock_low' &&
+                    t.acThreshold.trim() !== '' &&
+                    Number(t.acThreshold) >= 0
                       ? { threshold: Number(t.acThreshold) }
                       : {}),
                   }
                 : t.type === 'rows_poll'
-                ? {
-                    type: t.type,
-                    tracker: t.tracker,
-                    everyMinutes: Number(t.everyMinutes),
-                    ...(Number(t.perRowMinutes) > 0
-                      ? { perRowMinutes: Number(t.perRowMinutes) }
-                      : {}),
-                    maxRows: Number(t.maxRows),
-                    ...(t.winField
-                      ? {
-                          window: {
-                            field: t.winField,
-                            ...(t.winTimeField ? { timeField: t.winTimeField } : {}),
-                            beforeHours: Number(t.winBefore),
-                            afterHours: Number(t.winAfter),
-                          },
-                        }
-                      : {}),
-                  }
-                : { type: t.type, tracker: t.tracker };
+                  ? {
+                      type: t.type,
+                      tracker: t.tracker,
+                      everyMinutes: Number(t.everyMinutes),
+                      ...(Number(t.perRowMinutes) > 0
+                        ? { perRowMinutes: Number(t.perRowMinutes) }
+                        : {}),
+                      maxRows: Number(t.maxRows),
+                      ...(t.winField
+                        ? {
+                            window: {
+                              field: t.winField,
+                              ...(t.winTimeField ? { timeField: t.winTimeField } : {}),
+                              beforeHours: Number(t.winBefore),
+                              afterHours: Number(t.winAfter),
+                            },
+                          }
+                        : {}),
+                    }
+                  : { type: t.type, tracker: t.tracker };
   const conditions = d.conditions.map(condInput);
   const branchInput = (a: Act) => ({
     ...(a.ifOn && a.ifConds.length ? { if: a.ifConds.map(condInput) } : {}),
@@ -760,7 +781,8 @@ function toInput(d: Draft): unknown {
             : {}),
           ...(a.body.trim() ? { observations: a.body.trim() } : {}),
           paymentForm: a.iPayForm,
-          paymentDays: a.iPayForm === 'credito' ? Math.max(0, Math.round(Number(a.iPayDays) || 0)) : 0,
+          paymentDays:
+            a.iPayForm === 'credito' ? Math.max(0, Math.round(Number(a.iPayDays) || 0)) : 0,
           ...(a.iDocType.trim() ? { documentTypeId: a.iDocType.trim() } : {}),
           ...(a.iSeller.trim() ? { sellerId: a.iSeller.trim() } : {}),
           ...(a.iPayType.trim() ? { paymentTypeId: a.iPayType.trim() } : {}),
@@ -970,14 +992,18 @@ function toDraft(v: AutomationView): Draft {
       x.screen = String(src.screen ?? '');
       x.tracker = String(src.tracker ?? '');
       x.rGroupBy = String(src.groupBy ?? '');
-      const metrics = Array.isArray(src.metrics) ? (src.metrics as Array<Record<string, unknown>>) : [];
+      const metrics = Array.isArray(src.metrics)
+        ? (src.metrics as Array<Record<string, unknown>>)
+        : [];
       if (metrics.length)
         x.rMetrics = metrics.map((m) => ({
           op: String(m.op ?? 'sum'),
           field: String(m.field ?? ''),
           label: String(m.label ?? ''),
         }));
-      x.where = (Array.isArray(src.where) ? (src.where as Array<Record<string, unknown>>) : []).map(condDraft);
+      x.where = (Array.isArray(src.where) ? (src.where as Array<Record<string, unknown>>) : []).map(
+        condDraft,
+      );
       const range = src.range as { field?: string; preset?: string } | undefined;
       x.rRangeOn = Boolean(range);
       x.rRangeField = String(range?.field ?? 'created_at');
@@ -1256,6 +1282,7 @@ export function AutomationsTab({ data }: { data: AppEditorData }) {
         <RuleEditor
           data={data}
           initial={editing.draft}
+          editingId={editing.id}
           onCancel={() => setEditing(null)}
           onSave={(draft) =>
             run(
@@ -1685,6 +1712,7 @@ function RuleEditor({
   onSave,
   busy,
   appId,
+  editingId,
 }: {
   data: AppEditorData;
   initial: Draft;
@@ -1692,8 +1720,14 @@ function RuleEditor({
   onSave: (d: Draft) => void;
   busy: boolean;
   appId: string;
+  /** La regla que se edita (para comparar el ensayo con la versión de hoy). */
+  editingId?: string | null;
 }) {
   const [d, setD] = useState<Draft>(initial);
+  const [rehearsal, setRehearsal] = useState<Awaited<
+    ReturnType<typeof rehearseAutomationAction>
+  > | null>(null);
+  const [rehearsing, startRehearse] = useTransition();
   const [sim, setSim] = useState<Awaited<ReturnType<typeof testAutomationAction>> | null>(null);
   const [testing, startTest] = useTransition();
   const [sampleRows, setSampleRows] = useState<Array<{ id: string; label: string }>>([]);
@@ -1778,7 +1812,10 @@ function RuleEditor({
               <select
                 value={t.acEvent}
                 onChange={(e) =>
-                  setT({ acEvent: e.target.value, tracker: accountingSlug(t.acProvider, e.target.value) })
+                  setT({
+                    acEvent: e.target.value,
+                    tracker: accountingSlug(t.acProvider, e.target.value),
+                  })
                 }
                 className={INPUT}
               >
@@ -1792,7 +1829,10 @@ function RuleEditor({
               <select
                 value={t.acProvider}
                 onChange={(e) =>
-                  setT({ acProvider: e.target.value, tracker: accountingSlug(e.target.value, t.acEvent) })
+                  setT({
+                    acProvider: e.target.value,
+                    tracker: accountingSlug(e.target.value, t.acEvent),
+                  })
                 }
                 className={INPUT}
               >
@@ -1818,11 +1858,11 @@ function RuleEditor({
               </label>
             )}
             <p className="text-micro text-ink-muted">
-              Cortex se entera cuando sincroniza con el programa (cada 15 minutos), así que sale a los
-              pocos minutos. «Se vence» y los pagos que Siigo no registra como recibo salen en el repaso
-              diario. La primera carga no dispara nada. La fila de partida es la factura (o el recibo,
-              la nota o el cliente): usa {'{{numero}}'}, {'{{cliente}}'}, {'{{saldo}}'}, {'{{total}}'},{' '}
-              {'{{estado}}'} y {'{{hoy}}'}.
+              Cortex se entera cuando sincroniza con el programa (cada 15 minutos), así que sale a
+              los pocos minutos. «Se vence» y los pagos que Siigo no registra como recibo salen en
+              el repaso diario. La primera carga no dispara nada. La fila de partida es la factura
+              (o el recibo, la nota o el cliente): usa {'{{numero}}'}, {'{{cliente}}'},{' '}
+              {'{{saldo}}'}, {'{{total}}'}, {'{{estado}}'} y {'{{hoy}}'}.
               {!tracker && ' Todavía no existe esa tabla: conecta el programa en Integraciones.'}
             </p>
           </div>
@@ -2171,6 +2211,29 @@ function RuleEditor({
         </div>
       )}
 
+      {rehearsal && (
+        <div className="space-y-1 rounded-card bg-surface-2 p-3 text-xs text-ink">
+          {rehearsal.ok ? (
+            rehearsal.text.split('\n').map((line, i) => (
+              <p
+                key={`${i}:${line}`}
+                className={
+                  i === 0
+                    ? 'font-semibold'
+                    : line.startsWith('    ')
+                      ? 'pl-4 text-ink-muted'
+                      : 'text-ink-muted'
+                }
+              >
+                {line.trim().replace(/^- /, '')}
+              </p>
+            ))
+          ) : (
+            <p className="text-rose">{rehearsal.error}</p>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -2180,6 +2243,23 @@ function RuleEditor({
         >
           Guardar
         </button>
+        {!rowless && t.tracker && (
+          <button
+            type="button"
+            className={BTN_SECONDARY}
+            disabled={rehearsing}
+            title="Pasa por la regla todo lo que de verdad ocurrió en la tabla estos días, sin hacer nada"
+            onClick={() =>
+              startRehearse(async () =>
+                setRehearsal(
+                  await rehearseAutomationAction(appId, toInput(d), editingId ?? null, 7),
+                ),
+              )
+            }
+          >
+            {rehearsing ? 'Ensayando…' : 'Ensayar con los últimos 7 días'}
+          </button>
+        )}
         <button
           type="button"
           className={BTN_SECONDARY}
@@ -2782,8 +2862,16 @@ function ActionFields({
               className={clsx(INPUT, 'w-16')}
             />
           </div>
-          {text(a.lpCounterparty, (v) => set({ lpCounterparty: v }), 'A quién se le debe (p. ej. {{proveedor}})')}
-          {text(a.lpDescription, (v) => set({ lpDescription: v }), 'Concepto (p. ej. Equipo {{equipo}} · vuelo {{vuelo}})')}
+          {text(
+            a.lpCounterparty,
+            (v) => set({ lpCounterparty: v }),
+            'A quién se le debe (p. ej. {{proveedor}})',
+          )}
+          {text(
+            a.lpDescription,
+            (v) => set({ lpDescription: v }),
+            'Concepto (p. ej. Equipo {{equipo}} · vuelo {{vuelo}})',
+          )}
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink">
             Fecha del costo
             <select
@@ -2823,9 +2911,9 @@ function ActionFields({
             </select>
           </div>
           <p className="text-micro text-ink-muted">
-            Queda en el libro de plata como cuenta por pagar probable (la proyección de caja la
-            ve). Si la fila cambia, se actualiza la misma; si el valor queda en cero, se anula; una
-            ya pagada no se toca. Úsala con «Se crea» y «Cambia» una fila.
+            Queda en el libro de plata como cuenta por pagar probable (la proyección de caja la ve).
+            Si la fila cambia, se actualiza la misma; si el valor queda en cero, se anula; una ya
+            pagada no se toca. Úsala con «Se crea» y «Cambia» una fila.
           </p>
         </div>
       );
@@ -2838,7 +2926,11 @@ function ActionFields({
         set({ rMetrics: a.rMetrics.map((m, j) => (j === i ? { ...m, ...p } : m)) });
       return (
         <div className="space-y-3">
-          {text(a.title, (v) => set({ title: v }), 'Título del reporte (p. ej. Costo de equipos por proveedor)')}
+          {text(
+            a.title,
+            (v) => set({ title: v }),
+            'Título del reporte (p. ej. Costo de equipos por proveedor)',
+          )}
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink">
             El reporte sale de
             <select
@@ -2868,7 +2960,12 @@ function ActionFields({
               <select
                 value={a.tracker}
                 onChange={(e) =>
-                  set({ tracker: e.target.value, rGroupBy: '', where: [], rMetrics: [{ op: 'sum', field: '', label: '' }] })
+                  set({
+                    tracker: e.target.value,
+                    rGroupBy: '',
+                    where: [],
+                    rMetrics: [{ op: 'sum', field: '', label: '' }],
+                  })
                 }
                 className={clsx(INPUT, 'w-full')}
               >
@@ -2910,7 +3007,11 @@ function ActionFields({
                   {a.rMetrics.map((m, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: filas de formulario sin id propio
                     <div key={i} className="flex flex-wrap items-center gap-2">
-                      <select value={m.op} onChange={(e) => setMetric(i, { op: e.target.value })} className={INPUT}>
+                      <select
+                        value={m.op}
+                        onChange={(e) => setMetric(i, { op: e.target.value })}
+                        className={INPUT}
+                      >
                         {ROLLUP_OPS.map((o) => (
                           <option key={o.op} value={o.op}>
                             {o.label}
@@ -2918,7 +3019,11 @@ function ActionFields({
                         ))}
                       </select>
                       {m.op !== 'count' && (
-                        <select value={m.field} onChange={(e) => setMetric(i, { field: e.target.value })} className={INPUT}>
+                        <select
+                          value={m.field}
+                          onChange={(e) => setMetric(i, { field: e.target.value })}
+                          className={INPUT}
+                        >
                           <option value="">Campo de número o dinero…</option>
                           {metricFields.map((f) => (
                             <option key={f.key} value={f.key}>
@@ -2948,7 +3053,9 @@ function ActionFields({
                     <button
                       type="button"
                       className={BTN_SECONDARY}
-                      onClick={() => set({ rMetrics: [...a.rMetrics, { op: 'count', field: '', label: '' }] })}
+                      onClick={() =>
+                        set({ rMetrics: [...a.rMetrics, { op: 'count', field: '', label: '' }] })
+                      }
                     >
                       + Otra cifra
                     </button>
@@ -2989,9 +3096,17 @@ function ActionFields({
                     </select>
                   </label>
                   <p className="text-micro text-ink-muted">Sólo filas que cumplan (opcional):</p>
-                  <CondEditor conds={a.where} onChange={(next) => set({ where: next })} fields={tFields} />
+                  <CondEditor
+                    conds={a.where}
+                    onChange={(next) => set({ where: next })}
+                    fields={tFields}
+                  />
                   <label className="flex items-center gap-2 text-xs text-ink">
-                    <input type="checkbox" checked={a.rDetail} onChange={(e) => set({ rDetail: e.target.checked })} />
+                    <input
+                      type="checkbox"
+                      checked={a.rDetail}
+                      onChange={(e) => set({ rDetail: e.target.checked })}
+                    />
                     Agregar una hoja de detalle con las filas que lo componen (en los adjuntos)
                   </label>
                 </>
@@ -3016,20 +3131,41 @@ function ActionFields({
             <div className="flex flex-wrap items-center gap-4 text-xs text-ink">
               <span>Adjuntar:</span>
               <label className="flex items-center gap-1.5">
-                <input type="checkbox" checked={a.rXlsx} onChange={(e) => set({ rXlsx: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={a.rXlsx}
+                  onChange={(e) => set({ rXlsx: e.target.checked })}
+                />
                 Excel
               </label>
               <label className="flex items-center gap-1.5">
-                <input type="checkbox" checked={a.rPdf} onChange={(e) => set({ rPdf: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={a.rPdf}
+                  onChange={(e) => set({ rPdf: e.target.checked })}
+                />
                 PDF
               </label>
               <span className="text-ink-muted">(la tabla siempre va en el cuerpo del correo)</span>
             </div>
-            {text(a.subject, (v) => set({ subject: v }), 'Asunto (opcional; por defecto el título y el período)')}
-            {text(a.body, (v) => set({ body: v }), 'Una frase de contexto sobre la tabla (opcional)', 2)}
+            {text(
+              a.subject,
+              (v) => set({ subject: v }),
+              'Asunto (opcional; por defecto el título y el período)',
+            )}
+            {text(
+              a.body,
+              (v) => set({ body: v }),
+              'Una frase de contexto sobre la tabla (opcional)',
+              2,
+            )}
             <div className="flex flex-wrap items-center gap-3 text-xs text-ink">
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={a.rSkipEmpty} onChange={(e) => set({ rSkipEmpty: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={a.rSkipEmpty}
+                  onChange={(e) => set({ rSkipEmpty: e.target.checked })}
+                />
                 No mandar si no hubo movimiento
               </label>
               <label className="flex items-center gap-2">
@@ -3063,13 +3199,17 @@ function ActionFields({
       return (
         <div className="space-y-3">
           <div className="rounded-card bg-amber-soft px-3 py-2 text-micro text-amber">
-            Esto NO emite nada: arma la prefactura y la deja en «Por enviar a Siigo». Sólo
-            cuando una persona la aprueba se crea en Siigo.
+            Esto NO emite nada: arma la prefactura y la deja en «Por enviar a Siigo». Sólo cuando
+            una persona la aprueba se crea en Siigo.
           </div>
           <p className="text-micro font-semibold text-ink">Cliente</p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink">
             El cliente está en
-            <select value={a.iVia} onChange={(e) => set({ iVia: e.target.value })} className={INPUT}>
+            <select
+              value={a.iVia}
+              onChange={(e) => set({ iVia: e.target.value })}
+              className={INPUT}
+            >
               <option value="">esta misma fila</option>
               {relationFields.map((f) => (
                 <option key={f.key} value={f.key}>
@@ -3078,7 +3218,11 @@ function ActionFields({
               ))}
             </select>
           </div>
-          {text(a.iTaxId, (v) => set({ iTaxId: v }), 'NIT del cliente: {{nit}} (un campo) o un valor fijo')}
+          {text(
+            a.iTaxId,
+            (v) => set({ iTaxId: v }),
+            'NIT del cliente: {{nit}} (un campo) o un valor fijo',
+          )}
           {text(a.iName, (v) => set({ iName: v }), 'Nombre del cliente (opcional): {{cliente}}')}
           <p className="text-micro text-ink-muted">
             Campos disponibles:{' '}
@@ -3127,7 +3271,11 @@ function ActionFields({
                   placeholder="Precio unitario: 0,80"
                   className={clsx(INPUT, 'w-44')}
                 />
-                <select value={it.taxRate} onChange={(e) => setItem(i, { taxRate: e.target.value })} className={INPUT}>
+                <select
+                  value={it.taxRate}
+                  onChange={(e) => setItem(i, { taxRate: e.target.value })}
+                  className={INPUT}
+                >
                   {TAX_RATE_OPTIONS.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.label}
@@ -3172,7 +3320,12 @@ function ActionFields({
               </>
             )}
           </div>
-          {text(a.body, (v) => set({ body: v }), 'Observaciones de la factura (opcional): Vuelo {{vuelo}} del {{fecha}}', 2)}
+          {text(
+            a.body,
+            (v) => set({ body: v }),
+            'Observaciones de la factura (opcional): Vuelo {{vuelo}} del {{fecha}}',
+            2,
+          )}
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink">
             Pago
             <select
@@ -3199,12 +3352,29 @@ function ActionFields({
             )}
           </div>
           <details className="text-xs text-ink">
-            <summary className="cursor-pointer text-ink-muted">Opciones de Siigo y de la fila (opcional)</summary>
+            <summary className="cursor-pointer text-ink-muted">
+              Opciones de Siigo y de la fila (opcional)
+            </summary>
             <div className="mt-2 space-y-2">
               <div className="flex flex-wrap gap-2">
-                <input value={a.iDocType} onChange={(e) => set({ iDocType: e.target.value })} placeholder="Id del tipo de documento (FV)" className={clsx(INPUT, 'w-56')} />
-                <input value={a.iSeller} onChange={(e) => set({ iSeller: e.target.value })} placeholder="Id del vendedor" className={clsx(INPUT, 'w-40')} />
-                <input value={a.iPayType} onChange={(e) => set({ iPayType: e.target.value })} placeholder="Id de la forma de pago" className={clsx(INPUT, 'w-48')} />
+                <input
+                  value={a.iDocType}
+                  onChange={(e) => set({ iDocType: e.target.value })}
+                  placeholder="Id del tipo de documento (FV)"
+                  className={clsx(INPUT, 'w-56')}
+                />
+                <input
+                  value={a.iSeller}
+                  onChange={(e) => set({ iSeller: e.target.value })}
+                  placeholder="Id del vendedor"
+                  className={clsx(INPUT, 'w-40')}
+                />
+                <input
+                  value={a.iPayType}
+                  onChange={(e) => set({ iPayType: e.target.value })}
+                  placeholder="Id de la forma de pago"
+                  className={clsx(INPUT, 'w-48')}
+                />
               </div>
               <p className="text-micro text-ink-muted">
                 Vacíos = se usan los que Siigo tenga activos. Al aprobar, la persona elige si la
@@ -3212,7 +3382,11 @@ function ActionFields({
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 Al crearla en Siigo, escribir el número de factura en
-                <select value={a.iWbNumber} onChange={(e) => set({ iWbNumber: e.target.value })} className={INPUT}>
+                <select
+                  value={a.iWbNumber}
+                  onChange={(e) => set({ iWbNumber: e.target.value })}
+                  className={INPUT}
+                >
                   <option value="">(no escribirlo)</option>
                   {fields
                     .filter((f) => f.type === 'text' || f.type === 'long_text')
@@ -3225,7 +3399,11 @@ function ActionFields({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 Y marcar el estado en
-                <select value={a.iWbField} onChange={(e) => set({ iWbField: e.target.value })} className={INPUT}>
+                <select
+                  value={a.iWbField}
+                  onChange={(e) => set({ iWbField: e.target.value })}
+                  className={INPUT}
+                >
                   <option value="">(no marcarlo)</option>
                   {fields.map((f) => (
                     <option key={f.key} value={f.key}>
@@ -3233,17 +3411,35 @@ function ActionFields({
                     </option>
                   ))}
                 </select>
-                <input value={a.iWbPending} onChange={(e) => set({ iWbPending: e.target.value })} placeholder="al armar: Por facturar" className={clsx(INPUT, 'w-48')} />
-                <input value={a.iWbCreated} onChange={(e) => set({ iWbCreated: e.target.value })} placeholder="al crear: Facturada" className={clsx(INPUT, 'w-44')} />
+                <input
+                  value={a.iWbPending}
+                  onChange={(e) => set({ iWbPending: e.target.value })}
+                  placeholder="al armar: Por facturar"
+                  className={clsx(INPUT, 'w-48')}
+                />
+                <input
+                  value={a.iWbCreated}
+                  onChange={(e) => set({ iWbCreated: e.target.value })}
+                  placeholder="al crear: Facturada"
+                  className={clsx(INPUT, 'w-44')}
+                />
               </div>
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={a.admins} onChange={(e) => set({ admins: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={a.admins}
+                  onChange={(e) => set({ admins: e.target.checked })}
+                />
                 Avisar a los administradores de la empresa
               </label>
               <div className="flex flex-wrap gap-3">
                 {data.roles.map((r) => (
                   <label key={r.key} className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={a.roles.includes(r.key)} onChange={() => set({ roles: toggle(a.roles, r.key) })} />
+                    <input
+                      type="checkbox"
+                      checked={a.roles.includes(r.key)}
+                      onChange={() => set({ roles: toggle(a.roles, r.key) })}
+                    />
                     Avisar al rol {r.name}
                   </label>
                 ))}
@@ -3251,8 +3447,8 @@ function ActionFields({
             </div>
           </details>
           <p className="text-micro text-ink-muted">
-            Una fila genera UNA sola prefactura por esta regla, aunque la regla corra de nuevo.
-            Se revisan en «Por enviar a Siigo» (menú Comercial).
+            Una fila genera UNA sola prefactura por esta regla, aunque la regla corra de nuevo. Se
+            revisan en «Por enviar a Siigo» (menú Comercial).
           </p>
         </div>
       );
@@ -3284,8 +3480,8 @@ function ActionFields({
       return (
         <div className="space-y-3">
           <div className="rounded-card bg-amber-soft px-3 py-2 text-micro text-amber">
-            Esto NO envía nada a Siigo: arma {kindText} y lo deja en «Por enviar a Siigo». Sólo cuando
-            una persona lo aprueba llega a Siigo.
+            Esto NO envía nada a Siigo: arma {kindText} y lo deja en «Por enviar a Siigo». Sólo
+            cuando una persona lo aprueba llega a Siigo.
           </div>
           <p className="text-micro text-ink-muted">
             Campos disponibles:{' '}
@@ -3297,13 +3493,29 @@ function ActionFields({
           {a.type === 'accounting_upsert_customer' && (
             <>
               {viaPick}
-              {text(a.iTaxId, (v) => set({ iTaxId: v }), 'NIT o cédula: {{nit}} (el dígito de verificación se calcula solo)')}
+              {text(
+                a.iTaxId,
+                (v) => set({ iTaxId: v }),
+                'NIT o cédula: {{nit}} (el dígito de verificación se calcula solo)',
+              )}
               {text(a.oName, (v) => set({ oName: v }), 'Nombre o razón social: {{cliente}}')}
               {text(a.oEmail, (v) => set({ oEmail: v }), 'Correo (Siigo lo exige): {{correo}}')}
               {text(a.oPhone, (v) => set({ oPhone: v }), 'Teléfono (Siigo lo exige): {{telefono}}')}
-              {text(a.oAddress, (v) => set({ oAddress: v }), 'Dirección (Siigo la exige): {{direccion}}')}
-              {text(a.oCity, (v) => set({ oCity: v }), 'Ciudad: Bogotá, Medellín… o código DANE de 5 dígitos')}
-              <select value={a.oRegime} onChange={(e) => set({ oRegime: e.target.value })} className={INPUT}>
+              {text(
+                a.oAddress,
+                (v) => set({ oAddress: v }),
+                'Dirección (Siigo la exige): {{direccion}}',
+              )}
+              {text(
+                a.oCity,
+                (v) => set({ oCity: v }),
+                'Ciudad: Bogotá, Medellín… o código DANE de 5 dígitos',
+              )}
+              <select
+                value={a.oRegime}
+                onChange={(e) => set({ oRegime: e.target.value })}
+                className={INPUT}
+              >
                 <option value="no_responsable">No responsable de IVA</option>
                 <option value="responsable_iva">Responsable de IVA</option>
               </select>
@@ -3317,11 +3529,27 @@ function ActionFields({
             <>
               {viaPick}
               {text(a.iTaxId, (v) => set({ iTaxId: v }), 'NIT del cliente que pagó: {{nit}}')}
-              {text(a.oAmount, (v) => set({ oAmount: v }), 'Valor del pago: {{valor}} (un campo) o una fórmula =…')}
+              {text(
+                a.oAmount,
+                (v) => set({ oAmount: v }),
+                'Valor del pago: {{valor}} (un campo) o una fórmula =…',
+              )}
               {text(a.oDate, (v) => set({ oDate: v }), 'Fecha del pago: {{fecha}} (vacío = hoy)')}
-              {text(a.oInvoices, (v) => set({ oInvoices: v }), 'Facturas a cruzar: FV-1-68, FV-1-70 (vacío = todas las facturas con saldo del cliente, la que vence primero)')}
-              {text(a.oReference, (v) => set({ oReference: v }), 'Referencia (opcional): {{referencia}}')}
-              {text(a.oBank, (v) => set({ oBank: v }), 'Cuenta o banco (opcional, para elegir la forma de pago en Siigo)')}
+              {text(
+                a.oInvoices,
+                (v) => set({ oInvoices: v }),
+                'Facturas a cruzar: FV-1-68, FV-1-70 (vacío = todas las facturas con saldo del cliente, la que vence primero)',
+              )}
+              {text(
+                a.oReference,
+                (v) => set({ oReference: v }),
+                'Referencia (opcional): {{referencia}}',
+              )}
+              {text(
+                a.oBank,
+                (v) => set({ oBank: v }),
+                'Cuenta o banco (opcional, para elegir la forma de pago en Siigo)',
+              )}
               <p className="text-micro text-ink-muted">
                 El pago se aplica a las facturas con saldo sin pasarse de lo que cada una debe; si
                 sobra, queda marcado para que quien revisa decida (anticipo).
@@ -3330,8 +3558,16 @@ function ActionFields({
           )}
           {a.type === 'accounting_draft_credit_note' && (
             <>
-              {text(a.oInvoices, (v) => set({ oInvoices: v }), 'Factura que se afecta: {{factura}} (por ejemplo FV-1-68)')}
-              <select value={a.oReason} onChange={(e) => set({ oReason: e.target.value })} className={INPUT}>
+              {text(
+                a.oInvoices,
+                (v) => set({ oInvoices: v }),
+                'Factura que se afecta: {{factura}} (por ejemplo FV-1-68)',
+              )}
+              <select
+                value={a.oReason}
+                onChange={(e) => set({ oReason: e.target.value })}
+                className={INPUT}
+              >
                 <option value="2">Anulación de la factura electrónica</option>
                 <option value="1">Devolución parcial de bienes o servicio</option>
                 <option value="3">Rebaja o descuento</option>
@@ -3340,10 +3576,14 @@ function ActionFields({
                 <option value="7">Descuento por volumen</option>
               </select>
               {text(a.oDate, (v) => set({ oDate: v }), 'Fecha de la nota (vacío = hoy)')}
-              {text(a.oReference, (v) => set({ oReference: v }), 'Observaciones: Anulada por {{motivo}}')}
+              {text(
+                a.oReference,
+                (v) => set({ oReference: v }),
+                'Observaciones: Anulada por {{motivo}}',
+              )}
               <p className="text-micro text-ink-muted">
-                Copia todas las líneas de la factura (anular o devolver todo). Al aprobar, la persona
-                elige si la nota además se envía a la DIAN.
+                Copia todas las líneas de la factura (anular o devolver todo). Al aprobar, la
+                persona elige si la nota además se envía a la DIAN.
               </p>
             </>
           )}
@@ -3354,7 +3594,11 @@ function ActionFields({
             <div className="mt-2 space-y-2 text-xs text-ink">
               <div className="flex flex-wrap items-center gap-2">
                 Escribir el número del documento de Siigo en
-                <select value={a.iWbNumber} onChange={(e) => set({ iWbNumber: e.target.value })} className={INPUT}>
+                <select
+                  value={a.iWbNumber}
+                  onChange={(e) => set({ iWbNumber: e.target.value })}
+                  className={INPUT}
+                >
                   <option value="">(no escribirlo)</option>
                   {fields
                     .filter((f) => f.type === 'text' || f.type === 'long_text')
@@ -3367,7 +3611,11 @@ function ActionFields({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 Y marcar el estado en
-                <select value={a.iWbField} onChange={(e) => set({ iWbField: e.target.value })} className={INPUT}>
+                <select
+                  value={a.iWbField}
+                  onChange={(e) => set({ iWbField: e.target.value })}
+                  className={INPUT}
+                >
                   <option value="">(no marcarlo)</option>
                   {fields.map((f) => (
                     <option key={f.key} value={f.key}>
@@ -3375,17 +3623,35 @@ function ActionFields({
                     </option>
                   ))}
                 </select>
-                <input value={a.iWbPending} onChange={(e) => set({ iWbPending: e.target.value })} placeholder="al armar: Recibo por registrar" className={clsx(INPUT, 'w-52')} />
-                <input value={a.iWbCreated} onChange={(e) => set({ iWbCreated: e.target.value })} placeholder="al aprobar: Registrado" className={clsx(INPUT, 'w-44')} />
+                <input
+                  value={a.iWbPending}
+                  onChange={(e) => set({ iWbPending: e.target.value })}
+                  placeholder="al armar: Recibo por registrar"
+                  className={clsx(INPUT, 'w-52')}
+                />
+                <input
+                  value={a.iWbCreated}
+                  onChange={(e) => set({ iWbCreated: e.target.value })}
+                  placeholder="al aprobar: Registrado"
+                  className={clsx(INPUT, 'w-44')}
+                />
               </div>
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={a.admins} onChange={(e) => set({ admins: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={a.admins}
+                  onChange={(e) => set({ admins: e.target.checked })}
+                />
                 Avisar a los administradores de la empresa que hay algo por revisar
               </label>
               <div className="flex flex-wrap gap-3">
                 {data.roles.map((r) => (
                   <label key={r.key} className="flex items-center gap-1.5">
-                    <input type="checkbox" checked={a.roles.includes(r.key)} onChange={() => set({ roles: toggle(a.roles, r.key) })} />
+                    <input
+                      type="checkbox"
+                      checked={a.roles.includes(r.key)}
+                      onChange={() => set({ roles: toggle(a.roles, r.key) })}
+                    />
                     Avisar al rol {r.name}
                   </label>
                 ))}
@@ -3393,8 +3659,8 @@ function ActionFields({
             </div>
           </details>
           <p className="text-micro text-ink-muted">
-            Una fila genera UN solo borrador de este tipo por esta regla. Se revisan en «Por enviar a
-            Siigo» (menú Comercial).
+            Una fila genera UN solo borrador de este tipo por esta regla. Se revisan en «Por enviar
+            a Siigo» (menú Comercial).
           </p>
         </div>
       );
