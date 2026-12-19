@@ -48,6 +48,14 @@ export function noticeCopy(
           : 'Entra a la tarea para ver el resultado y sus archivos.',
       };
     case 'needs_you':
+      // La pestaña viva pidió manos (browser-hands.ts): no hay nada que aprobar,
+      // hay que ir a la pestaña.
+      if (pendingSummary?.startsWith('La pestaña de Cortex')) {
+        return {
+          title: `Una tarea te necesita en el navegador: ${what}`,
+          body: `${short(pendingSummary, 220)} Ábrela en la conversación; cuando le devuelvas el control, sigue sola.`,
+        };
+      }
       return {
         title: `Una tarea te necesita: ${what}`,
         body: pendingSummary
@@ -72,7 +80,14 @@ export async function noteTask(
   try {
     const db = getOrgScopedClient(task.organizationId);
     const { title, body } = noticeCopy(kind, task, pendingSummary);
-    const href = `/tareas/${task.id}`;
+    // Si lo que espera es la pestaña, el aviso lleva directo a la conversación,
+    // que es donde la pestaña se ve y se conduce.
+    const href =
+      kind === 'needs_you' &&
+      pendingSummary?.startsWith('La pestaña de Cortex') &&
+      task.conversationId
+        ? `/chat/${task.conversationId}`
+        : `/tareas/${task.id}`;
     // El segmento entra en la clave del «te necesita»: una tarea puede pedir varias veces.
     const dedupeKey =
       kind === 'needs_you'

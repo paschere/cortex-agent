@@ -53,6 +53,13 @@ export interface Config {
    * persona, así que súbelo con criterio.
    */
   handoffHoldMs?: number;
+  /**
+   * Cuánto aguanta una pestaña VIVA que espera a una persona (pidió ayuda,
+   * pidió una clave, o la persona tiene el volante). control.ts
+   * (idleLifetimeMs) dice por qué: buscar el celular para un 2FA no puede
+   * costar la pestaña. Al devolver el volante vuelve a `sessionIdleMs`.
+   */
+  helpHoldMs?: number;
   /** Hard cap on concurrent contexts, so a burst cannot exhaust the box. */
   maxConcurrent: number;
   /** Viewport every run gets, so a flow taught on one shape replays on it. */
@@ -83,6 +90,7 @@ export function loadConfig(): Config {
     stepTimeoutMs: number('BROWSER_STEP_TIMEOUT_MS', 20_000),
     sessionIdleMs: number('BROWSER_SESSION_IDLE_MS', 5 * 60_000),
     handoffHoldMs: number('BROWSER_HANDOFF_HOLD_MS', number('BROWSER_SESSION_IDLE_MS', 5 * 60_000)),
+    helpHoldMs: number('BROWSER_HELP_HOLD_MS', 20 * 60_000),
     maxConcurrent: number('BROWSER_MAX_CONCURRENT', 3),
     // A fixed desktop viewport, and fixed matters more than the numbers. Many
     // portals collapse a form into a hamburger below ~900px, which changes

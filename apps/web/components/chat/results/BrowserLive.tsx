@@ -778,9 +778,13 @@ function LiveDock({
           body: JSON.stringify({ op }),
         });
         if (res.ok) {
-          const data = (await res.json()) as { control?: ControlView };
+          const data = (await res.json()) as { control?: ControlView; taskResumed?: boolean };
           if (data.control) setControl(data.control);
-          if (op === 'release') {
+          if (op === 'release' && data.taskResumed) {
+            // Una tarea en segundo plano esperaba esta pestaña y ya siguió sola:
+            // un mensaje en el chat arrancaría un segundo Cortex sobre la misma página.
+            setBrowserNotice('Listo. La tarea sigue sola en segundo plano.');
+          } else if (op === 'release') {
             // El aviso que el bot está esperando. Sale como mensaje de la
             // persona porque ES de la persona: es ella quien terminó.
             onSay?.('Ya terminé en la página y te devolví el control. Mira cómo quedó y continúa.');
@@ -806,12 +810,19 @@ function LiveDock({
         ok?: boolean;
         length?: number;
         error?: string;
+        taskResumed?: boolean;
       };
       if (res.ok && data.ok) {
         const label = control?.secret?.label ?? 'el dato';
-        setSecretDone(`Listo: ${data.length ?? '•'} caracteres escritos directo en la página.`);
+        setSecretDone(
+          data.taskResumed
+            ? `Listo: ${data.length ?? '•'} caracteres escritos. La tarea sigue sola en segundo plano.`
+            : `Listo: ${data.length ?? '•'} caracteres escritos directo en la página.`,
+        );
         setSecretValue('');
-        onSay?.(`Ya escribí «${label}» directamente en la página (tú nunca lo viste). Continúa.`);
+        if (!data.taskResumed) {
+          onSay?.(`Ya escribí «${label}» directamente en la página (tú nunca lo viste). Continúa.`);
+        }
       } else {
         setSecretDone(data.error ?? 'No se pudo escribir. Intenta de nuevo.');
       }
@@ -927,7 +938,13 @@ function LiveDock({
       ) : null}
       {gone ? (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-sm text-white">
-          Esta pestaña ya se cerró.
+          <div className="max-w-xs px-4 text-center">
+            <p className="font-medium">Esta pestaña ya se cerró.</p>
+            <p className="mt-1 text-xs text-white/80">
+              Terminó, o estuvo quieta demasiado tiempo. Si falta algo, pídele a Cortex que la abra
+              de nuevo.
+            </p>
+          </div>
         </div>
       ) : null}
     </div>

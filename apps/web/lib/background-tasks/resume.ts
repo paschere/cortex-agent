@@ -21,10 +21,13 @@ export async function findTaskByApproval(
   db: SupabaseClient,
   approvalId: string,
 ): Promise<TaskRecord | null> {
+  // Una parada de la pestaña puede responderse antes de que la tanda que la
+  // pidió termine de cerrarse (la persona es rápida): por eso también «working».
+  const statuses = approvalId.startsWith('browser:') ? ['needs_you', 'working'] : ['needs_you'];
   const { data } = await db
     .from('background_tasks')
     .select('id')
-    .eq('status', 'needs_you')
+    .in('status', statuses)
     .contains('pending_approvals', [{ id: approvalId }])
     .limit(1)
     .maybeSingle();

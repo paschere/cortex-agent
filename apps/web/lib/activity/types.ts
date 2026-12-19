@@ -23,6 +23,7 @@ export type ActivityGroup =
   | 'money'
   | 'document'
   | 'view'
+  | 'web'
   | 'other';
 
 /** Cómo ocurrió: lo hizo solo, lo aprobaste, o lo pediste y se hizo. */

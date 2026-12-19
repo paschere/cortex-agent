@@ -7,12 +7,24 @@ import {
   botMayAct,
   createControl,
   humanMayDrive,
+  idleLifetimeMs,
   releaseControl,
   requestHelp,
   secretSettled,
   takeControl,
+  waitingForPerson,
   wantSecret,
 } from './control';
+import {
+  type Journal,
+  closeJournal,
+  createJournal,
+  noteHelp,
+  noteSavedLogin,
+  noteStep,
+  noteUrl,
+} from './journal';
+import { savedLoginRefusal } from './saved-login';
 import {
   buildLocator,
   describeTarget,
@@ -368,7 +380,8 @@ export class BrowserWorker {
     for (const [id, session] of this.sessions) {
       if (session.owner !== owner) continue;
       if (session.request) continue;
-      if (session.control && session.control.driver === 'human') continue;
+      // Tampoco la que espera a una persona: su código viene en camino.
+      if (waitingForPerson(session.control)) continue;
       if (session.touchedAt < oldest) {
         oldest = session.touchedAt;
         victim = id;
@@ -656,6 +669,7 @@ export class BrowserWorker {
         page,
         touchedAt: Date.now(),
         control: createControl(),
+        journal: createJournal(page.url() || startUrl),
         owner,
         ...(profile ? { profileOwner: profile.key } : {}),
       });
@@ -732,6 +746,7 @@ export class BrowserWorker {
         } else throw new Error(`unknown action ${action}`);
       }
       await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => undefined);
+      if (session.journal) noteStep(session.journal, true, page.url());
       const shotId = await this.shotOf(sessionId, session.owner, page);
       return {
         ok: true,
@@ -743,6 +758,7 @@ export class BrowserWorker {
       // A failed action does not end the session: a reasoning agent is expected
       // to misfire and try something else, and tearing the page down would make
       // the baseline look worse than it is.
+      if (session.journal) noteStep(session.journal, false, page.url());
       const shotId = await this.shotOf(sessionId, session.owner, page);
       return {
         ok: false,
@@ -787,10 +803,13 @@ export class BrowserWorker {
     return this.shots.get(owner, sessionId, shotId);
   }
 
-  async closeSession(sessionId: string): Promise<void> {
+  /** Cierra la pestaña y devuelve su diario (journal.ts), si llevaba uno. */
+  async closeSession(sessionId: string): Promise<(Journal & { minutes: number }) | null> {
     const session = this.sessions.get(sessionId);
-    if (!session) return;
+    if (!session) return null;
     this.sessions.delete(sessionId);
+    if (session.journal) noteUrl(session.journal, session.page.url());
+    const visit = session.journal ? closeJournal(session.journal) : null;
     session.clipboard?.clear();
     await session.cast?.stop().catch(() => undefined);
     if (session.profileOwner) {
@@ -799,9 +818,10 @@ export class BrowserWorker {
       // apaga es el cupo LRU, el sweep o el shutdown (profiles.ts).
       await session.page.close().catch(() => undefined);
       this.profileClaims.delete(session.profileOwner);
-      return;
+      return visit;
     }
     await session.context.close().catch(() => undefined);
+    return visit;
   }
 
   /**
@@ -929,10 +949,12 @@ export class BrowserWorker {
   requestHelp(sessionId: string, reason: string, owner?: string): void {
     const session = this.sessionOf(sessionId, owner);
     session.control = requestHelp(this.controlFor(session), reason);
+    if (session.journal) noteHelp(session.journal, reason);
   }
 
   takeControl(sessionId: string, owner?: string): void {
     const session = this.sessionOf(sessionId, owner);
+    if (session.journal && this.controlFor(session).driver !== 'human') session.journal.humanTook += 1;
     session.control = takeControl(this.controlFor(session));
   }
 
@@ -973,7 +995,47 @@ export class BrowserWorker {
       return { ok: false, length: 0, error: (err as Error).message };
     }
     session.control = secretSettled(control);
+    if (session.journal) session.journal.secretsTyped += 1;
     return { ok: true, length: value.length };
+  }
+
+  /**
+   * Escribe una credencial guardada en los campos señalados, comprobando el
+   * origen contra la página EN EL INSTANTE de cada escritura (saved-login.ts
+   * dice por qué). Los valores llegan en el cuerpo de una petición y se
+   * sueltan aquí: la respuesta dice cuántos campos, nunca qué.
+   */
+  async fillSavedLogin(
+    sessionId: string,
+    fills: { target: Target; value: string }[],
+    expectedOrigin: string,
+    owner?: string,
+    label?: string,
+  ): Promise<{ ok: boolean; filled: number; error?: string }> {
+    const session = this.sessionOf(sessionId, owner);
+    if (session.control && !botMayAct(session.control)) throw new HumanHasControl();
+    const deadline = Date.now() + this.config.stepTimeoutMs;
+    let filled = 0;
+    for (const fill of fills) {
+      const refusal = savedLoginRefusal(session.page.url(), fill.target, expectedOrigin);
+      if (refusal) return { ok: false, filled, error: refusal };
+      const found = await resolveTarget(session.page, [fill.target], deadline);
+      if (!isResolved(found))
+        return { ok: false, filled, error: 'a field is no longer on the page' };
+      // Otra vez, ya con el campo en la mano: resolver pudo esperar a una navegación.
+      const late = savedLoginRefusal(session.page.url(), fill.target, expectedOrigin);
+      if (late) return { ok: false, filled, error: late };
+      try {
+        await found.locator.fill(fill.value, {
+          timeout: Math.max(1_000, deadline - Date.now()),
+        });
+      } catch (err) {
+        return { ok: false, filled, error: (err as Error).message.split('\n')[0] };
+      }
+      filled += 1;
+    }
+    if (session.journal && label) noteSavedLogin(session.journal, label);
+    return { ok: true, filled };
   }
 
   /** Conecta la pantalla en vivo. El espectador anterior queda reemplazado. */
@@ -1050,7 +1112,13 @@ export class BrowserWorker {
 
   private async sweepSessions(): Promise<void> {
     for (const [id, session] of this.sessions) {
-      const cutoff = Date.now() - (session.holdMs ?? this.config.sessionIdleMs);
+      const cutoff =
+        Date.now() -
+        idleLifetimeMs(
+          session.control,
+          session.holdMs ?? this.config.sessionIdleMs,
+          this.config.helpHoldMs ?? 20 * 60_000,
+        );
       if (session.touchedAt < cutoff) {
         logger.warn({ sessionId: id }, 'sweeping an idle session');
         await this.closeSession(id);
@@ -1081,6 +1149,8 @@ interface InteractiveSession {
    * no usan.
    */
   control?: ControlState;
+  /** Lo que /actividad cuenta de esta pestaña al cerrarla (journal.ts). */
+  journal?: Journal;
   /** La pantalla en vivo, si alguien está mirando. */
   cast?: Screencast;
   /**

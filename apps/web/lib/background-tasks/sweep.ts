@@ -2,6 +2,7 @@ import 'server-only';
 import { enqueueJob } from '@/lib/jobs';
 import { getOrgScopedClient, getSupabaseServiceClient } from '@/lib/supabase/service';
 import { logger } from '@cortex/core';
+import { BROWSER_HAND_STALE_MS, isBrowserHand } from './browser-hands';
 import { noteTask } from './notify';
 import { TASK_RUN_JOB, type TaskRecord, loadTask } from './repository';
 import { applyDecisions } from './resume';
@@ -172,19 +173,34 @@ async function sweepOne(
 
   const open = openApprovals(task.approvals);
   if (open.length > 0) {
-    const { data } = await db
-      .from('mcp_pending_actions')
-      .select('id, decision, expires_at')
-      .in(
-        'id',
-        open.map((a) => a.id),
-      );
+    // Las paradas de la pestaña viva no viven en mcp_pending_actions: las
+    // responde la persona desde la pestaña, o vencen con ella (browser-hands.ts).
+    const hands = open.filter((a) => isBrowserHand(a.id));
+    const actions = open.filter((a) => !isBrowserHand(a.id));
+    const { data } =
+      actions.length > 0
+        ? await db
+            .from('mcp_pending_actions')
+            .select('id, decision, expires_at')
+            .in(
+              'id',
+              actions.map((a) => a.id),
+            )
+        : { data: [] };
     const rows = (data ?? []) as Array<{ id: string; decision: string | null; expires_at: string }>;
     const decisions: Record<
       string,
       { decision: 'approved' | 'declined'; ok?: boolean; note?: string }
     > = {};
-    for (const a of open) {
+    if (age(task.updatedAt) > BROWSER_HAND_STALE_MS) {
+      for (const h of hands) {
+        decisions[h.id] = {
+          decision: 'declined',
+          note: 'nadie volvió a la pestaña y se cerró; ábrela de nuevo si hace falta',
+        };
+      }
+    }
+    for (const a of actions) {
       const row = rows.find((r) => r.id === a.id);
       if (!row) {
         decisions[a.id] = { decision: 'declined', note: 'ya no existe' };

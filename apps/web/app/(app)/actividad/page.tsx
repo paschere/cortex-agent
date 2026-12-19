@@ -18,6 +18,7 @@ import { clsx } from 'clsx';
 import {
   CalendarClock,
   FileText,
+  Globe,
   History,
   LayoutPanelTop,
   Mail,
@@ -39,6 +40,7 @@ const ICON: Record<ActivityGroup, typeof Mail> = {
   money: Wallet,
   document: FileText,
   view: LayoutPanelTop,
+  web: Globe,
   other: Sparkles,
 };
 

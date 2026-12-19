@@ -1,7 +1,7 @@
 'use client';
 
 import { type TaskApproval, openApprovals } from '@/lib/background-tasks/status';
-import { Check, X } from 'lucide-react';
+import { Check, Hand, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -27,11 +27,20 @@ export function TaskApprovals({
     setBusy(id);
     setFailed(null);
     try {
-      const res = await fetch(`/api/approvals/${id}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action }),
-      });
+      // Una parada de la pestaña viva (browser:<sesión>) no es una acción que
+      // ejecutar: se responde devolviendo la pestaña, y la tarea sigue sola.
+      const tab = id.startsWith('browser:') ? id.slice('browser:'.length) : null;
+      const res = tab
+        ? await fetch(`/api/browser/live/${encodeURIComponent(tab)}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ op: 'handback', done: action === 'approve' }),
+          })
+        : await fetch(`/api/approvals/${id}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action }),
+          });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         setFailed(
@@ -61,8 +70,17 @@ export function TaskApprovals({
               onClick={() => void decide(a.id, 'approve')}
               className="inline-flex items-center gap-1.5 rounded-pill bg-primary px-3.5 py-1.5 text-xs font-semibold text-white shadow-card transition-colors duration-150 hover:bg-primary-strong disabled:opacity-50 motion-reduce:transition-none"
             >
-              <Check className="h-3.5 w-3.5" aria-hidden />
-              Aprobar
+              {a.id.startsWith('browser:') ? (
+                <>
+                  <Hand className="h-3.5 w-3.5" aria-hidden />
+                  Ya lo hice, sigue
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden />
+                  Aprobar
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -71,7 +89,7 @@ export function TaskApprovals({
               className="inline-flex items-center gap-1.5 rounded-pill bg-surface-2 px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors duration-150 hover:bg-border disabled:opacity-50 motion-reduce:transition-none"
             >
               <X className="h-3.5 w-3.5" aria-hidden />
-              Rechazar
+              {a.id.startsWith('browser:') ? 'No puedo' : 'Rechazar'}
             </button>
           </div>
         </li>

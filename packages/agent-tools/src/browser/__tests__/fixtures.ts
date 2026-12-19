@@ -194,7 +194,7 @@ export function scriptedTransport(replies: TransportResult<ReplayResponse>[]): S
     read: async () => ({ ok: false, configured: true, reason: 'no usado en esta prueba' }),
     control: async () => ({ ok: false, configured: true, reason: 'no usado en esta prueba' }),
     requestSecret: async () => ({ ok: false, configured: true, reason: 'no usado en esta prueba' }),
-    closeSession: async () => undefined,
+    closeSession: async () => null,
   };
 }
 

@@ -170,6 +170,7 @@ export const GROUP_LABEL: Record<ActivityGroup, string> = {
   money: 'Plata',
   document: 'Documento',
   view: 'Vista',
+  web: 'Navegador',
   other: 'Otro',
 };
 

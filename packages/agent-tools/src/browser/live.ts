@@ -9,12 +9,23 @@ import {
   chromeRead,
   chromeRequestSecret,
 } from './chrome/tools';
-import { createHttpTransport } from './client';
+import { type BrowserTransport, createHttpTransport } from './client';
+import { type CredentialSummary, listCredentials, originOf, unlockForRun } from './credentials';
 import { choosePageControl } from './jev-repair';
+import {
+  RaisedHands,
+  STALL_ASK,
+  STALL_ASK_REASON,
+  StallTracker,
+  challengeIn,
+  isChallengeElement,
+  stallMessage,
+} from './live-guard';
 import { forbiddenTargetReason } from './live-target';
 import { browserActorKey, defaultBrowserProfile, getBrowserProfile, profileRef } from './profiles';
 import { shotUrl } from './shot-ref';
 import type { PageSnapshot, SnapshotEntry, Target } from './types';
+import { parseVisit, recordVisit } from './visit';
 
 /**
  * Navegación libre: Cortex al volante de una pestaña de verdad, con la persona
@@ -159,6 +170,102 @@ function resolveRef(
   return { el };
 }
 
+// Los frenos de live-guard.ts, con su memoria corta por proceso.
+const stalls = new StallTracker();
+const hands = new RaisedHands();
+
+/**
+ * Levanta la mano en nombre del modelo. Nunca tumba el gesto: si el servicio
+ * no contesta, el modelo igual recibe la frase y la pide él.
+ */
+async function raiseHand(
+  transport: BrowserTransport,
+  sessionId: string,
+  owner: string,
+  reason: string,
+): Promise<boolean> {
+  try {
+    const asked = await transport.control(sessionId, 'request', reason, owner);
+    return asked.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Si la página trae un captcha, la mano se levanta sola (una vez por página)
+ * y el modelo recibe la orden de detenerse. Devuelve lo que la persona ve, o
+ * null si no hay nada que pedir.
+ */
+async function challengeCheck(
+  transport: BrowserTransport,
+  sessionId: string,
+  owner: string,
+  snapshot: PageSnapshot,
+): Promise<{ waitingForPerson: string; note: string } | null> {
+  const challenge = challengeIn(snapshot);
+  if (!challenge) return null;
+  if (!hands.first(sessionId, snapshot.url)) {
+    return null;
+  }
+  stalls.reset(sessionId);
+  await raiseHand(transport, sessionId, owner, challenge.reason);
+  return {
+    waitingForPerson: challenge.reason,
+    note: 'La página tiene una verificación «no soy un robot». Eso lo resuelve la persona, nunca tú: ya le pedí ayuda en la pantalla. Termina tu turno diciéndole en una frase que la espera; cuando devuelva el control, mira la página con browser.read_page y sigue.',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// LLAVES GUARDADAS. Las credenciales del cofre (credentials.ts) que antes
+// solo servían a los trámites aprendidos, ahora también en la pestaña viva.
+// ---------------------------------------------------------------------------
+
+/** ¿Quién usa las llaves de la empresa? Quien puede guardarlas: un administrador. */
+async function isOrgAdmin(db: import('@supabase/supabase-js').SupabaseClient, userId: string) {
+  const { data, error } = await db.from('users').select('role').eq('id', userId).maybeSingle();
+  if (error) return false;
+  return (data as { role?: string } | null)?.role === 'org_admin';
+}
+
+/** Las llaves cuyo origen es exactamente el de la página. Nunca valores. */
+async function savedLoginsFor(
+  db: import('@supabase/supabase-js').SupabaseClient,
+  url: string,
+): Promise<CredentialSummary[]> {
+  const origin = originOf(url);
+  if (!origin) return [];
+  try {
+    return (await listCredentials(db)).filter((c) => originOf(c.host) === origin);
+  } catch {
+    return [];
+  }
+}
+
+const hasPasswordField = (snapshot: PageSnapshot) =>
+  snapshot.elements.some((e) => e.type === 'password');
+
+/**
+ * El aviso que el modelo lee cuando el sitio tiene llave guardada. Solo para
+ * administradores: a nadie más le sirve saber que existe.
+ */
+async function savedLoginHint(
+  ctx: { db: import('@supabase/supabase-js').SupabaseClient; userId: string },
+  snapshot: PageSnapshot,
+): Promise<{ savedLogins: { id: string; label: string; fields: string[] }[] } | null> {
+  if (!hasPasswordField(snapshot)) return null;
+  const found = await savedLoginsFor(ctx.db, snapshot.url);
+  if (found.length === 0 || !(await isOrgAdmin(ctx.db, ctx.userId))) return null;
+  return {
+    savedLogins: found.map((c) => ({ id: c.id, label: c.label, fields: c.fieldNames })),
+  };
+}
+
+const savedLoginsSchema = z
+  .array(z.object({ id: z.string(), label: z.string(), fields: z.array(z.string()) }))
+  .optional()
+  .describe('Llaves guardadas de la empresa para ESTE sitio: entra con browser.use_saved_login.');
+
 function bestTarget(el: SnapshotEntry): Target | null {
   return el.targets[0] ?? null;
 }
@@ -187,6 +294,9 @@ export const browserOpenPage = registerTool({
     /** Ruta de la foto chica del paso (shot-ref.ts); la pantalla la carga, el modelo no la necesita. */
     thumbnail: z.string().optional(),
     guidance: z.string(),
+    /** La mano que la herramienta levantó sola (captcha); la tarjeta lo dice. */
+    waitingForPerson: z.string().optional(),
+    savedLogins: savedLoginsSchema,
   }),
   // Una vez por RATO, no por pestaña: la persona aprueba «voy a entrar a X a
   // hacer Y» y desde ahí mira en vivo. Los actos dentro de la pestaña quedan
@@ -212,15 +322,26 @@ export const browserOpenPage = registerTool({
     );
     if (!opened.ok) throw new Error(opened.reason);
     const thumbnail = shotUrl(opened.data.sessionId, opened.data.shotId);
+    const owner = browserActorKey(ctx.organizationId, ctx.userId);
+    const blocked = await challengeCheck(
+      transport,
+      opened.data.sessionId,
+      owner,
+      opened.data.snapshot,
+    );
+    const hint = blocked ? null : await savedLoginHint(ctx, opened.data.snapshot);
     return {
       sessionId: opened.data.sessionId,
       page: viewOf(opened.data.snapshot),
+      ...(hint ?? {}),
       ...(thumbnail ? { thumbnail } : {}),
-      guidance:
-        'La persona está viendo esta pestaña en vivo en el chat. Actúa con browser.act usando la ref Y el name del elemento. ' +
-        'Si aparece un captcha, un 2FA o cualquier paso que necesite manos humanas, usa browser.ask_person y DETENTE. ' +
-        'Si un campo pide una contraseña u otro secreto, usa browser.request_secret — nunca pidas que te la escriban en el chat. ' +
-        'Cuando termines, cierra con browser.close_page.',
+      ...(blocked ? { waitingForPerson: blocked.waitingForPerson } : {}),
+      guidance: blocked
+        ? blocked.note
+        : 'La persona está viendo esta pestaña en vivo en el chat. Actúa con browser.act usando la ref Y el name del elemento. ' +
+          'Si aparece un captcha, un 2FA o cualquier paso que necesite manos humanas, usa browser.ask_person y DETENTE. ' +
+          'Si un campo pide una contraseña u otro secreto, usa browser.request_secret — nunca pidas que te la escriban en el chat. ' +
+          'Cuando termines, cierra con browser.close_page.',
     };
   },
 });
@@ -283,6 +404,10 @@ export const browserAct = registerTool({
     page: viewSchema.optional(),
     /** Ruta de la foto chica del paso (shot-ref.ts); la pantalla la carga, el modelo no la necesita. */
     thumbnail: z.string().optional(),
+    /** La mano que la herramienta levantó sola (captcha o atasco); la tarjeta lo dice. */
+    waitingForPerson: z.string().optional(),
+    /** Gestos seguidos sin que la página cambie. */
+    stalled: z.number().optional(),
   }),
   rateLimit: { perMinute: 40 },
   handler: async (input, ctx) => {
@@ -312,6 +437,21 @@ export const browserAct = registerTool({
       if ('stale' in resolved) {
         return { ok: false, message: resolved.stale, page: viewOf(fresh.data, 'lite') };
       }
+      // Regla de la casa: un captcha lo resuelve una persona. Ni un clic.
+      if (isChallengeElement(resolved.el)) {
+        const reason =
+          'Hay una verificación «no soy un robot» en la página. Resuélvela tú y devuélveme el control para seguir.';
+        await raiseHand(transport, input.sessionId, owner, reason);
+        hands.first(input.sessionId, fresh.data.url);
+        return {
+          ok: false,
+          waitingForPerson: reason,
+          message:
+            'Ese elemento es parte de una verificación «no soy un robot»: eso lo resuelve la persona, nunca tú. Ya le pedí ayuda en la pantalla; termina tu turno y espera su aviso.',
+          page: viewOf(fresh.data, 'lite'),
+        };
+      }
+      stalls.seen(input.sessionId, fresh.data);
       target = bestTarget(resolved.el);
       if (!target) {
         return {
@@ -331,14 +471,47 @@ export const browserAct = registerTool({
     });
     if (!acted.ok) return { ok: false, message: acted.reason };
     const thumbnail = shotUrl(input.sessionId, acted.data.shotId);
+    const base = acted.data.ok
+      ? `Hecho${acted.data.matchedTarget ? ` sobre ${acted.data.matchedTarget}` : ''}.`
+      : `No se pudo: ${acted.data.error ?? 'sin detalle'}. La página de ahora viene abajo; decide con ella.`;
+    const page = viewOf(acted.data.snapshot, 'lite');
+
+    // ¿El paso llevó a un captcha? Mano arriba y alto.
+    const blocked = await challengeCheck(transport, input.sessionId, owner, acted.data.snapshot);
+    if (blocked) {
+      return {
+        ok: acted.data.ok,
+        ...(thumbnail ? { thumbnail } : {}),
+        waitingForPerson: blocked.waitingForPerson,
+        message: `${base} ${blocked.note}`,
+        page,
+      };
+    }
+
+    // ¿Va dando vueltas? Se cuenta, se avisa y, si sigue, se pide ayuda.
+    const stalled = stalls.record(
+      input.sessionId,
+      input.action,
+      acted.data.ok,
+      acted.data.snapshot,
+    );
+    const warning = stallMessage(stalled);
+    let waitingForPerson: string | undefined;
+    if (
+      stalled >= STALL_ASK &&
+      (await raiseHand(transport, input.sessionId, owner, STALL_ASK_REASON))
+    ) {
+      waitingForPerson = STALL_ASK_REASON;
+      stalls.reset(input.sessionId);
+    }
     return {
       ok: acted.data.ok,
       ...(thumbnail ? { thumbnail } : {}),
-      message: acted.data.ok
-        ? `Hecho${acted.data.matchedTarget ? ` sobre ${acted.data.matchedTarget}` : ''}.`
-        : `No se pudo: ${acted.data.error ?? 'sin detalle'}. La página de ahora viene abajo; decide con ella.`,
+      ...(waitingForPerson ? { waitingForPerson } : {}),
+      ...(stalled > 0 ? { stalled } : {}),
+      message: warning ? `${base} ${warning}` : base,
       // La vista de maniobra. Para LEER el contenido está browser.read_page.
-      page: viewOf(acted.data.snapshot, 'lite'),
+      page,
     };
   },
 });
@@ -388,6 +561,10 @@ export const browserReadPage = registerTool({
         confidence: z.number().optional(),
       })
       .optional(),
+    /** La mano que la herramienta levantó sola (captcha); la tarjeta lo dice. */
+    waitingForPerson: z.string().optional(),
+    guidance: z.string().optional(),
+    savedLogins: savedLoginsSchema,
     content: z
       .object({
         text: z.string(),
@@ -417,6 +594,12 @@ export const browserReadPage = registerTool({
       { shot: true },
     );
     if (!fresh.ok) throw new Error(fresh.reason);
+    const blocked = await challengeCheck(
+      transport,
+      input.sessionId,
+      browserActorKey(ctx.organizationId, ctx.userId),
+      fresh.data,
+    );
     const thumbnail = shotUrl(input.sessionId, fresh.data.shotId);
     const content = await transport.content?.(
       input.sessionId,
@@ -450,6 +633,8 @@ export const browserReadPage = registerTool({
     return {
       page: viewOf(fresh.data, 'full', input.elementOffset ?? 0),
       ...(thumbnail ? { thumbnail } : {}),
+      ...(blocked ? { waitingForPerson: blocked.waitingForPerson, guidance: blocked.note } : {}),
+      ...((blocked ? null : await savedLoginHint(ctx, fresh.data)) ?? {}),
       ...(input.findControl
         ? {
             controlSuggestion: suggestion
@@ -498,6 +683,7 @@ export const browserAskPerson = registerTool({
       browserActorKey(ctx.organizationId, ctx.userId),
     );
     if (!asked.ok) throw new Error(asked.reason);
+    stalls.reset(input.sessionId);
     return {
       ok: true,
       // La tarjeta del chat se dibuja con esto: qué pestaña y qué se pide.
@@ -512,7 +698,7 @@ export const browserAskPerson = registerTool({
 export const browserRequestSecret = registerTool({
   id: 'browser.request_secret',
   description:
-    'Un campo de la página pide una contraseña, un token o cualquier secreto: señálalo con esta herramienta y la persona lo escribirá en una caja enmascarada que va DIRECTO a la página — tú no verás el valor nunca, ni debe aparecer jamás en el chat. Úsala en cuanto un login te lo pida; NUNCA le pidas a nadie que escriba una clave en la conversación, y nunca intentes llenar un campo de contraseña con browser.act. Después de llamarla, detente y espera el aviso de la persona.',
+    'Un campo de la página pide una contraseña, un token o cualquier secreto: señálalo con esta herramienta y la persona lo escribirá en una caja enmascarada que va DIRECTO a la página — tú no verás el valor nunca, ni debe aparecer jamás en el chat. Úsala en cuanto un login te lo pida (si la vista trae savedLogins para este sitio, usa primero browser.use_saved_login); NUNCA le pidas a nadie que escriba una clave en la conversación, y nunca intentes llenar un campo de contraseña con browser.act. Después de llamarla, detente y espera el aviso de la persona.',
   inputSchema: z.object({
     sessionId: sessionField,
     ref: z.string().max(12).describe('La ref del campo, del último vistazo.'),
@@ -556,6 +742,153 @@ export const browserRequestSecret = registerTool({
   },
 });
 
+export const browserUseSavedLogin = registerTool({
+  id: 'browser.use_saved_login',
+  description:
+    'Entra a un sitio con la llave que la empresa guardó para ESE sitio (el cofre de credenciales): señalas qué campo de la página recibe cada dato de la llave (usuario, contraseña…) y el servicio los escribe directo — tú no ves los valores nunca y nadie tiene que escribirlos. Úsala cuando browser.open_page o browser.read_page te devuelvan savedLogins. Solo escribe si la página sigue en el mismo sitio de la llave (ni un subdominio distinto, ni un iframe ajeno). Después pulsa tú el botón de ingresar con browser.act. Sin llave para el sitio, usa browser.request_secret.',
+  inputSchema: z.object({
+    sessionId: sessionField,
+    credentialId: z
+      .string()
+      .uuid()
+      .optional()
+      .describe('El id de savedLogins; omítelo si solo hay una llave para el sitio.'),
+    fields: z
+      .array(
+        z.object({
+          field: z
+            .string()
+            .min(1)
+            .max(60)
+            .describe('El nombre del dato en la llave (de savedLogins.fields).'),
+          ref: z.string().max(12).describe('La ref del campo de la página, del último vistazo.'),
+          name: z.string().max(120).describe('El name del campo tal como lo leíste.'),
+        }),
+      )
+      .min(1)
+      .max(6),
+  }),
+  outputSchema: z.object({
+    ok: z.boolean(),
+    message: z.string(),
+    /** Qué datos de la llave se escribieron. Nombres, jamás valores. */
+    filled: z.array(z.string()).optional(),
+    label: z.string().optional(),
+    savedLogins: savedLoginsSchema,
+    page: viewSchema.optional(),
+  }),
+  rateLimit: { perMinute: 6 },
+  handler: async (input, ctx) => {
+    if (isChromeSessionId(input.sessionId)) {
+      return {
+        ok: false,
+        message:
+          'Las llaves de la empresa no se usan en el Chrome de la persona: ahí ella ya tiene su sesión. Si hace falta una clave, usa browser.request_secret.',
+      };
+    }
+    if (!(await isOrgAdmin(ctx.db, ctx.userId))) {
+      return {
+        ok: false,
+        message:
+          'Solo un administrador de la empresa puede entrar con las llaves guardadas. Pídele la clave a la persona con browser.request_secret.',
+      };
+    }
+    const transport = createHttpTransport(ctx.logger);
+    const owner = browserActorKey(ctx.organizationId, ctx.userId);
+    const fresh = await transport.read(input.sessionId, owner);
+    if (!fresh.ok) throw new Error(fresh.reason);
+    const origin = originOf(fresh.data.url);
+    const candidates = await savedLoginsFor(ctx.db, fresh.data.url);
+    const credential = input.credentialId
+      ? candidates.find((c) => c.id === input.credentialId)
+      : candidates.length === 1
+        ? candidates[0]
+        : undefined;
+    if (!credential) {
+      return {
+        ok: false,
+        message:
+          candidates.length === 0
+            ? `No hay una llave guardada para ${origin || 'esta página'}. Usa browser.request_secret para que la persona escriba la clave.`
+            : 'Hay varias llaves para este sitio: repite con el credentialId de la que corresponde.',
+        ...(candidates.length > 0
+          ? {
+              savedLogins: candidates.map((c) => ({
+                id: c.id,
+                label: c.label,
+                fields: c.fieldNames,
+              })),
+            }
+          : {}),
+      };
+    }
+
+    const targets: { field: string; target: Target }[] = [];
+    for (const f of input.fields) {
+      if (!credential.fieldNames.includes(f.field)) {
+        return {
+          ok: false,
+          message: `La llave «${credential.label}» no tiene el dato «${f.field}». Sus datos son: ${credential.fieldNames.join(', ')}.`,
+        };
+      }
+      const resolved = resolveRef(fresh.data, f.ref, f.name);
+      if ('stale' in resolved) {
+        return { ok: false, message: resolved.stale, page: viewOf(fresh.data, 'lite') };
+      }
+      if (isChallengeElement(resolved.el)) {
+        return { ok: false, message: 'Ese campo es parte de un captcha, no de un login.' };
+      }
+      const target = bestTarget(resolved.el);
+      if (!target) {
+        return {
+          ok: false,
+          message: `El campo ${f.ref} no tiene forma estable de señalarse. Mira la página de nuevo.`,
+        };
+      }
+      targets.push({ field: f.field, target });
+    }
+
+    // La única vez que el valor existe en Cortex: de unlockForRun al cuerpo
+    // de la petición, y fuera de alcance al salir de este bloque.
+    let result: Awaited<ReturnType<NonNullable<BrowserTransport['fillSavedLogin']>>>;
+    {
+      const values = await unlockForRun(ctx.db, credential.id, origin);
+      const fills = targets
+        .filter((t) => typeof values[t.field] === 'string' && values[t.field] !== '')
+        .map((t) => ({ target: t.target, value: values[t.field] as string }));
+      if (fills.length === 0) {
+        return {
+          ok: false,
+          message: `La llave «${credential.label}» no tiene valor guardado para esos datos.`,
+        };
+      }
+      if (!transport.fillSavedLogin)
+        throw new Error('El servicio de navegador no sabe usar llaves.');
+      result = await transport.fillSavedLogin(
+        input.sessionId,
+        fills,
+        origin,
+        owner,
+        credential.label,
+      );
+    }
+    if (!result.ok) throw new Error(result.reason);
+    if (!result.data.ok) {
+      return {
+        ok: false,
+        message: `No escribí la llave: ${result.data.error ?? 'sin detalle'}. Mira la página de nuevo; si sigue sin funcionar, usa browser.request_secret.`,
+      };
+    }
+    const filled = targets.slice(0, result.data.filled).map((t) => t.field);
+    return {
+      ok: true,
+      label: credential.label,
+      filled,
+      message: `Escribí ${filled.join(' y ')} de la llave «${credential.label}». Ahora pulsa el botón de ingresar con browser.act y mira si entró.`,
+    };
+  },
+});
+
 export const browserClosePage = registerTool({
   id: 'browser.close_page',
   description:
@@ -566,7 +899,25 @@ export const browserClosePage = registerTool({
   handler: async (input, ctx) => {
     if (isChromeSessionId(input.sessionId)) return chromeClose(ctx, input.sessionId, ctx.signal);
     const transport = createHttpTransport(ctx.logger);
-    await transport.closeSession(input.sessionId, browserActorKey(ctx.organizationId, ctx.userId));
+    const raw = await transport.closeSession(
+      input.sessionId,
+      browserActorKey(ctx.organizationId, ctx.userId),
+    );
+    // Una sola línea en /actividad por visita, con lo que pasó en ella (visit.ts).
+    const visit = parseVisit(raw);
+    if (visit) {
+      await recordVisit({
+        db: ctx.db,
+        userId: ctx.userId,
+        agentId: ctx.agentId,
+        conversationId: ctx.conversationId ?? null,
+        sessionId: input.sessionId,
+        closedBy: 'cortex',
+        visit,
+      });
+    }
+    stalls.reset(input.sessionId);
+    hands.forget(input.sessionId);
     return { ok: true };
   },
 });

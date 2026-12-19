@@ -22,6 +22,31 @@ describe('summarizeBrowserStep', () => {
     expect(s?.sessionId).toBe('s1');
   });
 
+  it('la mano que la herramienta levantó sola es un pedido, no un error', () => {
+    const s = summarizeBrowserStep(
+      inv(
+        'browser_act',
+        { sessionId: 's', action: 'click', name: 'No soy un robot' },
+        { ok: false, waitingForPerson: 'Hay una verificación «no soy un robot» en la página.' },
+      ),
+    );
+    expect(s?.status).toBe('ok');
+    expect(s?.needsPerson).toBe(true);
+    expect(s?.sentence).toMatch(/^Necesito tu ayuda: Hay una verificación/);
+  });
+
+  it('cuenta la llave guardada por su nombre, sin valores', () => {
+    const s = summarizeBrowserStep(
+      inv(
+        'browser.use_saved_login',
+        { sessionId: 's', fields: [{ field: 'clave', ref: 'e2', name: 'Contraseña' }] },
+        { ok: true, label: 'DIAN empresa', filled: ['usuario', 'clave'] },
+      ),
+    );
+    expect(s?.sentence).toBe('Escribí la llave guardada «DIAN empresa»');
+    expect(s?.sessionId).toBe('s');
+  });
+
   it('acepta el nombre con punto', () => {
     expect(
       summarizeBrowserStep(inv('browser.close_page', { sessionId: 's' }, { ok: true }))?.sentence,

@@ -419,6 +419,36 @@ async function handle(
       return;
     }
 
+    const savedLoginMatch = /^\/session\/([A-Za-z0-9_]+)\/saved-login$/.exec(path);
+    if (req.method === 'POST' && savedLoginMatch?.[1]) {
+      const body = (await readBody(req)) as {
+        fills?: { target?: Target; value?: string }[];
+        origin?: string;
+        label?: string;
+      };
+      const fills = (body?.fills ?? []).filter(
+        (f): f is { target: Target; value: string } =>
+          Boolean(f?.target) && typeof f?.value === 'string' && f.value.length > 0,
+      );
+      if (!body?.origin || fills.length === 0 || fills.length > 6) {
+        json(res, 400, { error: 'origin and 1-6 fills are required' });
+        return;
+      }
+      // Igual que /secret: el body no se loguea y la respuesta no lleva valores.
+      json(
+        res,
+        200,
+        await worker.fillSavedLogin(
+          savedLoginMatch[1],
+          fills.map((f) => ({ target: f.target, value: f.value.slice(0, 500) })),
+          body.origin,
+          owner,
+          typeof body.label === 'string' ? body.label : undefined,
+        ),
+      );
+      return;
+    }
+
     const streamTokenMatch = /^\/session\/([A-Za-z0-9_]+)\/stream-token$/.exec(path);
     if (req.method === 'POST' && streamTokenMatch?.[1]) {
       // Solo comprueba que la sesión exista y sea de quien pregunta; el boleto
@@ -543,8 +573,8 @@ async function handle(
       }
       if (req.method === 'DELETE') {
         await worker.controlState(sessionMatch[1], owner);
-        await worker.closeSession(sessionMatch[1]);
-        json(res, 200, { ok: true });
+        const visit = await worker.closeSession(sessionMatch[1]);
+        json(res, 200, { ok: true, ...(visit ? { visit } : {}) });
         return;
       }
     }

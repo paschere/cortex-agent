@@ -106,6 +106,7 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
   browser_read_page: { label: 'Leer la página como está', icon: 'Eye' },
   browser_ask_person: { label: 'Pedirte el volante de la pestaña', icon: 'Hand' },
   browser_request_secret: { label: 'Pedirte una clave directo a la página', icon: 'KeyRound' },
+  browser_use_saved_login: { label: 'Entrar con la llave guardada del sitio', icon: 'KeyRound' },
   browser_close_page: { label: 'Cerrar la pestaña', icon: 'X' },
   gdrive_search_files: { label: 'Buscar archivos en Drive', icon: 'FolderSearch' },
   google_accounts: { label: 'Ver las cuentas de Google disponibles', icon: 'Mail' },

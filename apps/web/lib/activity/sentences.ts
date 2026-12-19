@@ -81,7 +81,50 @@ function clientSuffix(input: Record<string, unknown>): string {
   return c ? ` (cliente ${c})` : '';
 }
 
+const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+
+/**
+ * Una visita de la pestaña viva en una frase: dónde, cuánto, con qué llave y
+ * qué hizo la persona. «Navegué en dian.gov.co: 14 pasos · entré con la llave
+ * «DIAN» · resolviste 1 verificación · 12 min».
+ */
+export function visitSentence(input: Record<string, unknown>, result: Record<string, unknown>) {
+  const hostList = Array.isArray(result.hosts)
+    ? result.hosts.filter((h): h is string => typeof h === 'string')
+    : Array.isArray((result.hosts as { items?: unknown })?.items)
+      ? ((result.hosts as { items: unknown[] }).items.filter(
+          (h) => typeof h === 'string',
+        ) as string[])
+      : [];
+  const where =
+    hostList.length === 0
+      ? 'un sitio'
+      : hostList.length <= 2
+        ? hostList.join(' y ')
+        : `${hostList[0]} y ${hostList.length - 1} sitios más`;
+  const parts: string[] = [];
+  const steps = n(result.botSteps);
+  const failed = n(result.botFailures);
+  if (steps > 0) {
+    parts.push(`${plural(steps, 'paso', 'pasos')}${failed > 0 ? ` (${failed} sin éxito)` : ''}`);
+  }
+  const logins = Array.isArray(result.savedLogins)
+    ? result.savedLogins.filter((l): l is string => typeof l === 'string')
+    : [];
+  if (logins.length > 0) parts.push(`entré con la llave «${str(logins[0], 40)}»`);
+  const typed = n(result.secretsTyped);
+  if (typed > 0) parts.push(`escribiste ${plural(typed, 'clave', 'claves')} directo en la página`);
+  const took = n(result.humanTook);
+  if (took > 0) parts.push(`tomaste el control ${took === 1 ? 'una vez' : `${took} veces`}`);
+  const minutes = n(result.minutes);
+  if (minutes > 0) parts.push(`${minutes} min`);
+  const stopped = input.closedBy === 'person' ? ' (la detuviste tú)' : '';
+  return `Navegué en ${where}${stopped}${parts.length ? `: ${parts.join(' · ')}` : ''}`;
+}
+
 const BUILDERS: Record<string, Builder> = {
+  browser_visit: ({ input, result }) => plain(visitSentence(input, result), 'web'),
   gmail_send_message: ({ input }) => {
     const to = people(input.to);
     const subject = quoted(input.subject);
@@ -294,8 +337,23 @@ export function isReadTool(toolId: string): boolean {
 }
 
 /** ¿Esta fila entra en la línea de tiempo? Sólo hechos (ok) y fallos reales. */
+/**
+ * Los gestos de la pestaña viva no van uno por uno: la visita entera queda en
+ * UNA línea (`browser.visit`, escrita al cerrar). Abrirla sí se ve: es lo que
+ * la persona aprobó.
+ */
+const BROWSER_STEPS = new Set([
+  'browser.act',
+  'browser.read_page',
+  'browser.ask_person',
+  'browser.request_secret',
+  'browser.use_saved_login',
+  'browser.close_page',
+]);
+
 export function isTimelineEvent(event: ActivityEvent): boolean {
   if (event.tool_id.startsWith('__')) return false;
+  if (BROWSER_STEPS.has(event.tool_id)) return false;
   if (event.status !== 'ok' && event.status !== 'error') return false;
   if (event.status === 'error') {
     const reason = event.metadata?.reason;

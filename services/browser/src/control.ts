@@ -116,6 +116,38 @@ export function humanMayDrive(state: ControlState): boolean {
   return state.driver === 'human';
 }
 
+/**
+ * La pestaña está esperando a una persona: pidió ayuda, pidió un secreto o
+ * una persona la está conduciendo. Es un hecho del ESTADO, no de un reloj.
+ */
+export function waitingForPerson(state: ControlState | undefined): boolean {
+  if (!state) return false;
+  return state.driver === 'human' || state.help !== null || state.secret !== null;
+}
+
+/**
+ * Cuánto puede quedarse quieta una pestaña antes de que el barrendero se la
+ * lleve.
+ *
+ * VISTO EN LA VIDA REAL: Cortex pide «escribe el código que te llegó al
+ * celular», la persona se levanta a buscar el celular, y a los cinco minutos
+ * el barrendero cierra la pestaña porque NADIE actuó en ella — mirar no
+ * cuenta, a propósito (peekSession). La persona vuelve con el código en la
+ * mano y la pestaña ya no existe: empezar de cero, login incluido.
+ *
+ * Así que mientras la pestaña espera a una persona, su vida es la de espera
+ * (`waitMs`, 20 min por defecto), y cuando la persona devuelve el volante
+ * vuelve sola al reloj normal: se deriva del estado, no hay que acordarse de
+ * deshacer nada.
+ */
+export function idleLifetimeMs(
+  state: ControlState | undefined,
+  baseMs: number,
+  waitMs: number,
+): number {
+  return waitingForPerson(state) ? Math.max(baseMs, waitMs) : baseMs;
+}
+
 export class HumanHasControl extends Error {
   constructor() {
     super('a person is driving this tab right now');

@@ -1,5 +1,5 @@
-import { browserActorKey } from '@cortex/agent-tools/src/browser/profiles';
 import { requireSession } from '@/lib/session';
+import { browserActorKey } from '@cortex/agent-tools/src/browser/profiles';
 import { logger } from '@cortex/core';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -36,6 +36,8 @@ export const maxDuration = 60;
 const Op = z.discriminatedUnion('op', [
   z.object({ op: z.literal('take') }),
   z.object({ op: z.literal('release') }),
+  // «Ya lo hice, sigue» / «No puedo» desde la tarjeta de una tarea en segundo plano.
+  z.object({ op: z.literal('handback'), done: z.boolean() }),
   z.object({ op: z.literal('secret'), value: z.string().min(1).max(500) }),
   z.object({
     op: z.literal('input'),
@@ -131,6 +133,70 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   }
   const input = parsed.data;
 
+  // Una tarea en segundo plano esperando esta pestaña (browser-hands.ts): al
+  // devolver el volante o escribir la clave, sigue sola. La respuesta lo dice
+  // para que la pantalla no mande además un «ya terminé» al chat.
+  const resumeTask = async (decision: 'approved' | 'declined', note: string) => {
+    const [{ recordApprovalDecision }, { browserHandId }] = await Promise.all([
+      import('@/lib/background-tasks/resume'),
+      import('@/lib/background-tasks/browser-hands'),
+    ]);
+    const r = await recordApprovalDecision({
+      organizationId: session.organization.id,
+      approvalId: browserHandId(id),
+      decision,
+      note,
+    });
+    return Boolean(r.taskId);
+  };
+
+  if (input.op === 'handback') {
+    // La pestaña tiene que ser de quien responde: el servicio lo comprueba.
+    const check = await forward(`/session/${sid}/control`, owner, {
+      method: 'GET',
+      timeoutMs: 15_000,
+    });
+    if (!check.ok && check.status !== 404) {
+      return NextResponse.json({ error: check.error }, { status: check.status });
+    }
+    if (check.ok && input.done) {
+      await forward(`/session/${sid}/control`, owner, {
+        method: 'POST',
+        body: { op: 'release' },
+        timeoutMs: 15_000,
+      });
+    }
+    // Pestaña ya cerrada: el servicio no puede decir de quién era, así que se
+    // comprueba con la tarea — solo su dueño la despierta, y como no hecha.
+    let mine = check.ok;
+    if (!check.ok) {
+      const [{ findTaskByApproval }, { browserHandId }, { getOrgScopedClient }] = await Promise.all(
+        [
+          import('@/lib/background-tasks/resume'),
+          import('@/lib/background-tasks/browser-hands'),
+          import('@/lib/supabase/service'),
+        ],
+      );
+      const task = await findTaskByApproval(
+        getOrgScopedClient(session.organization.id),
+        browserHandId(id),
+      );
+      mine = task?.userId === session.id;
+    }
+    const done = input.done && check.ok;
+    const taskResumed = mine
+      ? await resumeTask(
+          done ? 'approved' : 'declined',
+          done
+            ? 'la persona terminó en la pestaña'
+            : check.ok
+              ? 'la persona dijo que no puede hacerlo'
+              : 'la pestaña ya se había cerrado',
+        )
+      : false;
+    return NextResponse.json({ ok: mine, taskResumed });
+  }
+
   if (input.op === 'take' || input.op === 'release') {
     const result = await forward(`/session/${sid}/control`, owner, {
       method: 'POST',
@@ -138,7 +204,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       timeoutMs: 15_000,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    return NextResponse.json({ control: result.data });
+    const taskResumed =
+      input.op === 'release'
+        ? await resumeTask('approved', 'la persona devolvió el control')
+        : false;
+    return NextResponse.json({ control: result.data, taskResumed });
   }
 
   if (input.op === 'secret') {
@@ -148,8 +218,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       timeoutMs: 30_000,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    // El servicio ya contesta solo {ok, length, error?}; se reenvía tal cual.
-    return NextResponse.json(result.data);
+    // El servicio ya contesta solo {ok, length, error?}; se reenvía con el aviso de la tarea.
+    const supplied = result.data as { ok?: boolean };
+    const taskResumed = supplied?.ok
+      ? await resumeTask('approved', 'la persona escribió la clave en la página')
+      : false;
+    return NextResponse.json({ ...(result.data as object), taskResumed });
   }
 
   const result = await forward(`/session/${sid}/input`, owner, {
@@ -166,9 +240,25 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
   const { id } = await ctx.params;
   try {
     const { browserService } = await import('@/lib/browser-service');
-    return NextResponse.json(
-      await browserService(session, `/session/${encodeURIComponent(id)}`, 'DELETE'),
-    );
+    const closed = (await browserService(
+      session,
+      `/session/${encodeURIComponent(id)}`,
+      'DELETE',
+    )) as { ok?: boolean; visit?: unknown };
+    // «Detener» desde la pantalla también deja su línea en /actividad.
+    const { parseVisit, recordVisit } = await import('@cortex/agent-tools');
+    const visit = parseVisit(closed.visit);
+    if (visit) {
+      const { getOrgScopedClient } = await import('@/lib/supabase/service');
+      await recordVisit({
+        db: getOrgScopedClient(session.organization.id),
+        userId: session.id,
+        sessionId: id,
+        closedBy: 'person',
+        visit,
+      });
+    }
+    return NextResponse.json({ ok: closed.ok ?? true });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });
   }

@@ -99,6 +99,67 @@ describe('frases', () => {
   });
 });
 
+describe('la pestaña viva en /actividad', () => {
+  const visit = (over: Record<string, unknown> = {}, closedBy = 'cortex') =>
+    ev({
+      tool_id: 'browser.visit',
+      detail: {
+        input: { closedBy },
+        result: {
+          hosts: ['dian.gov.co', 'muisca.dian.gov.co'],
+          botSteps: 14,
+          botFailures: 2,
+          humanTook: 1,
+          helpAsked: ['Resuelve el captcha'],
+          secretsTyped: 0,
+          savedLogins: ['DIAN empresa'],
+          minutes: 12,
+          ...over,
+        },
+      },
+    });
+
+  it('una visita es UNA frase con dónde, cuánto y qué hiciste tú', () => {
+    const d = describeEvent(visit());
+    expect(d.text).toBe(
+      'Navegué en dian.gov.co y muisca.dian.gov.co: 14 pasos (2 sin éxito) · entré con la llave «DIAN empresa» · tomaste el control una vez · 12 min',
+    );
+    expect(d.group).toBe('web');
+    expect(isTimelineEvent(visit())).toBe(true);
+  });
+
+  it('dice cuando la detuvo la persona y cuenta las claves sin mostrarlas', () => {
+    const d = describeEvent(
+      visit(
+        {
+          hosts: ['a.co', 'b.co', 'c.co'],
+          savedLogins: [],
+          humanTook: 0,
+          secretsTyped: 1,
+          botFailures: 0,
+          minutes: 0,
+        },
+        'person',
+      ),
+    );
+    expect(d.text).toBe(
+      'Navegué en a.co y 2 sitios más (la detuviste tú): 14 pasos · escribiste 1 clave directo en la página',
+    );
+  });
+
+  it('los pasos sueltos de la pestaña no llenan la lista; abrirla sí se ve', () => {
+    for (const tool_id of [
+      'browser.act',
+      'browser.read_page',
+      'browser.close_page',
+      'browser.use_saved_login',
+    ]) {
+      expect(isTimelineEvent(ev({ tool_id })), tool_id).toBe(false);
+    }
+    expect(isTimelineEvent(ev({ tool_id: 'browser.open_page' }))).toBe(true);
+  });
+});
+
 describe('línea de tiempo', () => {
   it('junta filas seguidas de la misma tabla: «Anoté 3 filas en Vuelos»', () => {
     const lines = buildTimeline([rowCreated('a'), rowCreated('b'), rowCreated('c')]);

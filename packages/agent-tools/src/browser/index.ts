@@ -173,7 +173,9 @@ export {
   browserOpenPage,
   browserReadPage,
   browserRequestSecret,
+  browserUseSavedLogin,
 } from './live';
+export { type Visit, parseVisit, recordVisit } from './visit';
 
 // Cortex en tu Chrome (migración 0227): la extensión del navegador de la
 // persona. Contrato, consentimiento, tokens y cola; ver browser/chrome/.

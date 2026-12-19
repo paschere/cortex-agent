@@ -35,6 +35,7 @@ import { loadAgent } from '@cortex/agents';
 import { ConfirmationRequiredError, logger } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type CoreMessage, type CoreTool, generateText, tool } from 'ai';
+import { browserHandFrom, isBrowserHand, withBrowserHand } from './browser-hands';
 import { noteTask } from './notify';
 import { TASK_RUN_JOB, type TaskRecord, loadTask } from './repository';
 import {
@@ -108,6 +109,7 @@ Estás trabajando en segundo plano, sin nadie mirando la pantalla: la persona pu
 - No hagas preguntas ni esperes respuesta. Si algo es ambiguo, elige lo más razonable, dilo y sigue.
 - Si una herramienta te devuelve __queued_for_approval, la acción NO se hizo: quedó esperando el visto bueno de la persona. No la repitas ni la des por hecha; sigue con todo lo que no dependa de ella y, al final, di con claridad qué quedó pendiente de aprobar.
 - Si una herramienta devuelve __error, dilo y busca otro camino; no inventes datos.
+- En la pestaña viva, un captcha, una clave o cualquier paso de manos humanas SÍ se le pide a la persona (browser.ask_person, browser.request_secret); después termina tu respuesta diciendo qué esperas. La tarea queda «te necesita» y sigue sola, en la misma pestaña, cuando la persona devuelva el control: entonces mira la página con browser.read_page antes de actuar.
 - Cuando generes archivos (informes, presentaciones, hojas, descargas), nómbralos con su enlace en la respuesta final.
 - Termina con un resumen claro de lo que hiciste, lo que encontraste y lo que falta. Ese texto es lo que la persona lee al volver.`;
 
@@ -131,17 +133,18 @@ async function claim(db: SupabaseClient, task: TaskRecord, now: Date): Promise<T
 
   // Sin `.or()`: en un UPDATE, PostgREST lo aplica también a la fila devuelta y la tarea nunca
   // se reclamaba. Se prueba cada caso; cada UPDATE sigue siendo atómico.
-  const attempt = () => db
-    .from('background_tasks')
-    .update({
-      status: 'working',
-      segment: task.segment + 1,
-      started_at: (started ?? now).toISOString(),
-      deadline_at: deadline.toISOString(),
-      heartbeat_at: now.toISOString(),
-      updated_at: now.toISOString(),
-    })
-    .eq('id', task.id);
+  const attempt = () =>
+    db
+      .from('background_tasks')
+      .update({
+        status: 'working',
+        segment: task.segment + 1,
+        started_at: (started ?? now).toISOString(),
+        deadline_at: deadline.toISOString(),
+        heartbeat_at: now.toISOString(),
+        updated_at: now.toISOString(),
+      })
+      .eq('id', task.id);
   for (const free of [
     () => attempt().in('status', ['queued', 'needs_you']),
     () => attempt().eq('status', 'working').is('heartbeat_at', null),
@@ -439,7 +442,17 @@ async function runClaimed(db: SupabaseClient, task: TaskRecord): Promise<Segment
   const exec = (t: AnyTool, args: unknown, abortSignal: AbortSignal | undefined) =>
     runWithinBudget(budget, t.id, abortSignal, async (signal) => {
       try {
-        return await runTool(t, args, { ...ctx, signal, grantedToolIds });
+        const out = await runTool(t, args, { ...ctx, signal, grantedToolIds });
+        // La pestaña viva pidió manos (captcha, clave): es una parada más de la tarea.
+        const hand = browserHandFrom(t.id, args, out);
+        if (hand) {
+          const fresh = (await loadTask(db, task.id))?.approvals ?? [];
+          await db
+            .from('background_tasks')
+            .update({ pending_approvals: withBrowserHand(fresh, hand) })
+            .eq('id', task.id);
+        }
+        return out;
       } catch (err) {
         if (err instanceof ConfirmationRequiredError) {
           return (await stage(t, err.input)) as unknown as never;
@@ -598,7 +611,20 @@ async function closeSegment(
   const open = openApprovals(fresh.approvals);
   const deadline = fresh.deadlineAt ? new Date(fresh.deadlineAt) : null;
   const capReached = deadline ? deadline.getTime() - now.getTime() < 45_000 : false;
-  const next = afterSegment({ end, pendingApprovals: open.length, capReached });
+  let next = afterSegment({ end, pendingApprovals: open.length, capReached });
+  // La persona devolvió la pestaña mientras esta tanda cerraba: el modelo
+  // terminó «esperándola», pero ya no hay nada que esperar — sigue.
+  const handAnsweredNow = fresh.approvals.some(
+    (a) =>
+      isBrowserHand(a.id) &&
+      a.decision &&
+      !task.approvals.some(
+        (b) => b.id === a.id && b.decision === a.decision && b.summary === a.summary,
+      ),
+  );
+  if (handAnsweredNow && next.status === 'done' && next.reason === 'finished') {
+    next = { status: 'working', requeue: true, reason: 'continues' };
+  }
 
   // Al llegar al tope sin terminar, la nota de interrupción queda escrita en la conversación.
   const persistOutcome: TurnOutcome =
@@ -696,6 +722,7 @@ async function closeSegment(
   }
   if (next.status === 'done') await noteTask(after, 'finished');
   else if (next.status === 'failed') await noteTask(after, 'failed');
-  else if (next.status === 'needs_you') await noteTask(after, 'needs_you', open[0]?.summary);
+  else if (next.status === 'needs_you')
+    await noteTask(after, 'needs_you', (open.find((a) => isBrowserHand(a.id)) ?? open[0])?.summary);
   return { status: next.status };
 }

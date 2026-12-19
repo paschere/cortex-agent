@@ -131,6 +131,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   browser_read_page: 'Leer la página como está',
   browser_ask_person: 'Pedirte el volante de la pestaña',
   browser_request_secret: 'Pedirte una clave directo a la página',
+  browser_use_saved_login: 'Entrar con la llave guardada del sitio',
   browser_close_page: 'Cerrar la pestaña',
   gdrive_search_files: 'Buscar archivos en Drive',
   google_accounts: 'Ver las cuentas de Google disponibles',

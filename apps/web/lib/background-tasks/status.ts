@@ -229,6 +229,12 @@ export function approvalsNote(list: readonly TaskApproval[]): string {
   const lines = list
     .filter((a) => a.decision)
     .map((a) => {
+      // Paradas de la pestaña viva (browser-hands.ts): no hubo acción que ejecutar.
+      if (a.id.startsWith('browser:')) {
+        return a.decision === 'declined'
+          ? `- La persona NO hizo el paso en la pestaña (${a.note ?? 'sin detalle'}): ${a.summary}. Busca otro camino o dilo en el resumen.`
+          : `- La persona hizo su parte en la pestaña y te devolvió el control (${a.note ?? 'listo'}): mira la página con browser.read_page antes de actuar. Era: ${a.summary}`;
+      }
       if (a.decision === 'declined') return `- RECHAZADA por la persona (no se hizo): ${a.summary}`;
       return a.ok === false
         ? `- Aprobada pero NO salió bien${a.note ? ` (${a.note})` : ''}: ${a.summary}`

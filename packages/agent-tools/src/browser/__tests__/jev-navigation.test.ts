@@ -52,7 +52,9 @@ const input = {
 describe('live navigation with Jev', () => {
   it('reads within the existing actor scope and only suggests a current control', async () => {
     const out = await browserReadPage.handler(input, ctx);
-    expect(transport.read).toHaveBeenCalledWith('session-a', browserActorKey('org-a', 'person-a'));
+    expect(transport.read).toHaveBeenCalledWith('session-a', browserActorKey('org-a', 'person-a'), {
+      shot: true,
+    });
     expect(out.controlSuggestion).toEqual({
       status: 'matched',
       ref: 'e1',

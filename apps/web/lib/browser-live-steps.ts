@@ -61,6 +61,7 @@ const BROWSER_TOOLS = new Set([
   'browser_read_page',
   'browser_ask_person',
   'browser_request_secret',
+  'browser_use_saved_login',
   'browser_close_page',
   'browser_run_flow',
   'browser_submit_flow',
@@ -241,6 +242,13 @@ export function summarizeBrowserStep(inv: StepInvocation): BrowserStep | null {
       fail = 'No pude pedirte la clave';
       break;
     }
+    case 'browser_use_saved_login': {
+      const label = str(result.label);
+      doing = 'entrando con la llave guardada';
+      ok = label ? `Escribí la llave guardada «${clip(label, 50)}»` : 'Escribí la llave guardada';
+      fail = 'No pude usar la llave guardada';
+      break;
+    }
     case 'browser_close_page':
       doing = 'cerrando la pestaña';
       ok = 'Cerré la pestaña';
@@ -269,6 +277,22 @@ export function summarizeBrowserStep(inv: StepInvocation): BrowserStep | null {
         ok = ask ? `El trámite pide tu ayuda: ${clip(ask, 90)}` : `${ok} y espera tu ayuda`;
       }
     }
+  }
+
+  // La herramienta levantó la mano sola (un captcha, o no logra avanzar): no
+  // es un error de Cortex, es un pedido para la persona, y así se cuenta.
+  const asked = done ? str(result.waitingForPerson) : '';
+  if (asked) {
+    return {
+      id: inv.toolCallId,
+      tool,
+      sessionId,
+      status: 'ok',
+      sentence: `Necesito tu ayuda: ${clip(asked, 90)}`,
+      doing: 'Cortex está esperando tu ayuda en la pantalla…',
+      thumb,
+      needsPerson: true,
+    };
   }
 
   const sentence =

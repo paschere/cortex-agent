@@ -137,7 +137,19 @@ export interface BrowserTransport {
     label: string,
     owner?: string,
   ): Promise<TransportResult<{ ok: boolean }>>;
-  closeSession(sessionId: string, owner?: string): Promise<void>;
+  /**
+   * Escribe una credencial guardada. El servicio vuelve a comprobar el origen
+   * contra la página en el instante de escribir; la respuesta no lleva valores.
+   */
+  fillSavedLogin?(
+    sessionId: string,
+    fills: { target: Target; value: string }[],
+    origin: string,
+    owner?: string,
+    label?: string,
+  ): Promise<TransportResult<{ ok: boolean; filled: number; error?: string }>>;
+  /** Cierra la pestaña. Devuelve su diario crudo si el servicio llevaba uno (visit.ts lo lee). */
+  closeSession(sessionId: string, owner?: string): Promise<unknown>;
 }
 
 export type TransportResult<T> = { ok: true; data: T } | TransportFailure;
@@ -301,8 +313,23 @@ export function createHttpTransport(logger: Logger, signal?: AbortSignal): Brows
         15_000,
         owner,
       ),
+    fillSavedLogin: (sessionId, fills, origin, owner, label) =>
+      call<{ ok: boolean; filled: number; error?: string }>(
+        `/session/${encodeURIComponent(sessionId)}/saved-login`,
+        'POST',
+        { fills, origin, ...(label ? { label } : {}) },
+        30_000,
+        owner,
+      ),
     closeSession: async (sessionId, owner) => {
-      await call(`/session/${encodeURIComponent(sessionId)}`, 'DELETE', undefined, 15_000, owner);
+      const closed = await call<{ ok: boolean; visit?: unknown }>(
+        `/session/${encodeURIComponent(sessionId)}`,
+        'DELETE',
+        undefined,
+        15_000,
+        owner,
+      );
+      return closed.ok ? (closed.data.visit ?? null) : null;
     },
   };
 }
