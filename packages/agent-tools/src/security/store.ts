@@ -17,6 +17,7 @@
 import { logger } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type ActionPolicy, parseActionPolicy } from './action-policy.js';
+import { type Governance, NO_GOVERNANCE, governanceFromRows } from './governance.js';
 import { DEFAULT_POLICY, type SecurityPolicy } from './policy.js';
 
 export const POLICY_CACHE_TTL_MS = 60_000;
@@ -24,6 +25,7 @@ export const POLICY_CACHE_TTL_MS = 60_000;
 interface CachedConfig {
   policy: SecurityPolicy;
   actionPolicy: ActionPolicy | null;
+  governance: Governance;
   expiresAt: number;
 }
 
@@ -103,17 +105,29 @@ async function loadConfig(db: SupabaseClient, organizationId?: string): Promise<
   const fetch = (async () => {
     try {
       const { data, error } = await db.from('security_policies').select('key, value');
-      if (error) return { policy: DEFAULT_POLICY, actionPolicy: null, expiresAt: 0 };
+      if (error)
+        return {
+          policy: DEFAULT_POLICY,
+          actionPolicy: null,
+          governance: NO_GOVERNANCE,
+          expiresAt: 0,
+        };
       const rows = data as { key: string; value: unknown }[] | null;
       const config: CachedConfig = {
         policy: policyFromRows(rows),
         actionPolicy: actionPolicyFromRows(rows),
+        governance: governanceFromRows(rows),
         expiresAt: Date.now() + POLICY_CACHE_TTL_MS,
       };
       cache.set(key, config);
       return config;
     } catch {
-      return { policy: DEFAULT_POLICY, actionPolicy: null, expiresAt: 0 };
+      return {
+        policy: DEFAULT_POLICY,
+        actionPolicy: null,
+        governance: NO_GOVERNANCE,
+        expiresAt: 0,
+      };
     } finally {
       inflight.delete(key);
     }
@@ -140,4 +154,12 @@ export async function loadActionPolicy(
   organizationId?: string,
 ): Promise<ActionPolicy | null> {
   return (await loadConfig(db, organizationId)).actionPolicy;
+}
+
+/** La pausa y las reglas por área (governance.ts), de la misma lectura en caché. */
+export async function loadGovernance(
+  db: SupabaseClient,
+  organizationId?: string,
+): Promise<Governance> {
+  return (await loadConfig(db, organizationId)).governance;
 }

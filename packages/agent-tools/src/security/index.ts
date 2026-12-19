@@ -13,6 +13,20 @@ export {
 // La política CEL por tenant (portada de OpenBot): reglas deny/allow encima de
 // la matriz de riesgo, con dry-run. Ver action-policy.ts.
 export { evaluateActionPolicy, parseActionPolicy } from './action-policy';
+export {
+  type FamilyRule,
+  type Governance,
+  type GovernanceRehearsal,
+  type GovernanceVerdict,
+  type PastCall,
+  type PauseMode,
+  NO_GOVERNANCE,
+  governanceDecision,
+  governanceFromRows,
+  parseFamilyRules,
+  parsePause,
+  rehearseGovernance,
+} from './governance';
 export type {
   ActionPolicy,
   ActionPolicyContext,
@@ -71,6 +85,7 @@ export {
 } from './frequency';
 
 export {
+  loadGovernance,
   loadPolicy,
   loadActionPolicy,
   policyFromRows,

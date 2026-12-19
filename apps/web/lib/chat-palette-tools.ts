@@ -97,6 +97,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   // ask_person, request_secret, close_page) los decide el bot dentro de la
   // pestaña y no son una petición — están en la fontanería del test.
   'browser.open_page': 'Entra a este sitio web y encárgate: ',
+  'browser.use_saved_login': 'Entra con la llave guardada a ',
   'browser.open_chrome_page': 'Entra con mi Chrome (con mi sesión abierta) a ',
 
   'chat.send_dm': 'Escríbele por Google Chat a ',
@@ -477,6 +478,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   'apps.automations.pause': 'Pausa la automatización ',
   'apps.automations.test': 'Prueba sin hacer nada la automatización ',
   'apps.automations.rehearse': 'Ensaya con los últimos días reales la automatización ',
+  'apps.rehearse_roles': 'Ensaya con la gente real el cambio de roles de la aplicación ',
   'apps.report.preview': 'Muéstrame cómo saldría el reporte de ',
   'accounting.invoice_drafts_list': 'Muéstrame lo que está por enviar a Siigo',
   'accounting.invoice_draft_approve': 'Aprueba y envía a Siigo el borrador ',

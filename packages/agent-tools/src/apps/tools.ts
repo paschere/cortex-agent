@@ -17,6 +17,7 @@ import { APP_ICON_NAMES, normalizeAppIcon } from './icon-names';
 import { installAppTemplate } from './install';
 import { locationSettingsPatchSchema } from './location-shape';
 import { appPermissionsSchema, roleKeySchema } from './permissions';
+import { describePermissionsRehearsal, rehearseAppPermissions } from './permissions-rehearse';
 import {
   MAX_APP_ROLES,
   MAX_APP_SCREENS,
@@ -42,7 +43,6 @@ import {
 import { describeTableros, suggestTableros, tableroSchema } from './tablero';
 import { APP_TEMPLATES, type AppTemplate } from './templates';
 import { formatDuration, loadUsage } from './usage';
-import { renderComparison } from './versions-compare';
 import {
   compareVersions,
   draftStatus,
@@ -51,6 +51,7 @@ import {
   restoreVersion,
   unpublishApp,
 } from './versions';
+import { renderComparison } from './versions-compare';
 
 /**
  * Aplicaciones desde el chat (migración 0208): listar y crear.
@@ -334,7 +335,7 @@ const PORTAL_GRAMMAR = `PORTAL (field "portal", partial patch, null removes a se
 
 export const appsUpdate = registerTool({
   id: 'apps.update',
-  description: `Change an existing application (get its slugs first with apps.get): rename it, change its description/icon/home screen, its own appearance (colors, short name, font, welcome text) and its "Inicio" cards screen, add, edit, remove or reorder screens, and replace its set of roles with their permissions. Every piece is validated exactly like the visual editor: screen specs against the real tables (same grammar as views.create / views.update), roles against the permission contract. Removing a role also removes the Cortex members and keeps NO external users on it (change their role first). Removing a screen archives its view (data in the tables is untouched). Does NOT publish (apps.publish) nor assign people (apps.assign_members / apps.invite_users). AFTER IT you MUST call apps.inspect for the role the change is about (with expect = the field/block names the person asked for) and report «listo» only if it shows up working for that role; otherwise fix it and inspect again. If the app is published, a screen cannot read internal sources (Feed, personal, platform-internal). Requires confirmation; company owners/admins only.
+  description: `Change an existing application (get its slugs first with apps.get): rename it, change its description/icon/home screen, its own appearance (colors, short name, font, welcome text) and its "Inicio" cards screen, add, edit, remove or reorder screens, and replace its set of roles with their permissions. Every piece is validated exactly like the visual editor: screen specs against the real tables (same grammar as views.create / views.update), roles against the permission contract. BEFORE changing the roles of an app that people already use, call apps.rehearse_roles with the new set and tell the person what it found. Removing a role also removes the Cortex members and keeps NO external users on it (change their role first). Removing a screen archives its view (data in the tables is untouched). Does NOT publish (apps.publish) nor assign people (apps.assign_members / apps.invite_users). AFTER IT you MUST call apps.inspect for the role the change is about (with expect = the field/block names the person asked for) and report «listo» only if it shows up working for that role; otherwise fix it and inspect again. If the app is published, a screen cannot read internal sources (Feed, personal, platform-internal). Requires confirmation; company owners/admins only.
 ${PERMISSIONS_GRAMMAR}
 ${APPEARANCE_GRAMMAR}
 ${DASHBOARD_GRAMMAR}
@@ -859,7 +860,12 @@ export const appsVersions = registerTool({
     await requireAppAdmin(ctx);
     const app = await mustGetApp(ctx.db, input.app);
     if (input.compare) {
-      const res = await compareVersions(ctx.db, app.id, input.compare.from, input.compare.to ?? 'draft');
+      const res = await compareVersions(
+        ctx.db,
+        app.id,
+        input.compare.from,
+        input.compare.to ?? 'draft',
+      );
       return {
         markdown: renderComparison(res.lines, `**${app.name}**: de ${res.from} a ${res.to}.`),
         changes: res.lines.map((l) => l.text),
@@ -904,9 +910,7 @@ export const appsRestoreVersion = registerTool({
     await requireAppAdmin(ctx);
     const app = await mustGetApp(ctx.db, input.app);
     // Lo que va a cambiar en el borrador, antes de tocarlo.
-    const preview = await compareVersions(ctx.db, app.id, 'draft', input.version).catch(
-      () => null,
-    );
+    const preview = await compareVersions(ctx.db, app.id, 'draft', input.version).catch(() => null);
     const res = await restoreVersion(ctx.db, app.id, input.version, {
       userId: ctx.userId,
       publish: input.publish,
@@ -1114,6 +1118,49 @@ export const appsInviteUsers = registerTool({
       emailed,
       notes,
       markdown: `Invité a ${ids.length} persona(s) a **${app.name}**${emailed ? ` y mandé ${emailed} correo(s) con el enlace /a/${app.id}` : ''}.${notes.length ? ` Ojo: ${notes.join(' · ')}` : ''}`,
+    };
+  },
+});
+
+export const appsRehearseRoles = registerTool({
+  id: 'apps.rehearse_roles',
+  description:
+    "Rehearse a change to an application's roles BEFORE saving it: given the COMPLETE new set of roles (same shape as apps.update roles), tells for each REAL person with a changed or removed role which rows they would stop (or start) seeing, what they did in the last days that they could no longer do (edit, a button, approve, create), who is missing an attribute the role needs (they would see nothing) and who ends up outside the app. Read-only; company owners/admins only. Use it before apps.update with roles on an app in use.",
+  inputSchema: z.object({
+    app: z.string().trim().min(1).max(80),
+    roles: z.array(roleInputSchema).max(8),
+    days: z.number().int().min(1).max(90).default(30),
+  }),
+  outputSchema: z.object({ markdown: z.string(), people: z.number(), blocked: z.number() }),
+  rateLimit: { perMinute: 10 },
+  handler: async (input, ctx) => {
+    if (!(await isCompanyManager(ctx.db, ctx.userId)))
+      throw new ForbiddenError('Solo quien administra la empresa ensaya los permisos de una app.');
+    const app = await mustGetApp(ctx.db, input.app);
+    const saved = await listRoles(ctx.db, app.id);
+    const r = await rehearseAppPermissions(
+      ctx.db,
+      app.id,
+      saved,
+      input.roles.map((x) => roleInputSchema.parse(x)),
+      input.days,
+    );
+    const detail = r.people
+      .slice(0, 15)
+      .map((p) => {
+        const bits = [
+          p.removed ? 'queda fuera de la app' : '',
+          ...p.tables.map((t) => `${t.tracker}: ${t.before} → ${t.after} filas`),
+          ...p.examples.map((e) => `ya no podría ${e}`),
+          p.missingAttributes.length ? `le falta ${p.missingAttributes.join(', ')}` : '',
+        ].filter(Boolean);
+        return `- ${p.name} (${p.roleName}${p.external ? ', externo' : ''}): ${bits.join('; ')}`;
+      })
+      .join('\n');
+    return {
+      markdown: [describePermissionsRehearsal(r), detail].filter(Boolean).join('\n\n'),
+      people: r.totals.people,
+      blocked: r.totals.blocked,
     };
   },
 });

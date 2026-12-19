@@ -21,6 +21,7 @@ import {
   evaluateActionPolicy,
 } from './action-policy.js';
 import { isHighFrequency, noteSensitiveCall, sensitiveCallCount } from './frequency.js';
+import { type Governance, type GovernanceVerdict, governanceDecision } from './governance.js';
 import { loadMandates } from './mandate-store.js';
 import { type MandateGrant, type MandateTool, applyMandate } from './mandate.js';
 import {
@@ -37,7 +38,7 @@ import {
   familyOf,
   isSensitiveFamily,
 } from './policy.js';
-import { loadActionPolicy, loadPolicy } from './store.js';
+import { loadActionPolicy, loadGovernance, loadPolicy } from './store.js';
 
 /**
  * What lands in `audit_events.decision` — see migration 0042, and 0099 for
@@ -73,6 +74,11 @@ export interface SecurityEvaluation {
    * que la habría parado registrada en señales y razón.
    */
   actionPolicy: ActionPolicyDecision | null;
+  /**
+   * Lo que dijo el gobierno de la empresa (pausa o regla por área), o null.
+   * Opcional para no romper a quien arma evaluaciones a mano.
+   */
+  governance?: GovernanceVerdict | null;
 }
 
 export interface RiskAuditFields {
@@ -109,6 +115,7 @@ export async function evaluate(args: EvaluateArgs): Promise<SecurityEvaluation> 
   const surface: Surface = args.surface ?? 'web';
   let policy = DEFAULT_POLICY;
   let tenantActionPolicy: ActionPolicy | null = null;
+  let governance: Governance | null = null;
   const extraSignals: RiskSignal[] = [];
 
   try {
@@ -117,13 +124,15 @@ export async function evaluate(args: EvaluateArgs): Promise<SecurityEvaluation> 
     // La política CEL sale del MISMO fetch que los tres knobs (store.ts), así
     // que pedirla aquí no añade viaje.
     const needFrequency = isSensitiveFamily(args.tool.id);
-    const [loaded, cel, count] = await Promise.all([
+    const [loaded, cel, gov, count] = await Promise.all([
       loadPolicy(args.db, args.organizationId),
       loadActionPolicy(args.db, args.organizationId),
+      loadGovernance(args.db, args.organizationId),
       needFrequency ? sensitiveCallCount(args.db, args.userId) : Promise.resolve(null),
     ]);
     policy = loaded;
     tenantActionPolicy = cel;
+    governance = gov;
     if (needFrequency) {
       if (isHighFrequency(count, policy.sensitiveReadsPerHour)) extraSignals.push('high-frequency');
       noteSensitiveCall(args.userId);
@@ -172,6 +181,36 @@ export async function evaluate(args: EvaluateArgs): Promise<SecurityEvaluation> 
   // `block` de la doctrina. Esta capa solo puede QUITAR, y en dry-run ni eso —
   // decide, deja rastro y deja pasar.
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // El gobierno de la empresa (governance.ts): la pausa y las reglas por área.
+  // Va antes que la CEL y que los mandatos, y como ella sólo QUITA: un bloqueo
+  // aquí es final y un «pregunta antes» no lo levanta ningún mandato.
+  // ---------------------------------------------------------------------------
+  const governed = governance
+    ? governanceDecision(governance, {
+        family: familyOf(args.tool.id),
+        blastRadius: classification.blastRadius,
+      })
+    : null;
+  if (governed?.decision === 'block') {
+    return {
+      classification: {
+        ...classification,
+        reason: governed.reason,
+        signals: [...classification.signals, 'policy-denied'],
+      },
+      decision: 'block',
+      mandate: null,
+      doctrine,
+      policy,
+      surface,
+      actionPolicy: null,
+      governance: governed,
+    };
+  }
+  if (governed)
+    classification = { ...classification, reason: `${governed.reason} · ${classification.reason}` };
+
   let celDecision: ActionPolicyDecision | null = null;
   if (tenantActionPolicy) {
     celDecision = evaluateActionPolicy(tenantActionPolicy, {
@@ -205,6 +244,7 @@ export async function evaluate(args: EvaluateArgs): Promise<SecurityEvaluation> 
         policy,
         surface,
         actionPolicy: celDecision,
+        governance: governed,
       };
     }
 
@@ -244,17 +284,16 @@ export async function evaluate(args: EvaluateArgs): Promise<SecurityEvaluation> 
     mandates,
   });
 
+  const mustAsk = mandatoryHumanConfirmation(args.tool.id) || governed?.decision === 'confirm';
   return {
     classification,
-    decision:
-      mandatoryHumanConfirmation(args.tool.id) && outcome.decision !== 'block'
-        ? 'confirm'
-        : outcome.decision,
-    mandate: mandatoryHumanConfirmation(args.tool.id) ? null : outcome.mandate,
+    decision: mustAsk && outcome.decision !== 'block' ? 'confirm' : outcome.decision,
+    mandate: mustAsk ? null : outcome.mandate,
     doctrine,
     policy,
     surface,
     actionPolicy: celDecision,
+    governance: governed,
   };
 }
 
@@ -265,6 +304,7 @@ export async function evaluate(args: EvaluateArgs): Promise<SecurityEvaluation> 
  * decidió.
  */
 export function blockExplanation(ev: SecurityEvaluation): string {
+  if (ev.governance?.decision === 'block') return ev.governance.reason;
   if (ev.actionPolicy && !ev.actionPolicy.allowed && ev.actionPolicy.mode === 'enforce') {
     return ev.actionPolicy.reason;
   }

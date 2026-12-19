@@ -864,6 +864,12 @@ export const TABLE_TENANCY: Readonly<Record<string, TableTenancy>> = {
   ba_account: shared('Identity. The SSO provider link for a person.'),
   ba_verification: shared('Identity. Short-lived verification tokens.'),
   ba_two_factor: shared('Identity. TOTP secrets belong to a person, not a workspace.'),
+  ba_sso_provider: shared(
+    'Identity. A company identity provider keyed by email domain: sign-in must find it from the email BEFORE any workspace is known. Only better-auth reads it, through the server pool.',
+  ),
+  ba_scim_provider: shared(
+    'Identity. A directory connection found by its bearer token before any workspace is known; the row names its workspace. Only better-auth reads it, through the server pool.',
+  ),
   ba_organization: shared(
     'The workspaces themselves. Scoping this by workspace would be circular.',
   ),

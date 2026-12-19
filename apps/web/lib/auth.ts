@@ -1,5 +1,8 @@
+import { scim } from '@better-auth/scim';
+import { sso } from '@better-auth/sso';
 import { encryptToken } from '@cortex/core';
 import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { admin, organization, twoFactor } from 'better-auth/plugins';
 import { Pool } from 'pg';
 import { signupMode } from './billing/config';
@@ -90,7 +93,8 @@ if (
   throw new Error('BETTER_AUTH_SECRET must be set in production');
 }
 
-const baseURL = process.env.BETTER_AUTH_URL ?? process.env.APP_BASE_URL ?? 'http://localhost:3000';
+export const baseURL =
+  process.env.BETTER_AUTH_URL ?? process.env.APP_BASE_URL ?? 'http://localhost:3000';
 
 /**
  * Every Google scope the agent tools use. Requested at SSO login so one
@@ -334,6 +338,56 @@ async function consumeAccessCode(userId: string): Promise<void> {
   }
 }
 
+const COMPANY_SSO_MESSAGE =
+  'Tu empresa pide entrar con su cuenta corporativa. Usa «Entrar con la cuenta de mi empresa».';
+
+/** ¿El dominio de este correo exige entrar por el proveedor de su empresa? */
+export async function companySsoRequired(email: string): Promise<boolean> {
+  const domain = email.trim().toLowerCase().split('@')[1];
+  if (!domain) return false;
+  try {
+    const { rows } = await pool.query(
+      `select 1 from public.ba_sso_provider
+        where require_sso and "domainVerified"
+          and $1 = any(string_to_array(lower(replace(domain, ' ', '')), ','))
+        limit 1`,
+      [domain],
+    );
+    return rows.length > 0;
+  } catch (err) {
+    // Sin la tabla (migración pendiente) no se bloquea a nadie.
+    console.error('[auth] no se pudo revisar el inicio de sesión de la empresa', err);
+    return false;
+  }
+}
+
+/** ¿Hay un proveedor de empresa con este dominio ya verificado por DNS? */
+async function companyDomainVerified(email: string): Promise<boolean> {
+  const domain = email.trim().toLowerCase().split('@')[1];
+  if (!domain) return false;
+  const { rows } = await pool.query(
+    `select 1 from public.ba_sso_provider
+      where "domainVerified" and "organizationId" is not null
+        and $1 = any(string_to_array(lower(replace(domain, ' ', '')), ','))
+      limit 1`,
+    [domain],
+  );
+  return rows.length > 0;
+}
+
+/** SCIM con la tabla ba_scim_provider (el plugin no deja nombrarla) y sólo para empresas. */
+function scimPlugin() {
+  const plugin = scim({
+    storeSCIMToken: 'hashed',
+    // Si la persona ya es miembro de la empresa, el directorio la toma; nunca enlaza a un extraño.
+    linkExistingUsers: { requireExistingOrgMembership: true },
+    canGenerateToken: ({ organizationId }) => Boolean(organizationId),
+  });
+  (plugin.schema as { scimProvider: { modelName?: string } }).scimProvider.modelName =
+    'ba_scim_provider';
+  return plugin;
+}
+
 export const auth = betterAuth({
   appName: 'Cortex',
   database: pool,
@@ -456,11 +510,58 @@ export const auth = betterAuth({
       issuer: 'Cortex',
       schema: { twoFactor: { modelName: 'ba_two_factor' } },
     }),
+    // Inicio de sesión de la empresa (OIDC o SAML: Microsoft Entra, Okta, Google
+    // Workspace…). Siempre de una empresa (el gancho `before` exige organizationId)
+    // y sólo entra quien tenga un correo de un dominio que la empresa probó con DNS.
+    sso({
+      modelName: 'ba_sso_provider',
+      domainVerification: { enabled: true, tokenPrefix: 'cortex-verificacion' },
+      organizationProvisioning: { defaultRole: 'member' },
+      providersLimit: 5,
+    }),
+    // Altas y bajas automáticas desde el directorio de la empresa. El token se
+    // guarda con hash; una baja borra el ba_member y 0138 le quita los accesos.
+    scimPlugin(),
   ],
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      // Un proveedor de identidad siempre pertenece a una empresa: nunca uno personal.
+      if (ctx.path === '/sso/register') {
+        const body = (ctx.body ?? {}) as { organizationId?: unknown };
+        if (typeof body.organizationId !== 'string' || !body.organizationId)
+          throw new APIError('FORBIDDEN', {
+            message: 'El inicio de sesión de la empresa se configura desde la empresa.',
+          });
+      }
+      // «Sólo con la cuenta de la empresa»: ni contraseña ni código para ese dominio.
+      if (ctx.path === '/sign-in/email' || ctx.path === '/sign-up/email') {
+        const email = String((ctx.body as { email?: unknown } | undefined)?.email ?? '');
+        if (await companySsoRequired(email))
+          throw new APIError('FORBIDDEN', { message: COMPANY_SSO_MESSAGE });
+      }
+    }),
+  },
   databaseHooks: {
+    session: {
+      create: {
+        // Lo mismo para Google y cualquier otra entrada: si el dominio exige la
+        // cuenta de la empresa, sólo el proveedor de la empresa abre sesión.
+        before: async (session, ctx) => {
+          const path = ctx?.path ?? '';
+          if (path.startsWith('/sso/') || path.startsWith('/admin/')) return { data: session };
+          const { rows } = await pool.query<{ email: string }>(
+            'select email from public.ba_user where id = $1',
+            [session.userId],
+          );
+          if (await companySsoRequired(rows[0]?.email ?? ''))
+            throw new APIError('FORBIDDEN', { message: COMPANY_SSO_MESSAGE });
+          return { data: session };
+        },
+      },
+    },
     user: {
       create: {
-        before: async (user) => {
+        before: async (user, ctx) => {
           // SaaS default: open signup. Setting ALLOWED_EMAIL_DOMAIN turns a
           // deployment back into a single-company instance.
           const allowed = (process.env.ALLOWED_EMAIL_DOMAIN ?? '').trim().toLowerCase();
@@ -470,7 +571,14 @@ export const auth = betterAuth({
               throw new Error(`Only @${allowed} accounts are allowed`);
             }
           }
-          await assertMaySignUp(user.email);
+          // Quien llega por la cuenta de su empresa (SSO con dominio verificado) o lo
+          // crea el directorio de la empresa (SCIM, con su token) ya viene avalado
+          // por esa empresa: no necesita código de invitación.
+          const path = ctx?.path ?? '';
+          const companyVouched =
+            path.startsWith('/scim/') ||
+            (path.startsWith('/sso/') && (await companyDomainVerified(user.email)));
+          if (!companyVouched) await assertMaySignUp(user.email);
           return { data: user };
         },
         after: async (user) => {

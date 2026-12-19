@@ -1,7 +1,8 @@
 'use client';
 
-import { createAuthClient } from 'better-auth/react';
+import { ssoClient } from '@better-auth/sso/client';
 import { adminClient, organizationClient, twoFactorClient } from 'better-auth/client/plugins';
+import { createAuthClient } from 'better-auth/react';
 
 export const authClient = createAuthClient({
   // NEXT_PUBLIC_* is baked in at build time, so a deployment built before the
@@ -15,6 +16,7 @@ export const authClient = createAuthClient({
   plugins: [
     organizationClient(),
     adminClient(),
+    ssoClient(),
     twoFactorClient({
       // A signed-in user whose account requires TOTP is bounced to the
       // challenge page instead of silently receiving a partial session.

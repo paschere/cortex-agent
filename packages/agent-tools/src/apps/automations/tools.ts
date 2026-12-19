@@ -204,7 +204,7 @@ ${GRAMMAR}`,
 
 export const appsAutomationsUpdate = registerTool({
   id: 'apps.automations.update',
-  description: `Change an automation of an application (name, trigger, conditions or actions; send only what changes — conditions and actions replace the whole list). Validated against the real app. Requires confirmation; company owners/admins only.
+  description: `Change an automation of an application (name, trigger, conditions or actions; send only what changes — conditions and actions replace the whole list). Validated against the real app. If the app is already in use, call apps.automations.rehearse first (with the id to compare) and tell the person how many times it would have run in the last days. Requires confirmation; company owners/admins only.
 ${GRAMMAR}`,
   inputSchema: z.object({
     app: z.string().trim().min(1).max(80),
@@ -236,7 +236,7 @@ ${GRAMMAR}`,
 });
 
 export const appsAutomationsPause = registerTool({
-  id: 'apps.automations.pause If the app is already in use, call apps.automations.rehearse first (with the id to compare, when changing one) and tell the person how many times it would have run in the last days.',
+  id: 'apps.automations.pause',
   description:
     'Pause or resume an automation of an application. A paused automation keeps its history and stops reacting; runs already queued are skipped. Requires confirmation; company owners/admins only.',
   inputSchema: z.object({

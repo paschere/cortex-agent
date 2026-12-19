@@ -6,6 +6,7 @@ import {
   type AppRoleRow,
   type AppScreenRow,
   type CustomAppRow,
+  type PermissionsRehearsal,
   ViewConflictError,
   addScreen,
   appTemplate,
@@ -14,11 +15,14 @@ import {
   attributesSchema,
   createApp,
   deleteApp,
+  describePermissionsRehearsal,
   installAppTemplate,
+  listRoles,
   locationSettingsPatchSchema,
   mustGetApp,
   publishVersion,
   recentGeofenceEvents,
+  rehearseAppPermissions,
   removeMember,
   removeScreen,
   reorderScreens,
@@ -345,6 +349,27 @@ export async function saveRolesAction(
     return { ok: true, roles: saved };
   } catch (err) {
     return { ok: false, error: describe(err, 'No se pudieron guardar los roles.') };
+  }
+}
+
+/**
+ * Ensayo de permisos: qué le pasaría a cada persona real de la app con los roles
+ * tal como están en el editor (sin guardar), contra lo guardado y lo que hizo
+ * en los últimos 30 días. No escribe nada.
+ */
+export async function rehearseRolesAction(
+  appId: string,
+  raw: unknown,
+): Promise<AppActionResult<{ rehearsal: PermissionsRehearsal; text: string }>> {
+  try {
+    const draft = z.array(roleInputSchema).max(8).parse(raw);
+    const { db } = await admin();
+    const app = await mustGetApp(db, appId);
+    const saved = await listRoles(db, app.id);
+    const rehearsal = await rehearseAppPermissions(db, app.id, saved, draft, 30);
+    return { ok: true, rehearsal, text: describePermissionsRehearsal(rehearsal) };
+  } catch (err) {
+    return { ok: false, error: describe(err, 'No se pudo ensayar el cambio.') };
   }
 }
 

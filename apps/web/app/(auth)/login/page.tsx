@@ -26,7 +26,7 @@ const CLAIMS = [
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState<'google' | 'email' | null>(null);
+  const [loading, setLoading] = useState<'google' | 'email' | 'sso' | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   /**
@@ -57,6 +57,29 @@ export default function LoginPage() {
         authErrorMessage(
           e,
           'No se pudo abrir el ingreso con Google. Inténtalo de nuevo o entra con tu correo y contraseña.',
+        ),
+      );
+      setLoading(null);
+    }
+  }
+
+  /** La cuenta de la empresa (Microsoft, Okta, Google Workspace…): se encuentra por el dominio del correo. */
+  async function signInCompany() {
+    const value = email.trim();
+    if (!value.includes('@')) {
+      setErr(
+        'Escribe tu correo de la empresa arriba y vuelve a tocar «Entrar con la cuenta de mi empresa».',
+      );
+      return;
+    }
+    setLoading('sso');
+    setErr(null);
+    const { error } = await authClient.signIn.sso({ email: value, callbackURL: nextUrl() });
+    if (error) {
+      setErr(
+        authErrorMessage(
+          error,
+          'Tu empresa todavía no tiene configurado el ingreso con su cuenta corporativa. Entra con tu correo y contraseña, o pídeselo a quien administra Cortex en tu empresa.',
         ),
       );
       setLoading(null);
@@ -127,6 +150,16 @@ export default function LoginPage() {
           className="w-full py-2.5"
         >
           {loading === 'google' ? 'Redirigiendo…' : 'Continuar con Google'}
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={signInCompany}
+          disabled={loading !== null}
+          className="mt-2 w-full py-2.5"
+        >
+          {loading === 'sso' ? 'Buscando tu empresa…' : 'Entrar con la cuenta de mi empresa'}
         </Button>
 
         <div className="mt-4 flex items-center justify-between gap-3 text-xs">

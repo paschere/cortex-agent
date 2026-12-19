@@ -1,14 +1,15 @@
 'use client';
 
-import { confirmDialog } from '@/lib/ui/dialog-queue';
 import {
+  rehearseRolesAction,
   saveLocationSettingsAction,
   saveRolesAction,
   updateScreenAction,
 } from '@/lib/apps/actions';
-import type { AppPermissions } from '@cortex/agent-tools';
+import { confirmDialog } from '@/lib/ui/dialog-queue';
+import type { AppPermissions, PermissionsRehearsal } from '@cortex/agent-tools';
 import { clsx } from 'clsx';
-import { MapPin, Plus, Trash2 } from 'lucide-react';
+import { FlaskConical, MapPin, Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { GeofencesPanel } from './GeofencesPanel';
@@ -284,8 +285,33 @@ export function RolesTab({ data }: { data: AppEditorData }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [roles, setRoles] = useState<EditorRole[]>(saved);
   const [newName, setNewName] = useState('');
+  const [rehearsal, setRehearsal] = useState<{
+    data: PermissionsRehearsal;
+    text: string;
+    for: string;
+  } | null>(null);
 
   const dirty = JSON.stringify(roles) !== JSON.stringify(saved);
+  const draftKey = JSON.stringify(roles);
+  const freshRehearsal = rehearsal && rehearsal.for === draftKey ? rehearsal : null;
+
+  function payload() {
+    return roles.map((r) => ({
+      key: r.key,
+      name: r.name,
+      description: r.description,
+      permissions: r.permissions,
+    }));
+  }
+
+  function rehearse() {
+    setError(null);
+    start(async () => {
+      const res = await rehearseRolesAction(app.id, payload());
+      if (!res.ok) return setError(res.error);
+      setRehearsal({ data: res.rehearsal, text: res.text, for: draftKey });
+    });
+  }
   const newKey = roleKeyOf(newName);
   const newInvalid =
     !newName.trim() ||
@@ -319,15 +345,18 @@ export function RolesTab({ data }: { data: AppEditorData }) {
     setError(null);
     setNotice(null);
     start(async () => {
-      const res = await saveRolesAction(
-        app.id,
-        roles.map((r) => ({
-          key: r.key,
-          name: r.name,
-          description: r.description,
-          permissions: r.permissions,
-        })),
-      );
+      const outside = freshRehearsal?.data.totals.outside ?? 0;
+      if (
+        outside > 0 &&
+        !(await confirmDialog({
+          title: 'Hay personas que quedan fuera',
+          message: `${outside === 1 ? 'Una persona queda' : `${outside} personas quedan`} sin acceso a la app porque su rol se borra. ¿Guardar igual?`,
+          confirmLabel: 'Guardar igual',
+          tone: 'danger',
+        }))
+      )
+        return;
+      const res = await saveRolesAction(app.id, payload());
       if (!res.ok) return setError(res.error);
       setNotice('Roles guardados.');
       router.refresh();
@@ -566,7 +595,16 @@ export function RolesTab({ data }: { data: AppEditorData }) {
         )}
       </section>
 
+      {dirty && freshRehearsal && (
+        <RehearsalPanel r={freshRehearsal.data} text={freshRehearsal.text} />
+      )}
+
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface/95 p-3 shadow-pop backdrop-blur">
+        {dirty && (
+          <button type="button" disabled={pending} onClick={rehearse} className={BTN_SECONDARY}>
+            <FlaskConical className="h-4 w-4" /> Ensayar con la gente real
+          </button>
+        )}
         <button type="button" disabled={pending || !dirty} onClick={save} className={BTN_PRIMARY}>
           Guardar roles
         </button>
@@ -624,9 +662,9 @@ function LocationSection({
       if (
         location.enabled &&
         !enabled &&
-        !await confirmDialog(
+        !(await confirmDialog(
           'Al apagar «Compartir ubicación» se borran todas las posiciones guardadas y se cierran los turnos. ¿Apagar?',
-        )
+        ))
       )
         return;
       const res = await saveLocationSettingsAction(appId, {
@@ -730,6 +768,53 @@ function LocationSection({
         <button type="button" onClick={onSaveRoles} disabled={pending} className={BTN_PRIMARY}>
           Guardar roles
         </button>
+      )}
+    </section>
+  );
+}
+
+/** Lo que le pasaría a cada persona real con los roles tal como están en el editor. */
+function RehearsalPanel({ r, text }: { r: PermissionsRehearsal; text: string }) {
+  return (
+    <section className={clsx(CARD, 'space-y-3')}>
+      <div>
+        <h3 className="text-sm font-semibold text-ink">
+          Ensayo con la gente real (últimos {r.days} días)
+        </h3>
+        <p className="whitespace-pre-line text-xs text-ink-muted">{text}</p>
+      </div>
+      {r.people.length > 0 && (
+        <ul className="divide-y divide-border">
+          {r.people.slice(0, 30).map((p) => (
+            <li key={`${p.external ? 'x' : 'm'}:${p.id}`} className="py-2 text-xs">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="font-medium text-ink">{p.name}</span>
+                <span className="text-ink-faint">
+                  {p.roleName}
+                  {p.external ? ' · externo' : ''}
+                </span>
+                {p.removed && <span className="text-rose-600">queda fuera de la app</span>}
+              </div>
+              {p.tables.map((t) => (
+                <div key={t.tracker} className="text-ink-muted">
+                  {t.tracker}: ve {t.before.toLocaleString('es-CO')} →{' '}
+                  {t.after.toLocaleString('es-CO')} filas
+                </div>
+              ))}
+              {p.examples.map((e) => (
+                <div key={e} className="text-amber-700">
+                  Ya no podría {e}
+                </div>
+              ))}
+              {p.missingAttributes.length > 0 && (
+                <div className="text-amber-700">
+                  Le falta «{p.missingAttributes.join(', ')}»: no vería ninguna fila. Complétalo en
+                  Personas.
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

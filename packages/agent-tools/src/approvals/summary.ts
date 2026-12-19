@@ -417,6 +417,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   apps_automations_pause: 'Pausar o reanudar una automatización',
   apps_automations_test: 'Probar una automatización con una fila real',
   apps_automations_rehearse: 'Ensayar una automatización con la operación real',
+  apps_rehearse_roles: 'Ensayar un cambio de roles con la gente real',
   apps_report_preview: 'Ver cómo saldría un reporte por correo',
   accounting_invoice_drafts_list: 'Ver lo que está por enviar a Siigo',
   accounting_invoice_draft_approve:

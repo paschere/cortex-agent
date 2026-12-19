@@ -32,6 +32,7 @@ export {
   appsUpdate,
 } from './tools';
 export * from './permissions';
+export * from './permissions-rehearse';
 export * from './location-shape';
 export * from './geofence';
 export * from './geofence-run';

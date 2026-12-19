@@ -585,6 +585,10 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
     label: 'Ensayar una automatización con la operación real',
     icon: 'History',
   },
+  apps_rehearse_roles: {
+    label: 'Ensayar un cambio de roles con la gente real',
+    icon: 'History',
+  },
   apps_report_preview: { label: 'Ver cómo saldría un reporte por correo', icon: 'FileSpreadsheet' },
   accounting_invoice_drafts_list: { label: 'Ver lo que está por enviar a Siigo', icon: 'Receipt' },
   accounting_invoice_draft_approve: {

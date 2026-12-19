@@ -8,7 +8,6 @@ import {
   Briefcase,
   Building2,
   CalendarCheck,
-  ListChecks,
   CalendarClock,
   Database,
   FileBarChart,
@@ -27,6 +26,7 @@ import {
   LayoutGrid,
   LayoutPanelTop,
   LifeBuoy,
+  ListChecks,
   MessageCircle,
   MessageSquare,
   MoreHorizontal,
@@ -403,7 +403,9 @@ export const COMPANY: NavSection = {
     { href: '/admin/teams', label: 'Equipos', icon: UsersRound, adminOnly: true },
     { href: '/admin/usage', label: 'Uso', icon: BarChart3, adminOnly: true },
     { href: '/admin/audit', label: 'Auditoría', icon: ScrollText, adminOnly: true },
+    { href: '/admin/gobierno', label: 'Gobierno de la IA', icon: Landmark, adminOnly: true },
     { href: '/admin/security', label: 'Seguridad', icon: ShieldCheck, adminOnly: true },
+    { href: '/admin/acceso', label: 'Acceso de la empresa', icon: Building2, adminOnly: true },
     // Lo que Cortex puede hacer sin preguntar. Vive junto a Seguridad porque es
     // la misma conversación vista desde el otro lado: una dice qué se le impidió,
     // la otra qué se le permitió de antemano.
@@ -934,7 +936,9 @@ export const ACCOUNT: AccountGroup[] = [
       { href: '/admin/users', label: 'Personas', icon: Users, adminOnly: true },
       { href: '/admin/teams', label: 'Equipos', icon: UsersRound, adminOnly: true },
       { href: '/admin/mandates', label: 'Sin preguntar', icon: BadgeCheck, adminOnly: true },
+      { href: '/admin/gobierno', label: 'Gobierno de la IA', icon: Landmark, adminOnly: true },
       { href: '/admin/security', label: 'Seguridad', icon: ShieldCheck, adminOnly: true },
+      { href: '/admin/acceso', label: 'Acceso de la empresa', icon: Building2, adminOnly: true },
     ],
   },
   {
