@@ -17,10 +17,31 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  * Fuera de un `withInvitationMessage` (un reenvío viejo, un script) no hay
  * mensaje y el correo sale sin él: el mensaje es un extra, nunca una condición.
  */
-const store = new AsyncLocalStorage<{ message: string | null }>();
+const store = new AsyncLocalStorage<{ message: string | null; emailed: boolean | null }>();
 
 export function withInvitationMessage<T>(message: string | null, fn: () => Promise<T>): Promise<T> {
-  return store.run({ message: message?.trim() || null }, fn);
+  return store.run({ message: message?.trim() || null, emailed: null }, fn);
+}
+
+/**
+ * Lo mismo, y además dice si el correo SALIÓ de verdad. Sin esto la pantalla
+ * decía «Invitación enviada» aunque el correo no se hubiera mandado (sin llave
+ * de correo, o el proveedor lo rechazó), y nadie sabía que había que mandar el
+ * enlace por otro lado. `null` = el gancho del correo no corrió.
+ */
+export async function withInvitationContext<T>(
+  message: string | null,
+  fn: () => Promise<T>,
+): Promise<{ result: T; emailed: boolean | null }> {
+  const ctx = { message: message?.trim() || null, emailed: null as boolean | null };
+  const result = await store.run(ctx, fn);
+  return { result, emailed: ctx.emailed };
+}
+
+/** Lo llama el gancho del correo de la invitación (lib/auth.ts) con lo que pasó. */
+export function markInvitationEmailed(sent: boolean): void {
+  const ctx = store.getStore();
+  if (ctx) ctx.emailed = sent;
 }
 
 export function currentInvitationMessage(): string | null {

@@ -13,7 +13,7 @@ import {
   SIGNUP_CODE_REQUEST_ERROR,
   signupCodeMatches,
 } from './signup-code';
-import { currentInvitationMessage } from './team/invitation-context';
+import { currentInvitationMessage, markInvitationEmailed } from './team/invitation-context';
 import { renderInvitationEmail } from './team/invitation-email';
 import { INVITATION_TTL_SECONDS } from './team/invitation-roles';
 import { WORKSPACE_LIMIT } from './workspace-limits';
@@ -496,6 +496,7 @@ export const auth = betterAuth({
           text: mail.text,
           html: mail.html,
         });
+        markInvitationEmailed(result.sent);
         if (!result.sent)
           console.info(`[auth:dev] invitation link for ${data.email}: ${inviteUrl}`);
       },
@@ -524,6 +525,18 @@ export const auth = betterAuth({
     scimPlugin(),
   ],
   hooks: {
+    // Cambió la contraseña temporal por una suya: deja de estar pendiente.
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/change-password') return;
+      const returned = ctx.context.returned as { user?: { id?: string } } | Error | undefined;
+      const userId =
+        returned && !(returned instanceof Error) ? returned.user?.id : ctx.context.session?.user.id;
+      if (!userId || returned instanceof Error) return;
+      const { clearTempPassword } = await import('./team/temp-password');
+      await clearTempPassword(userId).catch((err) =>
+        console.error('[auth] no se pudo cerrar la contraseña temporal', err),
+      );
+    }),
     before: createAuthMiddleware(async (ctx) => {
       // Un proveedor de identidad siempre pertenece a una empresa: nunca uno personal.
       if (ctx.path === '/sso/register') {
@@ -538,6 +551,14 @@ export const auth = betterAuth({
         const email = String((ctx.body as { email?: unknown } | undefined)?.email ?? '');
         if (await companySsoRequired(email))
           throw new APIError('FORBIDDEN', { message: COMPANY_SSO_MESSAGE });
+        if (ctx.path === '/sign-in/email') {
+          const { tempPasswordExpired } = await import('./team/temp-password');
+          if (await tempPasswordExpired(email))
+            throw new APIError('FORBIDDEN', {
+              message:
+                'Tu contraseña temporal venció. Pídele a quien te invitó una nueva, o usa «¿Olvidaste tu contraseña?».',
+            });
+        }
       }
     }),
   },

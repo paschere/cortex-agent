@@ -27,7 +27,7 @@ import { z } from 'zod';
 import { pool } from '../auth';
 import { resolveSessionDirectory } from '../session-directory';
 import { getOrgScopedClient } from '../supabase/service';
-import { withInvitationMessage } from './invitation-context';
+import { withInvitationContext } from './invitation-context';
 import {
   type InviteEmailResult,
   type InviteStatus,
@@ -35,6 +35,7 @@ import {
 } from './invitation-input';
 import { cancelInvitation } from './invitations';
 import { inviteToCompany } from './membership-admin';
+import { createTempAccount } from './temp-password';
 
 export interface InviteDetails {
   message?: string | null;
@@ -153,6 +154,8 @@ export async function inviteEmails(input: {
   details?: InviteDetails;
   requestHeaders: Headers;
   inviterAccountId?: string | null;
+  /** Crearle la cuenta con una contraseña temporal (sólo a quien no tiene cuenta). */
+  withPassword?: boolean;
 }): Promise<InviteEmailResult[]> {
   const details = cleanDetails(input.details);
   const results: InviteEmailResult[] = [];
@@ -185,7 +188,7 @@ export async function inviteEmails(input: {
     const pending = await pendingInvitationFor(input.organizationId, email);
     // Sin mensaje nuevo, el reenvío conserva el que ya llevaba la invitación.
     const message = details.message ?? pending?.message ?? null;
-    const result = await withInvitationMessage(message, () =>
+    const { result, emailed } = await withInvitationContext(message, () =>
       inviteToCompany({
         organizationId: input.organizationId,
         email,
@@ -215,11 +218,26 @@ export async function inviteEmails(input: {
         console.error('[invite-flow] no se pudieron guardar los datos de la invitación', err);
       }
     }
+    let tempPassword: string | null = null;
+    let tempPasswordNote: string | null = null;
+    if (input.withPassword) {
+      const temp = await createTempAccount(email);
+      if (temp.ok) tempPassword = temp.password;
+      else tempPasswordNote = temp.message;
+    }
     results.push({
       email,
       status: 'sent',
-      message: pending ? 'Reenviada: el enlace nuevo ya dura siete días.' : 'Invitación enviada.',
+      message:
+        emailed === false
+          ? 'El correo no salió: comparte el enlace por WhatsApp o por chat.'
+          : pending
+            ? 'Reenviada: el enlace nuevo ya dura siete días.'
+            : 'Invitación enviada.',
       id: result.id ?? null,
+      emailed,
+      tempPassword,
+      tempPasswordNote,
     });
   }
   return results;

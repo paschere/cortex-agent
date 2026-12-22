@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { auth } from './auth';
 import { resolveActiveOrganization } from './organization';
 import { resolveSessionDirectory } from './session-directory';
+import { hasPendingTempPassword } from './team/temp-password';
 import { canonicalWorkspaceLocation, requestWorkspaceId } from './workspace-context';
 import { WORKSPACE_NAME_COOKIE } from './workspace-cookie';
 
@@ -91,6 +92,11 @@ export async function requireSession(): Promise<SessionUser> {
    */
   if (resolution.kind === 'pending-invitation') {
     redirect(`/accept-invitation/${resolution.invitationId}`);
+  }
+  // Entró con la contraseña temporal que le dio quien la invitó: antes de
+  // cualquier pantalla, la cambia por una suya (lib/team/temp-password.ts).
+  if (pagePath && (await hasPendingTempPassword(session.user.id))) {
+    redirect(`/cambiar-clave?next=${encodeURIComponent(pagePath)}`);
   }
   if (resolution.kind === 'forbidden-workspace') {
     if (pagePath) redirect(`/espacio-no-disponible?next=${encodeURIComponent(pagePath)}`);

@@ -63,6 +63,8 @@ const Body = z
     // Sólo para `owner`: confirmar que eres tú (ver lib/team/step-up.ts).
     password: z.string().max(512).optional(),
     code: z.string().max(16).optional(),
+    /** Crearle la cuenta con una contraseña temporal para entregársela (lib/team/temp-password.ts). */
+    withPassword: z.boolean().optional(),
   })
   .refine((body) => body.email || (body.emails && body.emails.length > 0), {
     message: 'Escribe al menos un correo.',
@@ -110,6 +112,8 @@ export async function POST(req: NextRequest) {
       details: { message: body.message, position: body.position, teamId: body.teamId },
       requestHeaders,
       inviterAccountId: accountId,
+      // Nunca para un cofundador: entra con su propia contraseña.
+      withPassword: body.withPassword === true && body.role !== 'owner',
     });
 
   /**

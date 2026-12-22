@@ -86,6 +86,12 @@ export interface InviteEmailResult {
   message: string;
   /** El id de la invitación, para copiar el enlace. Sólo cuando se envió. */
   id?: string | null;
+  /** ¿Salió el correo de verdad? false = hay que mandar el enlace por otro lado. */
+  emailed?: boolean | null;
+  /** La contraseña temporal, si se pidió y se pudo crear la cuenta. Se muestra una vez. */
+  tempPassword?: string | null;
+  /** Por qué no hubo contraseña temporal (ya tenía cuenta, falló). */
+  tempPasswordNote?: string | null;
 }
 
 export const STATUS_LABEL: Record<InviteStatus, string> = {

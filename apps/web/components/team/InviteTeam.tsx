@@ -110,6 +110,7 @@ export function InviteTeam({
   const [position, setPosition] = useState('');
   const [teamId, setTeamId] = useState('');
   const [message, setMessage] = useState('');
+  const [withPassword, setWithPassword] = useState(false);
   const [teams, setTeams] = useState<TeamOption[] | null>(null);
   const [state, setState] = useState<'idle' | 'sending'>('idle');
   const [results, setResults] = useState<InviteEmailResult[]>([]);
@@ -209,6 +210,7 @@ export function InviteTeam({
           teamId: teamId || undefined,
           password: role === 'owner' && activeFactor === 'password' ? password : undefined,
           code: role === 'owner' && activeFactor === 'totp' ? code : undefined,
+          withPassword: role !== 'owner' && withPassword ? true : undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -489,6 +491,25 @@ export function InviteTeam({
         )}
       </div>
 
+      {role !== 'owner' && (
+        <label className="flex items-start gap-2 text-xs text-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={withPassword}
+            onChange={(e) => setWithPassword(e.target.checked)}
+          />
+          <span>
+            Crearle la cuenta con una contraseña temporal
+            <span className="block text-micro text-ink-faint">
+              Para entregársela tú (WhatsApp, en persona) si el correo no le llega. Se muestra una
+              sola vez, vence en 7 días y al entrar la tiene que cambiar por una suya. Solo para
+              quien todavía no tiene cuenta en Cortex.
+            </span>
+          </span>
+        </label>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="submit"
@@ -562,8 +583,18 @@ export function InviteTeam({
               >
                 {STATUS_LABEL[result.status]}
               </span>
-              {result.status !== 'sent' && (
-                <span className="basis-full text-ink-muted">{result.message}</span>
+              {(result.status !== 'sent' || result.emailed === false) && (
+                <span
+                  className={`basis-full ${result.status === 'sent' ? 'text-amber' : 'text-ink-muted'}`}
+                >
+                  {result.message}
+                </span>
+              )}
+              {result.tempPassword && (
+                <TempPasswordBox email={result.email} password={result.tempPassword} />
+              )}
+              {result.tempPasswordNote && (
+                <span className="basis-full text-ink-muted">{result.tempPasswordNote}</span>
               )}
               {result.status === 'sent' && result.id && (
                 <InviteLink
@@ -651,6 +682,57 @@ export function InviteLink({
         <MessageCircle className="h-3 w-3" aria-hidden />
         WhatsApp
       </a>
+    </div>
+  );
+}
+
+/**
+ * La contraseña temporal recién creada: se ve UNA vez (no se guarda en claro).
+ * Lleva el correo, la clave y dónde entrar, listo para mandar por WhatsApp.
+ */
+function TempPasswordBox({ email, password }: { email: string; password: string }) {
+  const [copied, setCopied] = useState(false);
+  const loginUrl = typeof window === 'undefined' ? '/login' : `${window.location.origin}/login`;
+  const text = `Tu cuenta de Cortex ya está lista.\nEntra en ${loginUrl}\nCorreo: ${email}\nContraseña temporal: ${password}\nAl entrar te pedirá cambiarla por una tuya. Vence en 7 días.`;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Sin portapapeles: queda a la vista para copiarla a mano.
+    }
+  }
+  return (
+    <div className="basis-full space-y-1.5 rounded-sm border border-amber/40 bg-amber/5 p-2.5">
+      <div className="text-micro font-semibold text-ink">
+        Contraseña temporal — cópiala ahora, no se vuelve a mostrar
+      </div>
+      <code className="block select-all font-mono text-sm tracking-wide text-ink">{password}</code>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          className="gap-1.5 px-2.5 py-1 text-micro"
+          onClick={copy}
+        >
+          {copied ? (
+            <Check className="h-3 w-3 text-emerald" aria-hidden />
+          ) : (
+            <Copy className="h-3 w-3" aria-hidden />
+          )}
+          {copied ? 'Copiado' : 'Copiar acceso completo'}
+        </Button>
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent(text)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-8 items-center gap-1.5 rounded-pill px-2.5 py-1 text-micro font-bold text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink"
+        >
+          <MessageCircle className="h-3 w-3" aria-hidden />
+          Enviar por WhatsApp
+        </a>
+      </div>
     </div>
   );
 }

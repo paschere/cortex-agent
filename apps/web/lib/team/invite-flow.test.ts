@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   invited: [] as string[],
   messagesSeen: [] as Array<string | null>,
   seatsLeft: 99,
+  emailOk: true as boolean | null,
+  existing: new Set<string>(),
   saved: [] as unknown[][],
   applied: [] as unknown[][],
   detailsRow: null as null | {
@@ -69,8 +71,15 @@ vi.mock('../session-directory', () => ({
 vi.mock('../supabase/service', () => ({ getOrgScopedClient: () => ({}) }));
 vi.mock('./invitations', () => ({ cancelInvitation: async () => true }));
 
+vi.mock('./temp-password', () => ({
+  createTempAccount: async (email: string) =>
+    state.existing.has(email)
+      ? { ok: false, reason: 'has_account', message: 'Ya tiene cuenta en Cortex.' }
+      : { ok: true, password: 'Abcd-Efgh-Jkmn', expiresAt: '2027-01-01T00:00:00Z' },
+}));
+
 vi.mock('./membership-admin', async () => {
-  const { currentInvitationMessage } = await import('./invitation-context');
+  const { currentInvitationMessage, markInvitationEmailed } = await import('./invitation-context');
   return {
     inviteToCompany: async (input: { email: string }) => {
       state.messagesSeen.push(currentInvitationMessage());
@@ -84,6 +93,7 @@ vi.mock('./membership-admin', async () => {
       }
       state.seatsLeft -= 1;
       state.invited.push(input.email);
+      if (state.emailOk !== null) markInvitationEmailed(state.emailOk);
       return { ok: true, status: 200, message: 'Invitación enviada.', id: `inv-${input.email}` };
     },
   };
@@ -99,6 +109,8 @@ beforeEach(() => {
   state.invited = [];
   state.messagesSeen = [];
   state.seatsLeft = 99;
+  state.emailOk = true;
+  state.existing = new Set();
   state.saved = [];
   state.applied = [];
   state.detailsRow = null;
@@ -196,5 +208,32 @@ describe('applyInvitationDetails', () => {
     state.detailsRow = null;
     expect(await applyInvitationDetails(input)).toEqual({ position: null, teamName: null });
     expect(state.applied).toEqual([]);
+  });
+});
+
+describe('cuando el correo no sale y la contraseña temporal', () => {
+  it('no dice «enviada» a secas si el correo no salió', async () => {
+    state.emailOk = false;
+    const [r] = await inviteEmails({ ...base, emails: ['a@x.co'] });
+    expect(r).toMatchObject({ status: 'sent', emailed: false });
+    expect(r?.message).toMatch(/no salió/);
+  });
+
+  it('crea la cuenta con temporal solo para quien no tiene cuenta', async () => {
+    state.existing.add('b@x.co');
+    const results = await inviteEmails({
+      ...base,
+      emails: ['a@x.co', 'b@x.co'],
+      withPassword: true,
+    });
+    expect(results[0]?.tempPassword).toBe('Abcd-Efgh-Jkmn');
+    expect(results[1]?.tempPassword ?? null).toBeNull();
+    expect(results[1]?.tempPasswordNote).toMatch(/Ya tiene cuenta/);
+  });
+
+  it('sin pedirla no crea ninguna cuenta', async () => {
+    const [r] = await inviteEmails({ ...base, emails: ['a@x.co'] });
+    expect(r?.tempPassword ?? null).toBeNull();
+    expect(r?.emailed).toBe(true);
   });
 });
