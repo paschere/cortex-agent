@@ -8,8 +8,20 @@
 import './tools';
 import './flow-tools';
 import './rehearse-formula';
+import './flow-templates';
 
 export { trackersSetFlow } from './flow-tools';
+// Procesos de personas listos para armar (compra, permisos, visita, soporte…).
+export {
+  WORKFLOW_TEMPLATES,
+  type WorkflowTemplate,
+  type WorkflowTemplateField,
+  trackersWorkflowTemplates,
+  workflowDefineInput,
+  workflowFlow,
+  workflowTemplateById,
+  workflowTemplatesFor,
+} from './flow-templates';
 export {
   rehearseFields,
   rehearseTrackerFields,
