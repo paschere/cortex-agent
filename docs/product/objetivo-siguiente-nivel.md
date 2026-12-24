@@ -85,7 +85,7 @@ Tres principios guían todo lo de abajo:
 | # | Qué | Estado |
 |---|-----|--------|
 | 1 | Motor «qué cambió y por qué» (`views/drivers.ts`) con cascada que cuadra exacto, y la herramienta `views.explain_change` | **hecho en esta rama** |
-| 2 | Componente web de cascada (`WaterfallChart`) sobre las primitivas de `components/charts`, alimentado por `waterfall` | siguiente |
+| 2 | Componente web de cascada (`WaterfallChart`) y la tarjeta del chat `ChangeStory` para `views.explain_change`: frases y cascada juntas, con las cifras escritas desde el servidor | **hecho en esta rama** |
 | 3 | El pulso diario y semanal llaman a `explainChange` cuando la vista tiene una dimensión: «subieron porque…» en el mismo resumen | siguiente |
 | 4 | Anotaciones en `CartesianChart` a partir de los cambios más grandes | después |
 
@@ -126,9 +126,9 @@ Tres principios guían todo lo de abajo:
 
 | # | Qué |
 |---|-----|
-| 1 | Validar las familias de `parseFamilyRules` contra las que existen. Hoy una familia mal escrita se guarda y no bloquea nada, y el administrador cree que el área está cerrada. |
-| 2 | `isValidMandatePattern`: exigir que la familia exista y que el patrón distinga mayúsculas. |
-| 3 | Paso extra para aprobar por WhatsApp montos grandes: pedir «aprobar K7QX sí» sobre el techo del mandato. |
+| 1 | Validar las familias de `parseFamilyRules` contra las que existen. Revisado: la consola de gobierno arma las reglas desde grupos fijos (`rulesFromGroups`), así que desde la pantalla no se puede escribir una familia mal. Queda sólo para quien edite la tabla a mano. |
+| 2 | `isValidMandatePattern`: revisado; los mandatos guardan las herramientas ya resueltas (`covered_tool_ids`), así que un patrón raro no amplía nada. Riesgo bajo. |
+| 3 | **Hecho en esta rama:** aprobar por WhatsApp algo de $ 1.000.000 o más (o en otra moneda) pide «aprobar K7QX sí». El monto sale de `declaredAmount` + `typedAmount`, la misma lectura estricta de los mandatos; la lista de pendientes lo muestra. Rechazar nunca lo pide. |
 | 4 | Alerta en `/admin/security` cuando un número vinculado dispara muchas señales de inyección. |
 
 ---
@@ -182,7 +182,7 @@ Tres principios guían todo lo de abajo:
 | # | Qué | Estado |
 |---|-----|--------|
 | 1 | Siete plantillas de flujo listas para armar: solicitud de compra, permisos y vacaciones, visita de campo (GPS, foto y firma), caso de soporte, reembolso de gastos (foto del soporte), cotización a venta y novedad en la operación. Se exponen con `trackers.workflow_templates`. | **hecho en esta rama** |
-| 2 | Umbral por monto en `flowTransitionSchema`: `when: {field, gt}` decide qué rol aprueba | siguiente |
+| 2 | Umbral por monto en cada paso (`above: {field, amount, roles}`): por encima del monto lo da otro rol. En el motor (`rolesFor`), en las plantillas de compra y reembolso (`seniorRole` + `aboveAmount`) y en el editor de flujos de la web | **hecho en esta rama** |
 | 3 | «mover PEDIDO-1043 a despachado» desde WhatsApp, con el mismo `checkTransition` y la foto adjunta como requisito | siguiente |
 | 4 | Plantillas que se ofrecen solas según la función de la persona (`workflowTemplatesFor`) | siguiente |
 
@@ -243,4 +243,7 @@ Tres principios guían todo lo de abajo:
 | Mi día por función | `briefing/my-day.ts`, `briefing/my-day-load.ts`, migración `0261_member_job_functions.sql`, el selector en `/admin/users/[id]` y `inngest/functions/briefing.ts` |
 | WhatsApp | `whatsapp/commands.ts`, `apps/web/lib/whatsapp/commands.ts` y la ruta `bridge/dm` |
 | Datos | `views/drivers.ts`, `views/drivers-tools.ts` |
-| Flujos | `trackers/flow-templates.ts` |
+| Flujos | `trackers/flow-templates.ts`, el umbral por monto en `trackers/flow.ts` y `components/trackers/FlowEditor.tsx` |
+| Cascada en el chat | `components/charts/WaterfallChart.tsx`, `components/chat/results/ChangeStory.tsx` |
+| Mi día en la web | `components/team/MyDayCard.tsx` arriba de «Mi semana» (`/team/yo`) |
+| Reglas de WhatsApp | «aprobar CÓDIGO sí» para montos grandes en `whatsapp/commands.ts` |

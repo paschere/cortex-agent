@@ -11,12 +11,14 @@ import {
   bogotaToday,
   buildMyDay,
   describePendingCall,
+  getTool,
   isCompanyManager,
   itemFingerprint,
   loadMyDayInput,
   parseWhatsappCommand,
   readJobFunction,
   runWhatsappCommand,
+  typedAmount,
 } from '@cortex/agent-tools';
 import { logger } from '@cortex/core';
 
@@ -66,6 +68,7 @@ async function listPendingFor(
         fingerprint: `${r.tool_id}|${r.created_at}|${r.expires_at}`,
         title: describePendingCall(r.tool_id, r.input),
         expiresAt: r.expires_at,
+        amount: moneyOf(r.tool_id, r.input),
       });
     }
   }
@@ -89,11 +92,22 @@ async function listPendingFor(
           id: r.id,
           fingerprint: itemFingerprint(r),
           title: r.title,
+          amount: moneyOf(r.tool_id, r.tool_input),
         });
       }
     }
   }
   return out;
+}
+
+/**
+ * La plata que mueve una llamada, sólo si la herramienta la declara y llegó
+ * como número (la misma lectura estricta de los mandatos). Si no, null: el
+ * comando no inventa un monto, y sin monto no pide el «sí».
+ */
+function moneyOf(toolId: string, input: unknown): PendingDecision['amount'] {
+  const read = typedAmount(input, getTool(toolId)?.declaredAmount);
+  return read ? { value: read.amount, currency: read.currency } : null;
 }
 
 async function decideFor(

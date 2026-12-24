@@ -106,10 +106,12 @@ export * from './group-send';
 export {
   APPROVAL_CODE_ALPHABET,
   APPROVAL_CODE_LENGTH,
+  WHATSAPP_CONFIRM_ABOVE_COP,
   WHATSAPP_PENDING_MAX,
   approvalCode,
   codeDecisions,
   findByCode,
+  needsConfirmation,
   parseWhatsappCommand,
   registerPrompt,
   renderMenu,

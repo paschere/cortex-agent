@@ -5,6 +5,7 @@ import {
   type PendingDecision,
   approvalCode,
   findByCode,
+  needsConfirmation,
   parseWhatsappCommand,
   renderMenu,
   renderPendingList,
@@ -163,5 +164,62 @@ describe('runWhatsappCommand', () => {
     });
     const p = await runWhatsappCommand(d, 'pendientes', ctx);
     if (p.handled) expect(p.reply).toContain('(2)');
+  });
+});
+
+describe('montos grandes piden un «sí»', () => {
+  const ctx = { day: DAY, jobFunction: null, firstName: null };
+  const big: PendingDecision = {
+    source: 'approval',
+    id: 'p9',
+    fingerprint: 'pay',
+    title: 'Pagar a Transportes del Norte',
+    amount: { value: 4_500_000, currency: 'COP' },
+  };
+  const small: PendingDecision = { ...big, id: 'p8', amount: { value: 80_000, currency: 'COP' } };
+
+  it('entiende «aprobar CÓDIGO sí»', () => {
+    expect(parseWhatsappCommand('aprobar k7qx sí')).toEqual({
+      kind: 'decide',
+      decision: 'approve',
+      code: 'K7QX',
+      confirmed: true,
+    });
+    expect(parseWhatsappCommand('aprobar k7qx no')).toBeNull();
+  });
+
+  it('sin el sí no aprueba un pago grande, y dice cómo', async () => {
+    const d = deps({ listPending: vi.fn(async () => [big]) });
+    const code = approvalCode('p9', 'pay', DAY);
+    const out = await runWhatsappCommand(d, `aprobar ${code}`, ctx);
+    expect(out).toMatchObject({ handled: true, reason: 'needs confirmation' });
+    expect(d.decide).not.toHaveBeenCalled();
+    if (out.handled) {
+      expect(out.reply.replace(/\u00a0/g, ' ')).toContain('$ 4.500.000');
+      expect(out.reply).toContain(`aprobar ${code} sí`);
+    }
+    const ok = await runWhatsappCommand(d, `aprobar ${code} sí`, ctx);
+    expect(ok).toMatchObject({ reason: 'decided approve' });
+  });
+
+  it('lo pequeño y los rechazos no piden nada', async () => {
+    const d = deps({ listPending: vi.fn(async () => [small, big]) });
+    expect(
+      await runWhatsappCommand(d, `aprobar ${approvalCode('p8', 'pay', DAY)}`, ctx),
+    ).toMatchObject({ reason: 'decided approve' });
+    expect(
+      await runWhatsappCommand(d, `rechazar ${approvalCode('p9', 'pay', DAY)}`, ctx),
+    ).toMatchObject({ reason: 'decided decline' });
+  });
+
+  it('otra moneda siempre pide el sí; sin monto, nunca', () => {
+    expect(needsConfirmation({ ...big, amount: { value: 50, currency: 'USD' } })).toBe(true);
+    expect(needsConfirmation({ ...big, amount: null })).toBe(false);
+  });
+
+  it('la lista muestra el monto y avisa del sí', () => {
+    const text = renderPendingList([big], DAY).replace(/\u00a0/g, ' ');
+    expect(text).toContain('— *$ 4.500.000*');
+    expect(text).toContain('aprobar CÓDIGO sí');
   });
 });

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { type JobFunction, jobFunctionProfile } from '../briefing/my-day';
+import { formatMoney } from '../format/display';
 
 /**
  * WHATSAPP COMO PANTALLA PRINCIPAL DE QUIEN VIVE EN EL TELÉFONO (puro + deps).
@@ -32,7 +33,7 @@ export type WhatsappCommand =
   | { kind: 'menu' }
   | { kind: 'my_day' }
   | { kind: 'pending' }
-  | { kind: 'decide'; decision: 'approve' | 'decline'; code: string }
+  | { kind: 'decide'; decision: 'approve' | 'decline'; code: string; confirmed?: true }
   | { kind: 'register'; what: string };
 
 /** Sin letras que se confundan al dictarlas o escribirlas (0/O, 1/I/L). */
@@ -71,7 +72,10 @@ export function parseWhatsappCommand(raw: string): WhatsappCommand | null {
   if (MY_DAY_WORDS.has(f)) return { kind: 'my_day' };
   if (PENDING_WORDS.has(f)) return { kind: 'pending' };
 
-  const decide = /^(aprobar|apruebo|aprueba|rechazar|rechazo|rechaza)\s+([a-z0-9]{4})$/i.exec(f);
+  const decide =
+    /^(aprobar|apruebo|aprueba|rechazar|rechazo|rechaza)\s+([a-z0-9]{4})(?:\s+(si|confirmo))?$/i.exec(
+      f,
+    );
   if (decide) {
     const verb = (decide[1] as string).toLowerCase();
     const code = (decide[2] as string).toUpperCase();
@@ -80,6 +84,7 @@ export function parseWhatsappCommand(raw: string): WhatsappCommand | null {
         kind: 'decide',
         decision: /^apr/.test(verb) ? 'approve' : 'decline',
         code,
+        ...(decide[3] ? { confirmed: true as const } : {}),
       };
   }
 
@@ -115,6 +120,31 @@ export interface PendingDecision {
   title: string;
   /** Cuándo deja de poder aprobarse (ISO), si vence. */
   expiresAt?: string | null;
+  /**
+   * La plata que mueve, si la herramienta la declara y llegó tipada
+   * (`security/mandate.ts › typedAmount`). Sin esto no se sabe, y no se inventa.
+   */
+  amount?: { value: number; currency: string } | null;
+}
+
+/**
+ * Sobre esto, aprobar por WhatsApp pide una segunda palabra: «aprobar K7QX sí».
+ * Un mensaje se manda sin querer, con el pulgar o desde un chat equivocado; un
+ * pago grande no se aprueba así. En otra moneda que no sea pesos, siempre.
+ * Rechazar nunca la pide: no mueve plata.
+ */
+export const WHATSAPP_CONFIRM_ABOVE_COP = 1_000_000;
+
+export function needsConfirmation(item: PendingDecision): boolean {
+  const a = item.amount;
+  if (!a || !(a.value > 0)) return false;
+  if (a.currency.toUpperCase() !== 'COP') return true;
+  return a.value >= WHATSAPP_CONFIRM_ABOVE_COP;
+}
+
+function amountText(item: PendingDecision): string | null {
+  const a = item.amount;
+  return a && a.value > 0 ? formatMoney(a.value, a.currency.toUpperCase()) : null;
 }
 
 export interface CodedDecision extends PendingDecision {
@@ -146,7 +176,11 @@ export function renderPendingList(items: PendingDecision[], day: string): string
   if (!items.length)
     return 'No tienes nada esperando tu aprobación. Cuando algo necesite tu visto bueno te lo muestro aquí con un código.';
   const coded = codeDecisions(items, day).slice(0, WHATSAPP_PENDING_MAX);
-  const lines = coded.map((it) => `*${it.code}* · ${clip(it.title, 140)}`);
+  const lines = coded.map((it) => {
+    const money = amountText(it);
+    return `*${it.code}* · ${clip(it.title, 140)}${money ? ` — *${money}*` : ''}`;
+  });
+  const anyBig = coded.some(needsConfirmation);
   const more =
     items.length > coded.length
       ? `\n_Y ${items.length - coded.length} más: míralas en Aprobaciones en la web._`
@@ -159,6 +193,9 @@ export function renderPendingList(items: PendingDecision[], day: string): string
     more ? more.trimStart() : null,
     '',
     `Responde *aprobar ${example}* o *rechazar ${example}*. Los códigos valen sólo hoy.`,
+    anyBig
+      ? `Lo de ${formatMoney(WHATSAPP_CONFIRM_ABOVE_COP)} o más se aprueba con un *sí* al final: *aprobar CÓDIGO sí*.`
+      : null,
   ]
     .filter((l): l is string => l !== null)
     .join('\n');
@@ -240,6 +277,12 @@ export async function runWhatsappCommand(
           handled: true,
           reason: 'unknown code',
           reply: `No encuentro nada pendiente con el código *${cmd.code}*. Puede que ya se haya decidido, que haya cambiado o que el código sea de otro día. Escribe *pendientes* para ver los de hoy.`,
+        };
+      if (cmd.decision === 'approve' && !cmd.confirmed && needsConfirmation(item))
+        return {
+          handled: true,
+          reason: 'needs confirmation',
+          reply: `Esto es por *${amountText(item)}*: ${clip(item.title, 140)}.\nPara aprobarlo escribe *aprobar ${cmd.code} sí*. Si no, *rechazar ${cmd.code}*.`,
         };
       const result = await deps.decide(item, cmd.decision);
       const verb = cmd.decision === 'approve' ? 'Aprobado' : 'Rechazado';
