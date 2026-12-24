@@ -142,6 +142,10 @@ export const RICH: Record<string, ResultView> = {
   reports_chart: dynamic(() =>
     import('./ChartResult').then((m) => m.ChartResult as unknown as ResultView),
   ),
+  // El porqué de una cifra: las frases y la cascada que cuadra (views/drivers.ts).
+  views_explain_change: dynamic(() =>
+    import('./ChangeStory').then((m) => m.ChangeStory as unknown as ResultView),
+  ),
   screen_point_at: dynamic(() =>
     import('./MarksResult').then((m) => m.MarksResult as unknown as ResultView),
   ),
@@ -275,6 +279,8 @@ export const RICH: Record<string, ResultView> = {
  */
 const RICH_NEEDS: Record<string, (result: unknown) => boolean> = {
   reports_chart: (r) => typeof field(r, 'chartId') === 'string',
+  views_explain_change: (r) =>
+    typeof field(r, 'headline') === 'string' && Array.isArray(field(r, 'waterfall')),
   cortex_remember: (r) => typeof field(r, 'remembered') === 'string',
   reports_generate: (r) => typeof field(field(r, 'report'), 'id') === 'string',
   reports_open: (r) =>

@@ -23,3 +23,4 @@ export { MetricChart, type MetricChartInfo } from './MetricChart';
 export { metricFormatters } from './metric-format';
 export type { MetricEvent, MetricModel } from './metric-types';
 export * from './interactive';
+export { WaterfallChart, waterfallDomain, type WaterfallStepView } from './WaterfallChart';

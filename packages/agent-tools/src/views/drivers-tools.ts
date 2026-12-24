@@ -62,8 +62,12 @@ export const viewsExplainChange = registerTool({
         value: z.number(),
         from: z.number(),
         to: z.number(),
+        display: z.string(),
       }),
     ),
+    metric: z.string(),
+    versus: z.string().nullable(),
+    goodWhen: z.enum(['up', 'down']),
   }),
   handler: async (input) => {
     const story = explainChange(input);
@@ -86,6 +90,9 @@ export const viewsExplainChange = registerTool({
         kind: d.kind,
       })),
       waterfall: story.waterfall,
+      metric: story.metric,
+      versus: input.versus?.trim() || null,
+      goodWhen: input.goodWhen,
     };
   },
 });

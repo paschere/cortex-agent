@@ -172,3 +172,14 @@ describe('views.explain_change', () => {
     expect(out.waterfall.length).toBeGreaterThan(2);
   });
 });
+
+describe('cascada escrita', () => {
+  it('cada paso trae su cifra escrita, con signo en los cambios', () => {
+    const s = explainChange({ metric: 'Ventas', current: dic, previous: nov });
+    const [start, first] = s.waterfall;
+    expect(sp(start?.display)).toBe('$ 99.200.000');
+    expect(sp(first?.display)).toBe('+ $ 8.000.000');
+    expect(sp(s.waterfall.find((w) => w.label === 'Gamma')?.display)).toBe('− $ 1.200.000');
+    expect(sp(s.waterfall[s.waterfall.length - 1]?.display)).toBe('$ 111.600.000');
+  });
+});

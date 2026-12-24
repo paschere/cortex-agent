@@ -80,6 +80,8 @@ export interface WaterfallStep {
   /** Para dibujar: dónde empieza y dónde termina la barra. */
   from: number;
   to: number;
+  /** La cifra ya escrita: total entero, o el cambio con signo («+ $ 8.000.000»). */
+  display: string;
 }
 
 export interface ChangeStory {
@@ -283,12 +285,14 @@ export function explainChange(input: ExplainChangeInput): ChangeStory {
   // Cascada: de lo anterior a lo actual, paso a paso, cuadrando exacto.
   const waterfall: WaterfallStep[] = [];
   let level = previousTotal;
+  const signed = (n: number) => `${n >= 0 ? '+' : '−'} ${f(Math.abs(n))}`;
   waterfall.push({
     label: 'Antes',
     kind: 'start',
     value: previousTotal,
     from: 0,
     to: previousTotal,
+    display: f(previousTotal),
   });
   const steps = [...pushing, ...against].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
   for (const d of steps) {
@@ -298,6 +302,7 @@ export function explainChange(input: ExplainChangeInput): ChangeStory {
       value: d.delta,
       from: level,
       to: level + d.delta,
+      display: signed(d.delta),
     });
     level += d.delta;
   }
@@ -308,10 +313,18 @@ export function explainChange(input: ExplainChangeInput): ChangeStory {
       value: rest.delta,
       from: level,
       to: level + rest.delta,
+      display: signed(rest.delta),
     });
     level += rest.delta;
   }
-  waterfall.push({ label: 'Ahora', kind: 'end', value: currentTotal, from: 0, to: currentTotal });
+  waterfall.push({
+    label: 'Ahora',
+    kind: 'end',
+    value: currentTotal,
+    from: 0,
+    to: currentTotal,
+    display: f(currentTotal),
+  });
 
   return {
     metric,
