@@ -30,16 +30,19 @@ export interface FlowEditorTable {
 }
 type FlowDefLike = {
   states: string[];
-  transitions?: Array<{ from: string; to: string; roles?: string[] }>;
+  transitions?: Array<{ from: string; to: string; roles?: string[]; above?: Above }>;
   requirements?: Record<string, Array<{ kind: string; field: string }>>;
   notify?: Record<string, { roles: string[]; message?: string }>;
 };
 
 type Req = { kind: 'field' | 'photo' | 'signature' | 'comment'; field: string };
+/** «Si el monto pasa de X, este paso lo dan estos otros roles» (umbral por monto). */
+type Above = { field: string; amount: number; roles: string[] };
+type Step = { from: string; to: string; roles: string[]; above?: Above };
 interface Model {
   field: string;
   states: string[];
-  transitions: Array<{ from: string; to: string; roles: string[] }>;
+  transitions: Step[];
   requirements: Record<string, Req[]>;
   notify: Record<string, { roles: string[]; message: string }>;
 }
@@ -64,7 +67,13 @@ function initial(table: FlowEditorTable): Model {
     field,
     states,
     transitions: def
-      ? (def.transitions ?? []).map((t) => ({ from: t.from, to: t.to, roles: t.roles ?? [] }))
+      ? (def.transitions ?? []).map((t) => ({
+          from: t.from,
+          to: t.to,
+          roles: t.roles ?? [],
+          // El umbral viaja con el paso: sin esto, guardar desde aquí lo borraba.
+          ...(t.above ? { above: t.above } : {}),
+        }))
       : linearTransitions(states),
     requirements: Object.fromEntries(
       Object.entries(def?.requirements ?? {}).map(([k, v]) => [k, v as Req[]]),
@@ -130,6 +139,79 @@ function RoleChips({
   );
 }
 
+const DIGITS = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 });
+
+/**
+ * El umbral de un paso: «si Valor pasa de $ 5.000.000, lo da Gerente». Cerrado
+ * hasta que se pide; el servidor (flow.ts › rolesFor) lo hace cumplir.
+ */
+function AboveEditor({
+  value,
+  roles,
+  fields,
+  onChange,
+}: {
+  value: Above | undefined;
+  roles: Array<{ key: string; name: string }>;
+  fields: Array<{ key: string; label: string }>;
+  onChange: (v: Above | undefined) => void;
+}) {
+  if (!value)
+    return (
+      <button
+        type="button"
+        onClick={() => onChange({ field: fields[0]?.key ?? '', amount: 5_000_000, roles: [] })}
+        className="mt-1.5 text-micro font-semibold text-primary hover:text-primary-strong"
+      >
+        + Si pasa de un monto, lo da otro rol
+      </button>
+    );
+  return (
+    <div className="mt-2 space-y-1.5 rounded-sm border border-dashed border-border px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-micro text-ink-muted">
+        Si
+        <select
+          aria-label="Campo del monto"
+          className={INPUT}
+          value={value.field}
+          onChange={(e) => onChange({ ...value, field: e.target.value })}
+        >
+          {fields.map((f) => (
+            <option key={f.key} value={f.key}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        pasa de
+        <input
+          aria-label="Monto"
+          inputMode="numeric"
+          className={clsx(INPUT, 'w-36 tabular')}
+          value={DIGITS.format(value.amount)}
+          onChange={(e) => {
+            const n = Number(e.target.value.replace(/\D/g, '') || '0');
+            if (Number.isFinite(n)) onChange({ ...value, amount: n });
+          }}
+        />
+        , lo da:
+      </div>
+      <RoleChips
+        roles={roles}
+        value={value.roles}
+        empty="Marca quién aprueba lo grande"
+        onChange={(v) => onChange({ ...value, roles: v })}
+      />
+      <button
+        type="button"
+        onClick={() => onChange(undefined)}
+        className="text-micro font-semibold text-ink-muted hover:text-rose"
+      >
+        Quitar el umbral
+      </button>
+    </div>
+  );
+}
+
 export function FlowEditor({
   table,
   roles,
@@ -151,6 +233,7 @@ export function FlowEditor({
   const selects = table.fields.filter((f) => f.type === 'select');
   const labelOf = (key: string) => table.fields.find((f) => f.key === key)?.label ?? key;
   const fileFields = table.fields.filter((f) => f.type === 'file');
+  const amountFields = table.fields.filter((f) => f.type === 'money' || f.type === 'number');
   const textFields = table.fields.filter((f) => f.type === 'text' || f.type === 'longtext');
   const otherFields = table.fields.filter((f) => f.key !== m.field);
 
@@ -165,11 +248,18 @@ export function FlowEditor({
     const states = move(m.states, from, to);
     if (states === m.states) return;
     // Los pasos «uno tras otro» se rehacen en el nuevo orden, conservando los roles de cada destino.
-    const keepRoles = new Map(m.transitions.map((t) => [t.to, t.roles]));
+    const keep = new Map(m.transitions.map((t) => [t.to, t]));
     edit({
       states,
       transitions: isLinear(m.states, m.transitions)
-        ? linearTransitions(states).map((t) => ({ ...t, roles: keepRoles.get(t.to) ?? [] }))
+        ? linearTransitions(states).map((t) => {
+            const was = keep.get(t.to);
+            return {
+              ...t,
+              roles: was?.roles ?? [],
+              ...(was?.above ? { above: was.above } : {}),
+            };
+          })
         : m.transitions,
     });
   }
@@ -391,6 +481,22 @@ export function FlowEditor({
                     })
                   }
                 />
+                {roles.length > 0 && amountFields.length > 0 ? (
+                  <AboveEditor
+                    value={t.above}
+                    roles={roles}
+                    fields={amountFields}
+                    onChange={(above) =>
+                      edit({
+                        transitions: m.transitions.map((x, j) => {
+                          if (j !== i) return x;
+                          const { above: _drop, ...rest } = x;
+                          return above ? { ...rest, above } : rest;
+                        }),
+                      })
+                    }
+                  />
+                ) : null}
               </div>
               <button
                 type="button"

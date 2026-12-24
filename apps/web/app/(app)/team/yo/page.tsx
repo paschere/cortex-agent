@@ -1,5 +1,6 @@
 import { MyPayrollCard } from '@/components/payroll/MyPayrollCard';
 import { MyTimesheet } from '@/components/projects/MyTimesheet';
+import { MyDayCard } from '@/components/team/MyDayCard';
 import { MyWeek } from '@/components/team/MyWeek';
 import { companyModules } from '@/lib/modules/server';
 import { timesheetView } from '@/lib/projects/views';
@@ -10,7 +11,11 @@ import { buildPersonScreen } from '@/lib/team/screen';
 import { markableTrackers, periodFor, readPeriodKey } from '@/lib/team/shape';
 import {
   bogotaToday,
+  buildMyDay,
+  isCompanyManager,
+  jobFunctionProfile,
   listServiceProjects,
+  loadMyDayInput,
   projectPersonTimesheet,
   resolveStepFor,
 } from '@cortex/agent-tools';
@@ -19,6 +24,9 @@ import { logTimeAction } from '../../proyectos/actions';
 import { TEAM_ACTIONS } from '../team-actions';
 
 export const dynamic = 'force-dynamic';
+
+const MY_DAY_PROMPT =
+  'Ayúdame a ordenar mi día: mira lo mío de hoy, lo atrasado y lo que espera mi aprobación, y dime en qué orden lo hago.';
 
 const ASK_PROMPT =
   'Mira lo que tengo pendiente en el registro de trabajo (work.query) y ayúdame a ordenar mi semana: qué hago primero, qué puedo pedir que me ayuden y qué conviene avisar que se va a demorar.';
@@ -78,6 +86,25 @@ export default async function MyWeekPage({
     viewer.seesAll || (viewer.visibleIds?.size ?? 0) > 1
       ? hrefs.team({ periodo: periodKey, tipo: null })
       : null;
+  // «Mi día» (0261): según su función; la plata de la empresa sólo si administra.
+  // Si algo falla, la pantalla sigue sin la tarjeta.
+  const myDay = await (async () => {
+    try {
+      const manager = await isCompanyManager(db, user.id).catch(() => false);
+      const input = await loadMyDayInput(db, {
+        userId: user.id,
+        today,
+        firstName: user.name?.trim().split(/\s+/)[0] || null,
+        seesCompanyMoney: manager,
+      });
+      return {
+        day: buildMyDay(input),
+        functionLabel: input.jobFunction ? jobFunctionProfile(input.jobFunction).label : null,
+      };
+    } catch {
+      return null;
+    }
+  })();
   // Mis horas de la semana (0196), sólo con el módulo de proyectos prendido.
   const timesheet = (await companyModules(user.organization.id)).has('service_orders')
     ? await Promise.all([
@@ -93,6 +120,14 @@ export default async function MyWeekPage({
         askHref={hrefs.chat(ASK_PROMPT)}
         teamHref={teamHref}
       />
+      {myDay && (
+        <MyDayCard
+          title={myDay.day.title}
+          lines={myDay.day.lines}
+          functionLabel={myDay.functionLabel}
+          chatHref={hrefs.chat(MY_DAY_PROMPT)}
+        />
+      )}
       {/* 0194: su último pago y su saldo de vacaciones, sólo suyos. */}
       <MyPayrollCard organizationId={user.organization.id} userId={user.id} />
       {timesheet && (

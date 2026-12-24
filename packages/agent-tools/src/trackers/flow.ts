@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseNumber } from '../format/display';
 
 /**
  * FLUJOS POR ESTADO. Un campo de opciones («Estado») puede declarar un flujo:
@@ -37,14 +38,27 @@ export const flowRequirementSchema = z.object({
 });
 export type FlowRequirement = z.infer<typeof flowRequirementSchema>;
 
+export const flowAboveSchema = z.object({
+  field: z.string().regex(KEY_RE),
+  amount: z.number().finite().nonnegative(),
+  roles: z.array(z.string().regex(ROLE_RE)).min(1).max(8),
+});
+
 export const flowTransitionSchema = z.object({
   from: z.string().trim().min(1).max(80),
   to: z.string().trim().min(1).max(80),
   /** Roles de la app que pueden hacer este salto; vacío = cualquiera que edite la fila. */
   roles: z.array(z.string().regex(ROLE_RE)).max(8).optional(),
+  /**
+   * Umbral por monto: si el campo `field` de la fila vale MÁS que `amount`, el
+   * salto lo hacen `roles` de aquí en vez de los de arriba («más de $ 5.000.000
+   * lo aprueba el gerente»).
+   */
+  above: flowAboveSchema.optional(),
 });
 export type FlowTransitionInput = z.infer<typeof flowTransitionSchema>;
-export type FlowTransition = { from: string; to: string; roles: string[] };
+export type FlowAbove = z.infer<typeof flowAboveSchema>;
+export type FlowTransition = { from: string; to: string; roles: string[]; above?: FlowAbove };
 
 export const flowNotifySchema = z.object({
   /** Roles de la app a quienes llega el aviso por la campana. */
@@ -117,6 +131,7 @@ export function normalizeFlow(def: FlowDef): Flow {
       from: t.from,
       to: t.to,
       roles: t.roles ?? [],
+      ...(t.above ? { above: t.above } : {}),
     })),
     requirements: def.requirements ?? {},
     notify: def.notify ?? {},
@@ -160,6 +175,18 @@ export function flowProblems(
   for (const s of flow.states)
     if (!options.has(s)) out.push(`El estado «${s}» no es una opción de «${field.label}».`);
   const byKey = new Map(fields.map((f) => [f.key, f]));
+  for (const t of flow.transitions) {
+    if (!t.above) continue;
+    const target = byKey.get(t.above.field);
+    if (!target)
+      out.push(
+        `El umbral de «${t.from}» → «${t.to}» mira «${t.above.field}», que no es un campo de la tabla.`,
+      );
+    else if (target.type !== 'money' && target.type !== 'number')
+      out.push(
+        `El umbral de «${t.from}» → «${t.to}» necesita un campo de número o dinero; «${target.label}» no lo es.`,
+      );
+  }
   for (const [state, reqs] of Object.entries(flow.requirements))
     for (const r of reqs) {
       const target = byKey.get(r.field);
@@ -223,9 +250,24 @@ export function transitionAllowed(flow: Flow, from: string, to: string): FlowTra
   return flow.transitions.find((t) => t.from === from && t.to === to) ?? null;
 }
 
-function actorMay(t: FlowTransition, actor: FlowActor): boolean {
-  if (actor.admin || actor.unscoped || t.roles.length === 0) return true;
-  return t.roles.some((r) => actor.roles.includes(r));
+/**
+ * Quiénes hacen este salto PARA ESTA FILA: los del umbral si el monto lo pasa,
+ * los de siempre si no. Un monto que no se puede leer cuenta como «por encima»:
+ * en la duda, lo aprueba quien aprueba lo grande.
+ */
+export function rolesFor(t: FlowTransition, values: Record<string, unknown>): string[] {
+  if (!t.above) return t.roles;
+  const raw = values[t.above.field];
+  if (!isFilled(raw)) return t.roles;
+  const n = typeof raw === 'number' ? raw : parseNumber(raw);
+  if (n === null || !Number.isFinite(n) || n > t.above.amount) return t.above.roles;
+  return t.roles;
+}
+
+function actorMay(t: FlowTransition, actor: FlowActor, values: Record<string, unknown>): boolean {
+  const roles = rolesFor(t, values);
+  if (actor.admin || actor.unscoped || roles.length === 0) return true;
+  return roles.some((r) => actor.roles.includes(r));
 }
 
 function reqText(flow: Flow, fields: readonly FlowFieldLike[], miss: FlowRequirement[]): string {
@@ -282,12 +324,15 @@ export function checkTransition(input: {
         rule: 'not_allowed',
         message: `De «${from}» no se puede pasar a «${to}».`,
       };
-    if (!actorMay(t, actor))
+    if (!actorMay(t, actor, input.values)) {
+      const roles = rolesFor(t, input.values);
+      const big = roles !== t.roles && t.above;
       return {
         ok: false,
         rule: 'role',
-        message: `Tu rol no puede pasar de «${from}» a «${to}»${t.roles.length ? ` (lo hace: ${t.roles.join(', ')})` : ''}.`,
+        message: `Tu rol no puede pasar de «${from}» a «${to}»${roles.length ? ` (lo hace: ${roles.join(', ')}${big ? `, porque pasa de ${big.amount.toLocaleString('es-CO')}` : ''})` : ''}.`,
       };
+    }
   }
   const missing = missingRequirements(flow, to, input.values);
   if (missing.length)
@@ -371,11 +416,13 @@ export function buildFlowView(input: {
         ...(target?.options?.length ? { options: target.options } : {}),
       };
     });
-    const allowed = t ? actorMay(t, actor) : true;
+    const allowed = t ? actorMay(t, actor, input.values) : true;
     return {
       to,
       allowed,
-      ...(allowed ? {} : { reason: `Lo hace: ${t?.roles.join(', ') || 'otro rol'}` }),
+      ...(allowed
+        ? {}
+        : { reason: `Lo hace: ${(t ? rolesFor(t, input.values) : []).join(', ') || 'otro rol'}` }),
       requires,
     };
   });
@@ -422,6 +469,11 @@ export function describeFlow(
   const lines = [`Flujo de «${field.label}»: ${flow.states.join(' → ')}.`];
   const restricted = flow.transitions.filter((t) => t.roles.length);
   for (const t of restricted) lines.push(`«${t.from}» → «${t.to}»: sólo ${t.roles.join(', ')}.`);
+  for (const t of flow.transitions)
+    if (t.above)
+      lines.push(
+        `«${t.from}» → «${t.to}» con «${t.above.field}» por encima de ${t.above.amount.toLocaleString('es-CO')}: sólo ${t.above.roles.join(', ')}.`,
+      );
   for (const [state, reqs] of Object.entries(flow.requirements))
     lines.push(
       `Para entrar a «${state}»: ${reqs.map((r) => `${FLOW_REQUIREMENT_LABEL[r.kind].toLowerCase()} (${labelOf(r.field)})`).join(', ')}.`,

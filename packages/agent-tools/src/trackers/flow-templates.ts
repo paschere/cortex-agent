@@ -58,6 +58,8 @@ export interface WorkflowTemplate {
     Array<{ kind: 'field' | 'photo' | 'signature' | 'comment'; field: string }>
   >;
   fields: WorkflowTemplateField[];
+  /** El campo de plata que puede subir la aprobación a otro rol («más de X, el gerente»). */
+  amountField?: string;
   /** Cómo se pide desde WhatsApp. */
   whatsappExample: string;
 }
@@ -97,6 +99,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
       { key: 'motivo', label: 'Motivo del rechazo', type: 'text' },
       { key: 'foto_recibido', label: 'Foto de lo recibido', type: 'file', accept: 'image' },
     ],
+    amountField: 'valor',
     whatsappExample: 'registrar solicitud de compra: 3 cajas de guantes para bodega',
   },
   {
@@ -213,6 +216,7 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
       { key: 'soporte', label: 'Foto de la factura o recibo', type: 'file', accept: 'image' },
       { key: 'motivo', label: 'Motivo del rechazo', type: 'text' },
     ],
+    amountField: 'valor',
     whatsappExample: 'registrar gasto 45.000 almuerzo con cliente',
   },
   {
@@ -289,12 +293,29 @@ export function workflowTemplatesFor(f: JobFunction | null): WorkflowTemplate[] 
  * salidas laterales. Con `approverRole`, los pasos de aprobación quedan sólo
  * para ese rol de la app.
  */
-export function workflowFlow(t: WorkflowTemplate, opts: { approverRole?: string } = {}): FlowDef {
+export interface WorkflowOptions {
+  /** Rol de la app que aprueba (los pasos de `approvalSteps`). */
+  approverRole?: string;
+  /** Por encima de `aboveAmount` en `amountField`, aprueba este otro rol. */
+  seniorRole?: string;
+  aboveAmount?: number;
+}
+
+export function workflowFlow(t: WorkflowTemplate, opts: WorkflowOptions = {}): FlowDef {
   const side = new Set(t.sideStates ?? []);
   const main = t.states.filter((s) => !side.has(s));
   const approval = new Set(t.approvalSteps ?? []);
+  const senior =
+    t.amountField && opts.seniorRole && opts.aboveAmount !== undefined && opts.aboveAmount >= 0
+      ? { field: t.amountField, amount: opts.aboveAmount, roles: [opts.seniorRole] }
+      : null;
   const roles = (to: string) =>
-    opts.approverRole && approval.has(to) ? { roles: [opts.approverRole] } : {};
+    approval.has(to) && (opts.approverRole || senior)
+      ? {
+          ...(opts.approverRole ? { roles: [opts.approverRole] } : {}),
+          ...(senior ? { above: senior } : {}),
+        }
+      : {};
   const transitions: NonNullable<FlowDef['transitions']> = [];
   for (let i = 0; i + 1 < main.length; i++) {
     const to = main[i + 1] as string;
@@ -314,7 +335,7 @@ export function workflowFlow(t: WorkflowTemplate, opts: { approverRole?: string 
 /** Lo que se le pasa a `trackers.define` para armarla (con su tarjeta de aprobación). */
 export function workflowDefineInput(
   t: WorkflowTemplate,
-  opts: { approverRole?: string; slug?: string; name?: string } = {},
+  opts: WorkflowOptions & { slug?: string; name?: string } = {},
 ): { slug: string; name: string; fields: Array<WorkflowTemplateField & { flow?: FlowDef }> } {
   return {
     slug: opts.slug ?? t.slug,
@@ -330,7 +351,7 @@ export function workflowDefineInput(
 export const trackersWorkflowTemplates = registerTool({
   id: 'trackers.workflow_templates',
   description:
-    'List READY-MADE WORKFLOW TEMPLATES for everyday people processes — solicitud de compra, permisos y vacaciones, visita de campo (with GPS, photo and customer signature), caso de soporte, reembolso de gastos (with receipt photo), cotización a venta, novedad en la operación — each with its fields, states, side states (rechazada/perdida) and what must be filled to enter a state. Use it when someone wants to "organize", "control" or "llevar" one of these, or asks what processes Cortex can set up. Read-only: it returns, per template, the exact `define` input; to create it call trackers.define with that input (it asks for confirmation). Pass approverRole (an app role key such as "supervisor") only when the table lives in an app with roles, so approval steps are reserved to that role. Pass jobFunction to sort the ones for that kind of worker first.',
+    'List READY-MADE WORKFLOW TEMPLATES for everyday people processes — solicitud de compra, permisos y vacaciones, visita de campo (with GPS, photo and customer signature), caso de soporte, reembolso de gastos (with receipt photo), cotización a venta, novedad en la operación — each with its fields, states, side states (rechazada/perdida) and what must be filled to enter a state. Use it when someone wants to "organize", "control" or "llevar" one of these, or asks what processes Cortex can set up. Read-only: it returns, per template, the exact `define` input; to create it call trackers.define with that input (it asks for confirmation). Pass approverRole (an app role key such as "supervisor") only when the table lives in an app with roles, so approval steps are reserved to that role; add seniorRole + aboveAmount for «more than $ X is approved by the manager» (purchase requests and expense refunds). Pass jobFunction to sort the ones for that kind of worker first.',
   inputSchema: z.object({
     id: z.string().max(40).optional().describe('One template only.'),
     jobFunction: z
@@ -340,6 +361,14 @@ export const trackersWorkflowTemplates = registerTool({
       .string()
       .regex(/^[a-z][a-z0-9_]{1,31}$/)
       .optional(),
+    seniorRole: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]{1,31}$/)
+      .optional()
+      .describe(
+        'App role that approves when the amount is above aboveAmount (compras, reembolsos).',
+      ),
+    aboveAmount: z.number().finite().nonnegative().optional(),
   }),
   outputSchema: z.object({
     templates: z.array(
@@ -358,7 +387,11 @@ export const trackersWorkflowTemplates = registerTool({
     const list = input.id
       ? WORKFLOW_TEMPLATES.filter((t) => t.id === input.id)
       : workflowTemplatesFor(input.jobFunction ?? null);
-    const opts = input.approverRole ? { approverRole: input.approverRole } : {};
+    const opts: WorkflowOptions = {
+      ...(input.approverRole ? { approverRole: input.approverRole } : {}),
+      ...(input.seniorRole ? { seniorRole: input.seniorRole } : {}),
+      ...(input.aboveAmount !== undefined ? { aboveAmount: input.aboveAmount } : {}),
+    };
     return {
       templates: list.map((t) => ({
         id: t.id,

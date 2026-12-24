@@ -111,7 +111,12 @@ export const trackersSetFlow = registerTool({
     if (!states || states.length < 2)
       throw new ValidationError('Faltan los estados del flujo (mínimo 2).');
     let transitions: FlowTransition[] = input.transitions
-      ? input.transitions.map((t) => ({ from: t.from, to: t.to, roles: t.roles ?? [] }))
+      ? input.transitions.map((t) => ({
+          from: t.from,
+          to: t.to,
+          roles: t.roles ?? [],
+          ...(t.above ? { above: t.above } : {}),
+        }))
       : input.states || !current
         ? linearTransitions(states)
         : current.flow.transitions;

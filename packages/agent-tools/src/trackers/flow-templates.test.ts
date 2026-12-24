@@ -124,3 +124,35 @@ describe('plantillas de flujo', () => {
     expect(out.templates[0]?.define.slug).toBe('permisos');
   });
 });
+
+describe('umbral en las plantillas', () => {
+  it('la compra grande la aprueba el gerente', () => {
+    const t = workflowTemplateById('solicitud_compra');
+    if (!t) throw new Error('falta la plantilla');
+    const input = workflowDefineInput(t, {
+      approverRole: 'supervisor',
+      seniorRole: 'gerente',
+      aboveAmount: 5_000_000,
+    });
+    const field = input.fields.find((f) => f.key === 'estado');
+    const flow = normalizeFlow(flowSchema.parse(field?.flow));
+    expect(flowProblems(field as never, flow, input.fields as never)).toEqual([]);
+    const base = {
+      flow,
+      field: field as never,
+      fields: input.fields as never,
+      from: 'Solicitada',
+      to: 'Aprobada',
+    };
+    const sup = { roles: ['supervisor'], admin: false };
+    expect(checkTransition({ ...base, values: { valor: 1_000_000 }, actor: sup }).ok).toBe(true);
+    expect(checkTransition({ ...base, values: { valor: 9_000_000 }, actor: sup }).ok).toBe(false);
+    expect(
+      checkTransition({
+        ...base,
+        values: { valor: 9_000_000 },
+        actor: { roles: ['gerente'], admin: false },
+      }).ok,
+    ).toBe(true);
+  });
+});

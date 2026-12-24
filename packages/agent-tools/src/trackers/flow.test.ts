@@ -272,3 +272,73 @@ describe('guardFlowWrite (servidor)', () => {
     expect(flowOf([FIELDS[0]])).toBeNull();
   });
 });
+
+describe('umbral por monto', () => {
+  const fields = [
+    { key: 'estado', label: 'Estado', type: 'select', options: ['Solicitada', 'Aprobada'] },
+    { key: 'valor', label: 'Valor', type: 'money' },
+    { key: 'nota', label: 'Nota', type: 'text' },
+  ];
+  const def = {
+    states: ['Solicitada', 'Aprobada'],
+    transitions: [
+      {
+        from: 'Solicitada',
+        to: 'Aprobada',
+        roles: ['supervisor'],
+        above: { field: 'valor', amount: 5_000_000, roles: ['gerente'] },
+      },
+    ],
+  };
+  const flow = normalizeFlow(flowSchema.parse(def));
+  const check = (valor: unknown, roles: string[]) =>
+    checkTransition({
+      flow,
+      field: fields[0] as never,
+      fields: fields as never,
+      from: 'Solicitada',
+      to: 'Aprobada',
+      values: { valor },
+      actor: { roles, admin: false },
+    });
+
+  it('por debajo lo aprueba el supervisor', () => {
+    expect(check(4_000_000, ['supervisor']).ok).toBe(true);
+    expect(check(5_000_000, ['supervisor']).ok).toBe(true);
+  });
+  it('por encima sólo el gerente, y el mensaje dice por qué', () => {
+    const r = check(8_000_000, ['supervisor']);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('gerente');
+    expect(r.message).toContain('5.000.000');
+    expect(check(8_000_000, ['gerente']).ok).toBe(true);
+  });
+  it('un monto escrito como texto también cuenta', () => {
+    expect(check('8.000.000', ['supervisor']).ok).toBe(false);
+  });
+  it('el botón dice quién lo hace', () => {
+    const view = buildFlowView({
+      flow,
+      field: fields[0] as never,
+      fields: fields as never,
+      current: 'Solicitada',
+      values: { valor: 9_000_000 },
+      actor: { roles: ['supervisor'], admin: false },
+      writable: true,
+    });
+    expect(view.next[0]).toMatchObject({ allowed: false, reason: 'Lo hace: gerente' });
+  });
+  it('flowProblems pide un campo de número o dinero', () => {
+    const bad = normalizeFlow(
+      flowSchema.parse({
+        ...def,
+        transitions: [
+          { ...def.transitions[0], above: { field: 'nota', amount: 1, roles: ['gerente'] } },
+        ],
+      }),
+    );
+    expect(flowProblems(fields[0] as never, bad, fields as never).join(' ')).toContain(
+      'número o dinero',
+    );
+  });
+});
