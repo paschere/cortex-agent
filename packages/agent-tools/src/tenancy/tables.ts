@@ -875,6 +875,8 @@ export const TABLE_TENANCY: Readonly<Record<string, TableTenancy>> = {
   ),
   // Constancia de la salida de un miembro; la fila es de la empresa.
   member_offboarding_events: tenant(),
+  // A qué se dedica cada persona (0261): sólo cambia «mi día» y el menú de WhatsApp.
+  member_job_functions: tenant(),
   ba_member: shared('Which people belong to which workspace. This table IS the tenancy graph.'),
   ba_invitation: shared(
     'Pending invitations. Carries its own organizationId and is only ever read through better-auth, which checks the inviter belongs to it.',
