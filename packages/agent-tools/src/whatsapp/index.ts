@@ -100,3 +100,27 @@ export * from './customer';
 
 // Mensajes de Cortex a grupos que la empresa habilitó (0213): enviar con topes y leer las respuestas.
 export * from './group-send';
+
+// Comandos cortos para quien trabaja desde el teléfono: menú, mi día,
+// pendientes con código, aprobar/rechazar y registrar. Ver commands.ts.
+export {
+  APPROVAL_CODE_ALPHABET,
+  APPROVAL_CODE_LENGTH,
+  WHATSAPP_PENDING_MAX,
+  approvalCode,
+  codeDecisions,
+  findByCode,
+  parseWhatsappCommand,
+  registerPrompt,
+  renderMenu,
+  renderPendingList,
+  runWhatsappCommand,
+} from './commands';
+export type {
+  CodedDecision,
+  CommandContext,
+  CommandDeps,
+  CommandOutcome,
+  PendingDecision,
+  WhatsappCommand,
+} from './commands';

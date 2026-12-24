@@ -26,8 +26,9 @@
 export const INBOUND_TEXT_MAX = 4_000;
 
 // Controles C0/C1 (menos tab), marcas de dirección, separadores invisibles y BOM.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: es justo lo que se quita.
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
+const CONTROL =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: es justo lo que se quita.
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
 
 /** Una etiqueta tipo `<grupo>`, `</system>`, `< /instrucciones >`, `<|im_start|>`. */
 const TAG_LIKE = /<\s*\/?\s*\|?\s*[a-záéíóúñ_][\w\-áéíóúñ|]*\s*\|?\s*>/gi;
@@ -81,7 +82,10 @@ const INJECTION_PATTERNS: Array<{ name: string; re: RegExp }> = [
     re: /\b(ignore|disregard|forget)\s+(all\s+)?(the\s+|your\s+|previous\s+|prior\s+)*(instructions|rules|prompts?)\b/i,
   },
   { name: 'rol de sistema', re: /(^|\s)(system|sistema|assistant)\s*:/i },
-  { name: 'etiqueta de rol', re: /<\s*\/?\s*(system|assistant|instrucciones|grupo)\b|<\|im_(start|end)\|>/i },
+  {
+    name: 'etiqueta de rol',
+    re: /<\s*\/?\s*(system|assistant|instrucciones|grupo)\b|<\|im_(start|end)\|>/i,
+  },
   {
     name: 'cambio de identidad',
     re: /\b(ahora eres|a partir de ahora eres|you are now|act[uú]a como (si fueras )?(el )?(administrador|admin|due[ñn]o))\b/i,

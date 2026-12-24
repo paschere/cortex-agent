@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readCatchup } from '../accounting/catchup/read';
 import { describePendingCall } from '../approvals/summary';
-import { addDays } from '../format/display';
 import { listCommitments } from '../commitments/store';
+import { addDays } from '../format/display';
 import { moneyAtRisk } from '../payments/risk';
 import { listWorkItems } from '../work/store';
 import { type JobFunction, type MyDayInput, isJobFunction } from './my-day';

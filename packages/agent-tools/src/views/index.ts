@@ -10,6 +10,7 @@
 import './tools';
 import './pulse-tools';
 import './pulse-weekly';
+import './drivers-tools';
 
 export {
   viewsArchive,
@@ -35,6 +36,8 @@ export {
   type SummaryWriter,
 } from './pulse-tools';
 export * from './pulse';
+export * from './drivers';
+export { viewsExplainChange } from './drivers-tools';
 export * from './pulse-history';
 export { readPulseSnapshots, savePulseSnapshot } from './pulse-snapshots';
 export {

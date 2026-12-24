@@ -4,10 +4,13 @@ import { tryWhatsappTask } from '@/lib/task-intake/whatsapp';
 import { readWaitingNotice } from '@/lib/waiting';
 import { briefingLetter, waitingQuestion, whatsappBriefingGate } from '@/lib/waiting-shape';
 import { authorizeBridgeSession } from '@/lib/whatsapp/bridge';
+import { tryWhatsappCommand } from '@/lib/whatsapp/commands';
 import { answerCustomer } from '@/lib/whatsapp/customer';
 import { humanDelayMs, toWhatsappText } from '@/lib/whatsapp/format';
 import {
   UNKNOWN_SENDER_REPLY,
+  clampInboundText,
+  injectionNote,
   isGroupJid,
   normalizePhone,
   recordUnknownSender,
@@ -90,7 +93,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const body = (await req.json().catch(() => ({}))) as IncomingDm;
   const jid = (body.jid ?? '').trim();
-  const text = (body.text ?? '').trim();
+  // Con tope y sin invisibles: nadie escribe 65 mil caracteres a mano, y lo
+  // que sí llega así es un pegado que no tiene por qué ir entero al modelo.
+  const text = clampInboundText(body.text ?? '').text;
 
   // A group message never reaches this route. Groups are archived, not
   // answered: Cortex is a silent member of them, and a bot that starts talking
@@ -183,47 +188,75 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ reply: EMPTY_REPLY, delayMs: humanDelayMs(EMPTY_REPLY.length) });
   }
 
+  // ── COMANDOS CORTOS (0261) ─────────────────────────────────────────────
+  // «menú», «mi día», «pendientes», «aprobar K7QX», «registrar …»: quien vive
+  // en el teléfono trabaja desde aquí. Los reconoce código, no el modelo, y
+  // aprobar va por el mismo camino que el botón de la web. «registrar …» no se
+  // contesta aquí: sigue al agente con una instrucción fija.
+  let commandText: string | null = null;
+  {
+    const command = await tryWhatsappCommand({
+      organizationId: sender.organizationId,
+      userId: sender.userId,
+      firstName: (sender.displayName ?? body.pushName ?? '').trim().split(/\s+/)[0] || null,
+      text,
+    });
+    if (command.handled) {
+      const reply = toWhatsappText(command.reply);
+      return NextResponse.json({
+        reply,
+        delayMs: humanDelayMs(reply.length),
+        reason: command.reason,
+      });
+    }
+    if (command.userText !== text) commandText = command.userText;
+  }
+
   // ── TAREAS POR WHATSAPP (0226) ───────────────────────────────────────────
   // «Cortex, …» (o la palabra que la persona eligió) de un número ya vinculado
   // y que lo encendió en Ajustes abre una tarea en segundo plano y contesta,
   // en este mismo chat abierto, con un acuse corto y el enlace. Sin disparador
   // —o sin haberlo encendido— el mensaje sigue su camino de siempre.
-  try {
-    const started = await tryWhatsappTask({
-      organizationId: sender.organizationId,
-      bridgeOrganizationId: auth.caller.organizationId,
-      userId: sender.userId,
-      displayName: sender.displayName ?? body.pushName?.trim() ?? null,
-      phone,
-      text,
-      messageId: body.messageId?.trim() || null,
-    });
-    if (started) {
-      const ack = started.reply ? toWhatsappText(started.reply) : null;
-      return NextResponse.json({
-        reply: ack,
-        ...(ack ? { delayMs: humanDelayMs(ack.length) } : {}),
-        reason: 'task started',
+  if (!commandText) {
+    try {
+      const started = await tryWhatsappTask({
+        organizationId: sender.organizationId,
+        bridgeOrganizationId: auth.caller.organizationId,
+        userId: sender.userId,
+        displayName: sender.displayName ?? body.pushName?.trim() ?? null,
+        phone,
+        text,
+        messageId: body.messageId?.trim() || null,
       });
+      if (started) {
+        const ack = started.reply ? toWhatsappText(started.reply) : null;
+        return NextResponse.json({
+          reply: ack,
+          ...(ack ? { delayMs: humanDelayMs(ack.length) } : {}),
+          reason: 'task started',
+        });
+      }
+    } catch (err) {
+      logger.warn(`whatsapp: task trigger skipped — ${(err as Error).message ?? 'unknown'}`);
     }
-  } catch (err) {
-    logger.warn(`whatsapp: task trigger skipped — ${(err as Error).message ?? 'unknown'}`);
   }
 
-  let userText = text;
-  try {
-    const waiting = await readWaitingNotice(sender.organizationId, sender.userId);
-    const gate = whatsappBriefingGate(text, waiting);
-    if (gate === 'brief') {
-      const letter = briefingLetter(waiting);
-      if (letter) {
-        return NextResponse.json({ reply: letter, delayMs: humanDelayMs(letter.length) });
+  let userText = commandText ?? text;
+  if (!commandText) {
+    try {
+      const waiting = await readWaitingNotice(sender.organizationId, sender.userId);
+      const gate = whatsappBriefingGate(text, waiting);
+      if (gate === 'brief') {
+        const letter = briefingLetter(waiting);
+        if (letter) {
+          return NextResponse.json({ reply: letter, delayMs: humanDelayMs(letter.length) });
+        }
+      } else if (gate === 'yes') {
+        userText = waiting.lead?.ask ?? waitingQuestion(waiting.queues);
       }
-    } else if (gate === 'yes') {
-      userText = waiting.lead?.ask ?? waitingQuestion(waiting.queues);
+    } catch (err) {
+      logger.warn(`whatsapp: briefing skipped — ${(err as Error).message ?? 'unknown'}`);
     }
-  } catch (err) {
-    logger.warn(`whatsapp: briefing skipped — ${(err as Error).message ?? 'unknown'}`);
   }
 
   try {
@@ -246,8 +279,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       userText,
       surfaceKey: 'whatsapp',
       titlePrefix: 'WhatsApp',
-      surfaceNote:
-        'You are answering on WhatsApp, in a 1:1 chat with one person, on their phone. Keep it to a few short lines: no headings, no tables, no bullet lists unless they are genuinely a list of three or four things. WhatsApp renders *bold* and _italic_ and nothing else. If an action needs their approval you cannot show them a button here — say in one sentence what you were about to do and that the approval request has been sent to them, and stop.',
+      surfaceNote: [
+        'You are answering on WhatsApp, in a 1:1 chat with one person, on their phone. Keep it to a few short lines: no headings, no tables, no bullet lists unless they are genuinely a list of three or four things. WhatsApp renders *bold* and _italic_ and nothing else. If an action needs their approval you cannot show them a button here — say in one sentence what you were about to do, and that they can write *pendientes* to see it with a code and approve it from this chat, and stop.',
+        injectionNote(text),
+      ]
+        .filter(Boolean)
+        .join(' '),
     });
 
     const reply = toWhatsappText(delivery.publicText);

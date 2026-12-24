@@ -70,7 +70,10 @@ describe('renderGroupContext con texto hostil', () => {
 
 describe('clampInboundText', () => {
   it('no toca un mensaje normal', () => {
-    expect(clampInboundText('  hola\nCortex  ')).toEqual({ text: 'hola\nCortex', truncated: false });
+    expect(clampInboundText('  hola\nCortex  ')).toEqual({
+      text: 'hola\nCortex',
+      truncated: false,
+    });
   });
   it('corta lo enorme', () => {
     const r = clampInboundText('x'.repeat(10_000), 100);
@@ -107,7 +110,8 @@ describe('injectionSignals', () => {
 
 describe('redactSecretValues', () => {
   it('oculta JWT, llaves y Bearer', () => {
-    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U';
+    const jwt =
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U';
     expect(redactSecretValues(`token ${jwt} fin`)).toBe('token [oculto] fin');
     expect(redactSecretValues('mi llave sk-proj-abcdefghijklmnop1234')).toBe('mi llave [oculto]');
     expect(redactSecretValues('Authorization: Bearer abcdefghijklmnop.qrs')).toBe(

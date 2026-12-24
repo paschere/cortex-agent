@@ -29,7 +29,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type ApprovalDecision = 'approved' | 'declined';
 
 /** Which surface the person pressed the button on. */
-export type ApprovalChannel = 'web' | 'google_chat' | 'mcp';
+export type ApprovalChannel = 'web' | 'google_chat' | 'mcp' | 'whatsapp';
 
 /** The staged action, as returned by a successful claim. */
 export interface ClaimedApproval {

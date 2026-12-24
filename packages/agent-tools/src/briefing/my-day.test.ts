@@ -99,7 +99,12 @@ describe('buildMyDay', () => {
     };
     const hidden = buildMyDay({ ...base, jobFunction: 'contable', ...money });
     expect(hidden.lines).toEqual([]);
-    const shown = buildMyDay({ ...base, jobFunction: 'contable', seesCompanyMoney: true, ...money });
+    const shown = buildMyDay({
+      ...base,
+      jobFunction: 'contable',
+      seesCompanyMoney: true,
+      ...money,
+    });
     expect(shown.lines[0]).toBe(
       'Para tener los libros al día faltan 2 pasos; el primero: Categoriza 14 movimientos de noviembre.',
     );
@@ -149,7 +154,9 @@ describe('buildMyDay', () => {
     });
     expect(d.lines.length).toBe(MY_DAY_MAX_LINES);
     expect(d.topics).toBe(6);
-    expect(d.lines[0]).toBe('Te esperan 2 aprobaciones, entre ellas «Pagar a Proveedor X» y «Enviar correo».');
+    expect(d.lines[0]).toBe(
+      'Te esperan 2 aprobaciones, entre ellas «Pagar a Proveedor X» y «Enviar correo».',
+    );
   });
 
   it('un compromiso lejano no cuenta como de estos días', () => {

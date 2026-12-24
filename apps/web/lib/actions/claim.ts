@@ -55,17 +55,15 @@ export interface ActionStoreOptions {
   reason?: string;
 }
 
-export function supabaseActionStore(
-  db: SupabaseClient,
-  opts: ActionStoreOptions,
-): ApprovalStore {
+export function supabaseActionStore(db: SupabaseClient, opts: ActionStoreOptions): ApprovalStore {
   return {
     async claim(input) {
       const row = await claimAction(db, {
         id: input.id,
         userId: input.userId,
         decision: input.decision === 'approved' ? 'approved' : 'dismissed',
-        via: input.via === 'google_chat' ? 'chat' : input.via,
+        // `actions.decided_via` (0077) sólo conoce web | chat | mcp: un chat es un chat.
+        via: input.via === 'google_chat' || input.via === 'whatsapp' ? 'chat' : input.via,
         contentHash: opts.contentHash,
         reason: opts.reason,
         now: input.now,

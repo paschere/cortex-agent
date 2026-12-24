@@ -65,7 +65,13 @@ export const JOB_FUNCTION_PROFILES: Record<JobFunction, JobFunctionProfile> = {
     label: 'Operaciones',
     who: 'Planta, bodega, despachos, producción: mueve los registros de un paso al siguiente.',
     order: ['flow', 'overdue_work', 'today_work', 'approvals', 'internal', 'followups'],
-    work: { one: 'tarea', many: 'tareas', lateOne: 'tarea atrasada', lateMany: 'tareas atrasadas', oldest: 'la más vieja' },
+    work: {
+      one: 'tarea',
+      many: 'tareas',
+      lateOne: 'tarea atrasada',
+      lateMany: 'tareas atrasadas',
+      oldest: 'la más vieja',
+    },
     quickCommands: ['pendientes', 'registrar novedad …'],
   },
   comercial: {
@@ -73,7 +79,13 @@ export const JOB_FUNCTION_PROFILES: Record<JobFunction, JobFunctionProfile> = {
     label: 'Comercial',
     who: 'Ventas y cuentas: vive de los seguimientos con clientes.',
     order: ['followups', 'receivables', 'approvals', 'overdue_work', 'today_work', 'flow'],
-    work: { one: 'tarea', many: 'tareas', lateOne: 'tarea atrasada', lateMany: 'tareas atrasadas', oldest: 'la más vieja' },
+    work: {
+      one: 'tarea',
+      many: 'tareas',
+      lateOne: 'tarea atrasada',
+      lateMany: 'tareas atrasadas',
+      oldest: 'la más vieja',
+    },
     quickCommands: ['pendientes', 'registrar visita a …', 'registrar cotización …'],
   },
   soporte: {
@@ -81,7 +93,13 @@ export const JOB_FUNCTION_PROFILES: Record<JobFunction, JobFunctionProfile> = {
     label: 'Soporte',
     who: 'Atención a clientes y casos: le importa que nada se pase de tiempo.',
     order: ['overdue_work', 'today_work', 'flow', 'followups', 'approvals', 'internal'],
-    work: { one: 'caso', many: 'casos', lateOne: 'caso atrasado', lateMany: 'casos atrasados', oldest: 'el más viejo' },
+    work: {
+      one: 'caso',
+      many: 'casos',
+      lateOne: 'caso atrasado',
+      lateMany: 'casos atrasados',
+      oldest: 'el más viejo',
+    },
     quickCommands: ['pendientes', 'registrar caso …'],
   },
   contable: {
@@ -89,7 +107,13 @@ export const JOB_FUNCTION_PROFILES: Record<JobFunction, JobFunctionProfile> = {
     label: 'Contabilidad',
     who: 'Auxiliar o analista contable: causaciones, conciliaciones, cartera y vencimientos.',
     order: ['catchup', 'receivables', 'approvals', 'overdue_work', 'today_work', 'followups'],
-    work: { one: 'tarea', many: 'tareas', lateOne: 'tarea atrasada', lateMany: 'tareas atrasadas', oldest: 'la más vieja' },
+    work: {
+      one: 'tarea',
+      many: 'tareas',
+      lateOne: 'tarea atrasada',
+      lateMany: 'tareas atrasadas',
+      oldest: 'la más vieja',
+    },
     quickCommands: ['pendientes', 'registrar gasto …'],
   },
   campo: {
@@ -111,7 +135,13 @@ export const JOB_FUNCTION_PROFILES: Record<JobFunction, JobFunctionProfile> = {
     label: 'General',
     who: 'Sin función particular: el resumen de siempre.',
     order: ['approvals', 'overdue_work', 'today_work', 'followups', 'internal', 'flow'],
-    work: { one: 'tarea', many: 'tareas', lateOne: 'tarea atrasada', lateMany: 'tareas atrasadas', oldest: 'la más vieja' },
+    work: {
+      one: 'tarea',
+      many: 'tareas',
+      lateOne: 'tarea atrasada',
+      lateMany: 'tareas atrasadas',
+      oldest: 'la más vieja',
+    },
     quickCommands: ['pendientes', 'registrar …'],
   },
 };
@@ -230,7 +260,9 @@ export function buildMyDay(input: MyDayInput): MyDay {
       if (!flow.length) return null;
       const first = flow[0] as MyDayFlowStep;
       const stuck =
-        first.sinceDays >= 1 ? `; el más quieto, ${clip(first.record, 50)}, lleva ${plural(first.sinceDays, 'día')} en «${clip(first.state, 40)}»` : '';
+        first.sinceDays >= 1
+          ? `; el más quieto, ${clip(first.record, 50)}, lleva ${plural(first.sinceDays, 'día')} en «${clip(first.state, 40)}»`
+          : '';
       return `${flow.length === 1 ? 'Hay 1 registro esperando' : `Hay ${flow.length} registros esperando`} que lo pases al siguiente paso${stuck}.`;
     },
     overdue_work: () => {
