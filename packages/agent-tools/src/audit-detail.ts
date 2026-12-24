@@ -10,12 +10,15 @@
  * Reglas, todas para que el rastro no se convierta en un segundo almacén de
  * datos sensibles:
  *   · claves que parecen secretos se tapan, sea cual sea su valor;
+ *   · valores que parecen secretos (JWT, llaves `sk-…`, tarjetas) también;
  *   · las cadenas largas se recortan (un correo no se guarda entero);
  *   · profundidad, ancho y tamaño total tienen tope;
  *   · `markdown` (el texto para el modelo) no se guarda.
  * El estado de ANTES es la excepción: se guarda entero o no se guarda, porque
  * restaurar un valor recortado sería corromper el dato.
  */
+
+import { redactSecretValues } from './security/untrusted';
 
 const SECRET_KEY =
   /pass(word|wd)?|secret|token|api[_-]?key|authorization|credential|cookie|private[_-]?key|cvv|signature|bearer/i;
@@ -33,8 +36,11 @@ export const REDACTED = '[oculto]';
 export function sanitizeForAudit(value: unknown, depth = 0): unknown {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string') {
-    if (value.length > MAX_STRING) return `${value.slice(0, MAX_STRING)}…`;
-    return value;
+    // Un token pegado en un campo «nota» también se oculta: se mira el valor,
+    // no sólo el nombre de la llave.
+    const safe = redactSecretValues(value, REDACTED);
+    if (safe.length > MAX_STRING) return `${safe.slice(0, MAX_STRING)}…`;
+    return safe;
   }
   if (typeof value === 'number' || typeof value === 'boolean') return value;
   if (depth >= MAX_DEPTH) return '[…]';

@@ -201,6 +201,10 @@ export function evaluateActionPolicy(
  * cadenas: si una regla tiene sentido es asunto del motor, que ahí falla
  * cerrado, y prevalidar aquí serían dos parsers que mantener de acuerdo.
  */
+/** Reglas por lista (deny o allow) y largo de cada expresión. */
+export const ACTION_POLICY_MAX_RULES = 50;
+export const ACTION_POLICY_MAX_RULE_CHARS = 500;
+
 export function parseActionPolicy(
   input: unknown,
 ): { ok: true; policy: ActionPolicy } | { ok: false; error: string } {
@@ -220,6 +224,18 @@ export function parseActionPolicy(
     if (value === undefined) continue; // deny ausente = []; allow ausente = ["true"]
     if (!Array.isArray(value) || value.some((v) => typeof v !== 'string' || v.trim() === '')) {
       return { ok: false, error: `${key} must be an array of non-empty CEL expression strings.` };
+    }
+    // Topes: una política es para leerla de una mirada, y cada expresión se
+    // evalúa en CADA llamada a una herramienta.
+    if (value.length > ACTION_POLICY_MAX_RULES) {
+      return { ok: false, error: `${key} admite como mucho ${ACTION_POLICY_MAX_RULES} reglas.` };
+    }
+    const long = (value as string[]).find((v) => v.length > ACTION_POLICY_MAX_RULE_CHARS);
+    if (long !== undefined) {
+      return {
+        ok: false,
+        error: `Cada regla admite como mucho ${ACTION_POLICY_MAX_RULE_CHARS} caracteres; una de ${key} tiene ${long.length}.`,
+      };
     }
     lists[key] = [...(value as string[])];
   }

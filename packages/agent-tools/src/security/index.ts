@@ -10,6 +10,20 @@ export {
   securitySetActionPolicy,
 } from './tools';
 
+// Texto ajeno: neutralizar antes de meterlo en un bloque, tope de largo, señales
+// de inyección y valores que parecen secretos. Ver untrusted.ts.
+export {
+  INBOUND_TEXT_MAX,
+  type ClampedText,
+  clampInboundText,
+  injectionNote,
+  injectionSignals,
+  luhnValid,
+  neutralizeQuoted,
+  neutralizeUntrusted,
+  redactSecretValues,
+} from './untrusted';
+
 // La política CEL por tenant (portada de OpenBot): reglas deny/allow encima de
 // la matriz de riesgo, con dry-run. Ver action-policy.ts.
 export { evaluateActionPolicy, parseActionPolicy } from './action-policy';
