@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
     teamId: string | null;
     teamName: string | null;
     jobFunction?: string | null;
+    phone?: string | null;
   },
 }));
 
@@ -44,6 +45,10 @@ vi.mock('../auth', () => ({
       }
       if (sql.includes('from public.invitation_details d')) {
         return { rows: state.detailsRow ? [state.detailsRow] : [] };
+      }
+      if (sql.includes('insert into public.whatsapp_links')) {
+        state.applied.push(['link', ...params]);
+        return { rows: [] };
       }
       if (sql.includes('insert into public.member_job_functions')) {
         state.applied.push(['function', ...params]);
@@ -180,7 +185,17 @@ describe('inviteEmails', () => {
       'team-1',
       'acc-1',
       null,
+      null,
     ]);
+  });
+
+  it('invitar por WhatsApp guarda el celular con la invitación', async () => {
+    await inviteEmails({
+      ...base,
+      emails: ['573001112233@celular.cortex.invalid'],
+      phones: { '573001112233@celular.cortex.invalid': '573001112233' },
+    });
+    expect(state.saved[0]?.[7]).toBe('573001112233');
   });
 
   it('la función viaja con la invitación, y sola ya basta para guardarla', async () => {
@@ -207,7 +222,10 @@ describe('cleanDetails', () => {
       position: 'x'.repeat(80),
       teamId: null,
       jobFunction: null,
+      phone: null,
     });
+    // Un celular mal escrito no viaja.
+    expect(cleanDetails({ phone: '12' }).phone).toBeNull();
     // Una función que no existe no se guarda.
     expect(cleanDetails({ jobFunction: 'jefe' as never }).jobFunction).toBeNull();
   });
@@ -229,6 +247,22 @@ describe('applyInvitationDetails', () => {
     state.detailsRow = { position: null, teamId: null, teamName: null, jobFunction: 'comercial' };
     await applyInvitationDetails(input);
     expect(state.applied[0]).toEqual(['function', 'org-1', 'dir-1', 'comercial']);
+  });
+
+  it('al aceptar, vincula el celular que el administrador puso al invitar', async () => {
+    state.detailsRow = {
+      position: null,
+      teamId: null,
+      teamName: null,
+      jobFunction: null,
+      phone: '573001112233',
+    };
+    await applyInvitationDetails(input);
+    expect(state.applied.find((a) => a[0] === 'link')?.slice(1, 4)).toEqual([
+      '573001112233',
+      'org-1',
+      'dir-1',
+    ]);
   });
 
   it('no hace nada si ya se aplicó o no hay detalles', async () => {

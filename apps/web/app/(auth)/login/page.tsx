@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
 import { authErrorMessage } from '@/lib/auth-error-message';
 import { safeNextPath } from '@/lib/invite-landing';
+import { loginIdentifier } from '@/lib/team/phone-identity';
 import { FileCheck2, Repeat2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -90,8 +91,9 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading('email');
     setErr(null);
+    // Quien entró invitado por WhatsApp escribe su celular (0265).
     const { error } = await authClient.signIn.email({
-      email,
+      email: loginIdentifier(email),
       password,
       callbackURL: nextUrl(),
     });
@@ -99,7 +101,7 @@ export default function LoginPage() {
       setErr(
         authErrorMessage(
           error,
-          'Ese correo y esa contraseña no coinciden con ninguna cuenta. Revísalos e inténtalo de nuevo.',
+          'Ese correo (o celular) y esa contraseña no coinciden con ninguna cuenta. Revísalos e inténtalo de nuevo.',
         ),
       );
       setLoading(null);
@@ -117,12 +119,13 @@ export default function LoginPage() {
 
         <form onSubmit={signInEmail} className="space-y-3">
           <AuthField
-            label="Correo"
+            label="Correo o celular"
             mono
-            type="email"
+            type="text"
+            inputMode="email"
             required
-            autoComplete="email"
-            placeholder="tu@empresa.com"
+            autoComplete="username"
+            placeholder="tu@empresa.com o 300 111 2233"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />

@@ -16,6 +16,7 @@ import {
 import { currentInvitationMessage, markInvitationEmailed } from './team/invitation-context';
 import { renderInvitationEmail } from './team/invitation-email';
 import { INVITATION_TTL_SECONDS } from './team/invitation-roles';
+import { isPhoneEmail } from './team/phone-identity';
 import { WORKSPACE_LIMIT } from './workspace-limits';
 
 /**
@@ -479,6 +480,12 @@ export const auth = betterAuth({
       invitationExpiresIn: INVITATION_TTL_SECONDS,
       sendInvitationEmail: async (data) => {
         const inviteUrl = `${baseURL}/accept-invitation/${data.id}`;
+        // Invitado por WhatsApp (0265): su «correo» es sintético y no existe.
+        // No se manda nada; el enlace lo comparte quien invita desde su WhatsApp.
+        if (isPhoneEmail(data.email)) {
+          markInvitationEmailed(false);
+          return;
+        }
         // En español y con marca (lib/team/invitation-email.ts). El mensaje
         // personal llega por el contexto asíncrono porque este gancho corre
         // antes de que exista el id al que se guardaría; ver invitation-context.

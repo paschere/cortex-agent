@@ -1,3 +1,4 @@
+import { InviteByPhone, InviteChooser } from '@/components/team/InviteByPhone';
 import { InviteTeam } from '@/components/team/InviteTeam';
 import { CompanyLaunch } from '@/components/ui/company-launch';
 import { readFirstRunFacts } from '@/lib/first-run/read';
@@ -74,13 +75,24 @@ export default async function OnboardingPage({
                 const { plan, contractedSeats } = await readWorkspacePlan(db);
                 const seats = await readSeats(db, user.organization.id, plan, contractedSeats);
                 return (
-                  <InviteTeam
-                    seatsUsed={seats.used}
-                    seatsMaximum={seats.maximum}
-                    perSeatAnswers={plan.perSeat.answers}
-                    priceCopPerSeat={plan.priceCopPerSeat}
-                    canInvite
-                    jobFunctions={JOB_FUNCTION_OPTIONS}
+                  <InviteChooser
+                    email={
+                      <InviteTeam
+                        seatsUsed={seats.used}
+                        seatsMaximum={seats.maximum}
+                        perSeatAnswers={plan.perSeat.answers}
+                        priceCopPerSeat={plan.priceCopPerSeat}
+                        canInvite
+                        jobFunctions={JOB_FUNCTION_OPTIONS}
+                      />
+                    }
+                    phone={
+                      <InviteByPhone
+                        jobFunctions={JOB_FUNCTION_OPTIONS}
+                        inviterName={user.name?.trim() || user.email}
+                        companyName={user.organization.name}
+                      />
+                    }
                   />
                 );
               } catch {

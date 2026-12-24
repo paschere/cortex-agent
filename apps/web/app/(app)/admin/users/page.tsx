@@ -1,3 +1,4 @@
+import { InviteByPhone, InviteChooser } from '@/components/team/InviteByPhone';
 import { InviteTeam } from '@/components/team/InviteTeam';
 import { PendingInvitations } from '@/components/team/PendingInvitations';
 import { RoleMatrix } from '@/components/team/RoleMatrix';
@@ -303,15 +304,30 @@ export default async function UsersPage() {
       <Panel className="mb-5">
         <PanelHead title="Invitar a alguien" icon={<UserPlus className="h-4 w-4" />} />
         <div className="px-5 pb-5 pt-3">
-          <InviteTeam
-            seatsUsed={seats.used}
-            seatsMaximum={seats.maximum}
-            perSeatAnswers={plan.perSeat.answers}
-            priceCopPerSeat={plan.priceCopPerSeat}
-            canInvite={user.role === 'org_admin'}
-            isOwner={actorIsOwner && user.organization.kind !== 'personal'}
-            stepUp={{ requirement: stepUp.requirement }}
-            jobFunctions={JOB_FUNCTION_OPTIONS}
+          <InviteChooser
+            email={
+              <InviteTeam
+                seatsUsed={seats.used}
+                seatsMaximum={seats.maximum}
+                perSeatAnswers={plan.perSeat.answers}
+                priceCopPerSeat={plan.priceCopPerSeat}
+                canInvite={user.role === 'org_admin'}
+                isOwner={actorIsOwner && user.organization.kind !== 'personal'}
+                stepUp={{ requirement: stepUp.requirement }}
+                jobFunctions={JOB_FUNCTION_OPTIONS}
+              />
+            }
+            phone={
+              user.role === 'org_admin' ? (
+                <InviteByPhone
+                  jobFunctions={JOB_FUNCTION_OPTIONS}
+                  inviterName={user.name?.trim() || user.email}
+                  companyName={user.organization.name}
+                />
+              ) : (
+                <p className="text-sm text-ink-muted">Sólo quien administra invita.</p>
+              )
+            }
           />
         </div>
 

@@ -41,7 +41,10 @@ export type TempAccountResult =
  * invitación: es la invitación pendiente la que deja pasar el registro
  * (assertMaySignUp en lib/auth.ts) y la que la lleva a la empresa al entrar.
  */
-export async function createTempAccount(email: string): Promise<TempAccountResult> {
+export async function createTempAccount(
+  email: string,
+  displayName?: string | null,
+): Promise<TempAccountResult> {
   const address = email.trim().toLowerCase();
   const { rows } = await pool.query(
     'select 1 from public.ba_user where lower(email) = $1 limit 1',
@@ -60,7 +63,7 @@ export async function createTempAccount(email: string): Promise<TempAccountResul
     const hash = await ctx.password.hash(password);
     const user = await ctx.internalAdapter.createUser({
       email: address,
-      name: address.split('@')[0] ?? address,
+      name: displayName?.trim().slice(0, 120) || (address.split('@')[0] ?? address),
       // Quien invita escribió el correo y la persona entra con la contraseña que
       // le entregaron: no hay correo de verificación que esperar.
       emailVerified: true,

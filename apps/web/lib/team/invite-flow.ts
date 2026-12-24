@@ -46,6 +46,8 @@ export interface InviteDetails {
   teamId?: string | null;
   /** Su función (0261/0262): decide su «Mi día» y su menú de WhatsApp. */
   jobFunction?: JobFunction | null;
+  /** Su celular (0265), si entra invitado por WhatsApp: se vincula al aceptar. */
+  phone?: string | null;
 }
 
 const MESSAGE_MAX = 600;
@@ -61,6 +63,7 @@ export function cleanDetails(details: InviteDetails | undefined): Required<Invit
     position: text(details?.position, POSITION_MAX),
     teamId: details?.teamId?.trim() || null,
     jobFunction: isJobFunction(details?.jobFunction) ? details.jobFunction : null,
+    phone: details?.phone && /^[1-9]\d{7,14}$/.test(details.phone) ? details.phone : null,
   };
 }
 
@@ -114,18 +117,26 @@ async function saveDetails(input: {
   details: Required<InviteDetails>;
 }): Promise<void> {
   const { details } = input;
-  if (!details.message && !details.position && !details.teamId && !details.jobFunction) return;
+  if (
+    !details.message &&
+    !details.position &&
+    !details.teamId &&
+    !details.jobFunction &&
+    !details.phone
+  )
+    return;
   // Reenviar sin datos nuevos no borra los que ya había: `coalesce` conserva.
   // El `where` impide que un id de invitación de OTRA empresa se pise desde aquí.
   await pool.query(
     `insert into public.invitation_details
-       (invitation_id, organization_id, personal_message, position_label, team_id, invited_by, job_function)
-     values ($1, $2, $3, $4, $5, $6, $7)
+       (invitation_id, organization_id, personal_message, position_label, team_id, invited_by, job_function, phone_e164)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)
      on conflict (invitation_id) do update set
        personal_message = coalesce(excluded.personal_message, invitation_details.personal_message),
        position_label   = coalesce(excluded.position_label, invitation_details.position_label),
        team_id          = coalesce(excluded.team_id, invitation_details.team_id),
-       job_function     = coalesce(excluded.job_function, invitation_details.job_function)
+       job_function     = coalesce(excluded.job_function, invitation_details.job_function),
+       phone_e164       = coalesce(excluded.phone_e164, invitation_details.phone_e164)
      where invitation_details.organization_id = excluded.organization_id`,
     [
       input.invitationId,
@@ -135,6 +146,7 @@ async function saveDetails(input: {
       details.teamId,
       input.invitedBy,
       details.jobFunction,
+      details.phone,
     ],
   );
 }
@@ -162,6 +174,10 @@ export async function inviteEmails(input: {
   inviterAccountId?: string | null;
   /** Crearle la cuenta con una contraseña temporal (sólo a quien no tiene cuenta). */
   withPassword?: boolean;
+  /** Nombre con el que se crea la cuenta temporal, por correo (invitar por WhatsApp). */
+  names?: Readonly<Record<string, string>>;
+  /** Celular por correo (sintético): viaja en los detalles de esa invitación. */
+  phones?: Readonly<Record<string, string>>;
 }): Promise<InviteEmailResult[]> {
   const details = cleanDetails(input.details);
   const results: InviteEmailResult[] = [];
@@ -216,7 +232,7 @@ export async function inviteEmails(input: {
           invitationId: result.id,
           organizationId: input.organizationId,
           invitedBy: input.inviterAccountId ?? null,
-          details,
+          details: { ...details, phone: input.phones?.[email] ?? details.phone },
         });
       } catch (err) {
         // La invitación ya salió: perder el cargo o el equipo no puede volverla
@@ -227,7 +243,7 @@ export async function inviteEmails(input: {
     let tempPassword: string | null = null;
     let tempPasswordNote: string | null = null;
     if (input.withPassword) {
-      const temp = await createTempAccount(email);
+      const temp = await createTempAccount(email, input.names?.[email]);
       if (temp.ok) tempPassword = temp.password;
       else tempPasswordNote = temp.message;
     }
@@ -428,9 +444,10 @@ export async function applyInvitationDetails(input: {
       teamId: string | null;
       teamName: string | null;
       jobFunction: string | null;
+      phone?: string | null;
     }>(
       `select d.position_label as position, d.team_id as "teamId", t.name as "teamName",
-              d.job_function as "jobFunction"
+              d.job_function as "jobFunction", d.phone_e164 as phone
          from public.invitation_details d
          left join public.teams t on t.id = d.team_id and t.organization_id = d.organization_id
         where d.invitation_id = $1 and d.organization_id = $2 and d.applied_at is null`,
@@ -465,6 +482,16 @@ export async function applyInvitationDetails(input: {
          values ($1, $2, $3, null)
          on conflict (organization_id, user_id) do nothing`,
         [input.organizationId, directory.id, details.jobFunction],
+      );
+    }
+    if (details.phone) {
+      // Lo decidió un administrador al invitar (0265). Un número ya vinculado,
+      // aquí o en otra empresa, no se toca: `do nothing` sobre la llave.
+      await pool.query(
+        `insert into public.whatsapp_links (phone_e164, organization_id, user_id, display_name)
+         values ($1, $2, $3, $4)
+         on conflict (phone_e164) do nothing`,
+        [details.phone, input.organizationId, directory.id, directory.name ?? null],
       );
     }
     await pool.query(
