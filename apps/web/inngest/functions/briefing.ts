@@ -8,13 +8,17 @@ import { resolveChannels } from '@/lib/notifications/preferences-shape';
 import { pushToPeople } from '@/lib/notifications/push';
 import { getOrgScopedClient, getSupabaseServiceClient } from '@/lib/supabase/service';
 import {
+  type Briefing,
   bogotaToday,
   briefingInputFor,
   buildBriefing,
+  buildMyDay,
   isBusinessDay,
   isCompanyManager,
+  listJobFunctions,
   listWorkPeopleMeta,
   loadBriefingData,
+  myDayInputFromBriefing,
 } from '@cortex/agent-tools';
 import { logger } from '@cortex/core';
 
@@ -48,6 +52,11 @@ import { logger } from '@cortex/core';
  *      empresa, se engancha aquí. No se inventa un remitente.
  *
  * Quien tiene el día marcado como fuera (registro de trabajo) no recibe nada.
+ *
+ * «MI DÍA» POR FUNCIÓN (0261). A quien no administra y tiene una función
+ * (comercial, soporte, campo…) el resumen se le arma con `buildMyDay`: el
+ * mismo dato leído una vez, contado en el orden y con las palabras de su
+ * oficio. Sin función, el de siempre.
  */
 
 export const BRIEFING_CRON = '0 12 * * *';
@@ -89,6 +98,19 @@ export const briefingDispatch = inngest.createFunction(
   async (ctx) => briefingDispatchJob(ctx as unknown as JobContext),
 );
 
+/** «Mi día» con la forma del resumen de siempre, para entregarlo por los mismos canales. */
+function fromMyDay(day: ReturnType<typeof buildMyDay>): Briefing {
+  return {
+    send: day.send,
+    title: day.title,
+    bullets: day.lines,
+    body: day.lines.map((l) => `• ${l}`).join('\n'),
+    actions: [],
+    tone: 'info',
+    topics: day.topics,
+  };
+}
+
 /** Quién recibe: a lo sumo esta cantidad por empresa y día (techo de seguridad). */
 const MAX_PEOPLE = 300;
 
@@ -103,6 +125,7 @@ export const briefingWorkspaceJob: JobHandler = async ({ event, step }) => {
     const now = new Date();
     const data = await loadBriefingData(db, { today, now });
     const meta = await listWorkPeopleMeta(db).catch(() => new Map());
+    const functions = await listJobFunctions(db).catch(() => new Map());
     const tally = { people: 0, sent: 0, email: 0, push: 0, skipped: 0, optedOut: 0 };
     // Preferencias de cada persona (0223), leídas una vez. «Tu día» apagado
     // del todo: ni se arma. Sin fila, el comportamiento de siempre.
@@ -124,7 +147,10 @@ export const briefingWorkspaceJob: JobHandler = async ({ event, step }) => {
       }
       const channels = resolveChannels(prefs.get(person.id), 'briefing', now);
       const manager = await isCompanyManager(db, person.id);
-      const briefing = buildBriefing(briefingInputFor(data, person, manager));
+      const jobFunction = manager ? undefined : functions.get(person.id);
+      const briefing: Briefing = jobFunction
+        ? fromMyDay(buildMyDay(myDayInputFromBriefing(data, person, jobFunction)))
+        : buildBriefing(briefingInputFor(data, person, manager));
       if (!briefing.send) {
         tally.skipped += 1;
         continue;

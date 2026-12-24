@@ -167,3 +167,48 @@ describe('buildMyDay', () => {
     expect(d.send).toBe(false);
   });
 });
+
+describe('myDayInputFromBriefing', () => {
+  it('sólo lo suyo, sin plata de la empresa', async () => {
+    const { myDayInputFromBriefing } = await import('./my-day-load');
+    const input = myDayInputFromBriefing(
+      {
+        today: '2026-12-24',
+        people: [],
+        commitments: [
+          {
+            title: 'Mío',
+            dueOn: '2026-12-23',
+            counterparty: 'Acme',
+            ownerName: null,
+            ownerUserId: 'u1',
+          },
+          {
+            title: 'Ajeno',
+            dueOn: '2026-12-23',
+            counterparty: null,
+            ownerName: null,
+            ownerUserId: 'u2',
+          },
+        ],
+        workOverdue: [
+          { title: 'Tarea mía', assigneeId: 'u1', daysOverdue: 3 },
+          { title: 'Tarea ajena', assigneeId: 'u2', daysOverdue: 1 },
+        ],
+        receivables: { overdueAmount: 5, invoices: 1, top: null },
+        asks: [],
+        anomalies: [],
+        errors: [],
+      },
+      { id: 'u1', name: 'Laura Gómez' },
+      'comercial',
+    );
+    expect(input.commitments.map((c) => c.title)).toEqual(['Mío']);
+    expect(input.work).toEqual([{ title: 'Tarea mía', dueOn: '2026-12-21' }]);
+    expect(input.seesCompanyMoney).toBe(false);
+    expect(input.receivables).toBeUndefined();
+    const day = buildMyDay(input);
+    expect(day.lines[0]).toContain('«Mío» con Acme');
+    expect(day.lines[1]).toContain('(3 días)');
+  });
+});

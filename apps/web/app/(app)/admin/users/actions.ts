@@ -25,7 +25,7 @@ import {
   memberIdForDirectoryUser,
   removeCompanyMember,
 } from '@/lib/team/membership-admin';
-import { setManager } from '@cortex/agent-tools';
+import { isJobFunction, setJobFunction, setManager } from '@cortex/agent-tools';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 
@@ -169,5 +169,39 @@ export async function setUserPositionAction(input: {
   }
   revalidatePath('/admin/users');
   revalidatePath('/company');
+  return { ok: true };
+}
+
+/**
+ * A qué se dedica una persona (0261): cambia su «mi día» y su menú de WhatsApp.
+ * No toca permisos. La persona tiene que ser de ESTE espacio: el cliente va
+ * con el espacio de la sesión, y se comprueba la fila del directorio antes de
+ * escribir.
+ */
+export async function setJobFunctionAction(input: {
+  userId: string;
+  jobFunction: string | null;
+}): Promise<CancelResult> {
+  const user = await requireSession();
+  if (user.role !== 'org_admin') {
+    return { ok: false, error: 'Solo quien administra el espacio puede cambiar la función.' };
+  }
+  if (!input.userId) return { ok: false, error: 'Falta la persona.' };
+  if (input.jobFunction !== null && !isJobFunction(input.jobFunction))
+    return { ok: false, error: 'Esa función no existe.' };
+  const sb = getOrgScopedClient(user.organization.id);
+  const { data, error } = await sb.from('users').select('id').eq('id', input.userId).maybeSingle();
+  if (error) return { ok: false, error: 'No se pudo leer a esa persona. Inténtalo de nuevo.' };
+  if (!data) return { ok: false, error: 'Esa persona no es de este espacio.' };
+  try {
+    await setJobFunction(sb, {
+      userId: input.userId,
+      jobFunction: input.jobFunction,
+      setBy: user.id,
+    });
+  } catch {
+    return { ok: false, error: 'No se pudo guardar.' };
+  }
+  revalidatePath(`/admin/users/${input.userId}`);
   return { ok: true };
 }

@@ -6,7 +6,12 @@ import { requireSession } from '@/lib/session';
 import { CHIP_INTERACTIVE } from '@/lib/status-chip';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { toolLabel } from '@/lib/tool-labels';
-import { listTools } from '@cortex/agent-tools';
+import {
+  JOB_FUNCTIONS,
+  JOB_FUNCTION_PROFILES,
+  listTools,
+  readJobFunction,
+} from '@cortex/agent-tools';
 import { clsx } from 'clsx';
 import {
   Activity,
@@ -50,6 +55,7 @@ import {
   StatusTag,
   SurfaceTag,
 } from '../../audit/_components/tags';
+import { JobFunctionPicker } from '../_components/JobFunctionPicker';
 import {
   Chip,
   CountBar,
@@ -200,6 +206,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
     jobRes,
     conversationRes,
     tokenRes,
+    jobFunction,
   ] = await Promise.all([
     sb.from('team_members').select('team_id, teams(id, name)').eq('user_id', id),
     sb
@@ -240,6 +247,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
       .select('token_hash', { count: 'exact', head: true })
       .eq('user_id', id)
       .gt('expires_at', nowIso),
+    readJobFunction(sb, id).catch(() => null),
   ]);
 
   const teams = (
@@ -405,6 +413,21 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
                   ))
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="mt-5 border-t border-border pt-4">
+            <SectionLabel>Función</SectionLabel>
+            <div className="mt-2">
+              <JobFunctionPicker
+                userId={user.id}
+                current={jobFunction}
+                options={JOB_FUNCTIONS.filter((f) => f !== 'general').map((f) => ({
+                  id: f,
+                  label: JOB_FUNCTION_PROFILES[f].label,
+                  who: JOB_FUNCTION_PROFILES[f].who,
+                }))}
+              />
             </div>
           </div>
 

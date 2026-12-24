@@ -5,6 +5,7 @@ import { listCommitments } from '../commitments/store';
 import { addDays } from '../format/display';
 import { moneyAtRisk } from '../payments/risk';
 import { listWorkItems } from '../work/store';
+import type { BriefingData } from './load';
 import { type JobFunction, type MyDayInput, isJobFunction } from './my-day';
 
 /**
@@ -165,5 +166,30 @@ export async function loadMyDayInput(
           },
         }
       : {}),
+  };
+}
+
+/**
+ * «Mi día» de quien NO administra, armado con lo que el resumen de la mañana
+ * ya leyó una vez para toda la empresa (load.ts): sin lecturas por persona.
+ * Sólo lo suyo; la plata de la empresa nunca (no administra).
+ */
+export function myDayInputFromBriefing(
+  data: BriefingData,
+  person: { id: string; name: string },
+  jobFunction: JobFunction | null,
+): MyDayInput {
+  return {
+    today: data.today,
+    firstName: person.name.trim().split(/\s+/)[0] || null,
+    jobFunction,
+    work: (data.workOverdue ?? [])
+      .filter((w) => w.assigneeId === person.id)
+      .map((w) => ({ title: w.title, dueOn: addDays(data.today, -Math.max(1, w.daysOverdue)) })),
+    commitments: (data.commitments ?? [])
+      .filter((c) => c.ownerUserId === person.id)
+      .map((c) => ({ title: c.title, dueOn: c.dueOn, counterparty: c.counterparty })),
+    approvals: [],
+    seesCompanyMoney: false,
   };
 }
