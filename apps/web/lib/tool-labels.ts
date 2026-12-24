@@ -638,6 +638,8 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
   pipeline_get: { label: 'Ver el procedimiento', icon: 'Workflow' },
   pipeline_update: { label: 'Actualizar el procedimiento', icon: 'PencilRuler' },
   pipeline_run: { label: 'Ejecutar el procedimiento', icon: 'Play' },
+  plugins_list: { label: 'Ver los plugins prendidos', icon: 'Puzzle' },
+  plugins_recipe: { label: 'Usar una receta de un plugin', icon: 'Puzzle' },
   pipeline_finish_run: { label: 'Cerrar la ejecución del procedimiento', icon: 'CircleCheck' },
 
   // Reuniones.

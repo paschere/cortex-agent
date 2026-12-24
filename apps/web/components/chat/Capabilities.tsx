@@ -17,6 +17,7 @@ import {
   Handshake,
   Mail,
   MessagesSquare,
+  Puzzle,
   Search,
   Server,
   ShieldCheck,
@@ -100,6 +101,7 @@ const ICONS: Record<string, typeof Wrench> = {
   Wallet,
   Workflow,
   Wrench,
+  Puzzle,
 };
 
 /** El mismo mapa de tonos del catálogo de /tools: la familia se reconoce por su color en las dos pantallas. */

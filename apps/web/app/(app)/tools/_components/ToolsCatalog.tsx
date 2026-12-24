@@ -55,6 +55,7 @@ import {
   Paperclip,
   PlugZap,
   Power,
+  Puzzle,
   Receipt,
   Search,
   Send,
@@ -224,6 +225,7 @@ const ICONS: Record<string, typeof Wrench> = {
   Type,
   Users,
   Wallet,
+  Puzzle,
   Workflow,
   Wrench,
 };

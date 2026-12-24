@@ -182,6 +182,7 @@ export { mondayOf } from './reports';
 // this barrel, so the position of this line does not decide anything.
 export * from './errands';
 export * from './pipeline';
+export * from './plugins';
 export * from './meetings';
 // WhatsApp is a surface Cortex listens on, not a system it calls. The only
 // tools here are the customer-service pair (0185): read the conversations, and

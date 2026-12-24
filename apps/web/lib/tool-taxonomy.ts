@@ -390,6 +390,13 @@ export const FAMILY_META: Record<string, FamilyMeta> = {
     tone: 'emerald',
     icon: 'MessagesSquare',
   },
+  plugins: {
+    name: 'Plugins',
+    blurb:
+      'Paquetes que suman temas a Cortex (SEO, tendencias, licitaciones…) con recetas listas para usar.',
+    tone: 'primary',
+    icon: 'Puzzle',
+  },
   pipeline: {
     name: 'Procedimientos',
     blurb: 'Instructivos reutilizables que cualquiera del equipo puede ejecutar desde donde esté.',
@@ -814,6 +821,7 @@ const FAMILY_GROUP: Record<string, string> = {
   // «lo único que no toca nada interno».
   browser: 'vehicles',
   pipeline: 'auto',
+  plugins: 'auto',
   schedule: 'auto',
   errands: 'auto',
   company: 'company',

@@ -3,10 +3,12 @@ import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   type MemoryAudience,
   type MemoryContextEntry,
+  enabledPlugins,
   loadCompanyFactsContext,
   loadMemoryContext,
   renderCompanyFactsBlock,
   renderMemoryBlock,
+  renderPluginsBlock,
   touchMemories,
 } from '@cortex/agent-tools';
 
@@ -237,9 +239,11 @@ export async function buildSystemPrompt(opts: SystemPromptOptions): Promise<Syst
   // than after: they are two independent reads, and making the prompt wait for
   // one and then the other would add a round trip to every turn of every
   // surface for no reason.
-  const [memories, facts] = await Promise.all([
+  const [memories, facts, plugins] = await Promise.all([
     loadMemoryContext(db, opts.userId),
     loadCompanyFactsContext(db),
+    // Los plugins prendidos (0264). `enabledPlugins` nunca lanza: sin lectura, ninguno.
+    enabledPlugins(db),
   ]);
 
   if (memories.length > 0) {
@@ -254,6 +258,7 @@ export async function buildSystemPrompt(opts: SystemPromptOptions): Promise<Syst
 
   const block = renderMemoryBlock(memories, opts.audience ?? 'private');
   const companyBlock = renderCompanyFactsBlock(facts);
+  const pluginsBlock = renderPluginsBlock(plugins);
 
   // ORDER MATTERS AND THIS ONE IS ARGUED. The company goes BEFORE the person:
   // the workspace's own rules are the frame, and what one person prefers is a
@@ -324,6 +329,9 @@ Al dar seguimiento consulta las fuentes disponibles, identifica responsable, fec
     LEARNING_BLOCK,
     PLAN_BLOCK,
     RESEARCH_BLOCK,
+    // Los plugins van antes que la empresa y la persona: son formas de trabajar
+    // en un tema, y su propio bloque dice que no mandan sobre las reglas.
+    pluginsBlock,
     companyBlock,
     block,
     ...(opts.sections ?? []),
