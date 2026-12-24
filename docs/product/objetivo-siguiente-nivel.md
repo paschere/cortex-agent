@@ -247,4 +247,5 @@ Tres principios guían todo lo de abajo:
 | Cascada en el chat | `components/charts/WaterfallChart.tsx`, `components/chat/results/ChangeStory.tsx` |
 | Mi día en la web | `components/team/MyDayCard.tsx` arriba de «Mi semana» (`/team/yo`) |
 | Arranque del fundador | Paso «Trae a tu equipo» en `/onboarding` (`lib/first-run/steps.ts`, `FirstFifteen.tsx`), con el formulario de Personas y la salida «por ahora trabajo solo»; la función viaja con la invitación (migración `0262_invitation_job_function.sql`, `lib/team/invite-flow.ts`) y se aplica al aceptar |
+| Primer día de cada persona | `/bienvenida` con tres pasos según su función (`lib/first-run/member-day.ts`): pedir su WhatsApp (migración `0263_whatsapp_link_requests.sql`; un administrador lo aprueba en Personas), su primer registro y su día. Aviso en Inicio hasta terminar |
 | Reglas de WhatsApp | «aprobar CÓDIGO sí» para montos grandes en `whatsapp/commands.ts` |

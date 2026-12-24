@@ -104,6 +104,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'No se pudo guardar la vinculación.' }, { status: 500 });
   }
 
+  // Si la persona lo había pedido (0263), la solicitud ya está resuelta.
+  await db
+    .from('whatsapp_link_requests')
+    .delete()
+    .eq('user_id', userId)
+    .then(
+      () => undefined,
+      () => undefined,
+    );
+
   logger.info(`whatsapp: a number was linked to a person by ${session.id}`);
   return NextResponse.json({ ok: true, phone });
 }

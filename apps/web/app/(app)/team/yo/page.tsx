@@ -1,7 +1,9 @@
 import { MyPayrollCard } from '@/components/payroll/MyPayrollCard';
 import { MyTimesheet } from '@/components/projects/MyTimesheet';
+import { MarkMyDaySeen } from '@/components/team/MarkMyDaySeen';
 import { MyDayCard } from '@/components/team/MyDayCard';
 import { MyWeek } from '@/components/team/MyWeek';
+import { SAW_MY_DAY_COOKIE } from '@/lib/first-run/member-day-read';
 import { companyModules } from '@/lib/modules/server';
 import { timesheetView } from '@/lib/projects/views';
 import { requireSession } from '@/lib/session';
@@ -120,6 +122,7 @@ export default async function MyWeekPage({
         askHref={hrefs.chat(ASK_PROMPT)}
         teamHref={teamHref}
       />
+      <MarkMyDaySeen cookie={SAW_MY_DAY_COOKIE} />
       {myDay && (
         <MyDayCard
           title={myDay.day.title}

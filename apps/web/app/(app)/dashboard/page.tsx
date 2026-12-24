@@ -34,6 +34,7 @@ import { BrandHeader } from './_components/BrandHeader';
 import { DayJournal } from './_components/DayJournal';
 import { Insights } from './_components/Insights';
 import { ManagementOverview } from './_components/ManagementOverview';
+import { MemberFirstDayStrip } from './_components/MemberFirstDayStrip';
 import { MoneyAtRiskPanel } from './_components/MoneyAtRiskPanel';
 import { PinnedViews } from './_components/PinnedViews';
 import { ProcessesPanel } from './_components/ProcessesPanel';
@@ -178,6 +179,13 @@ export default async function DashboardPage() {
         </div>
         <AskCortex />
       </section>
+
+      {/* Quien entró invitado: su primer día (0263), hasta que lo termina. */}
+      {!isAdmin && (
+        <Suspense fallback={null}>
+          <MemberFirstDayStrip organizationId={user.organization.id} userId={user.id} />
+        </Suspense>
+      )}
 
       {/* Los cinco pasos del autoservicio; se va sola cuando están hechos. */}
       <Suspense fallback={null}>

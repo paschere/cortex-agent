@@ -131,6 +131,8 @@ export const TABLE_TENANCY: Readonly<Record<string, TableTenancy>> = {
   user_preferences: tenant(),
   google_chat_links: tenant(),
   whatsapp_links: tenant(),
+  // 0263: la persona pide vincular SU número; un administrador decide en Personas.
+  whatsapp_link_requests: tenant(),
 
   // --- WhatsApp (migration 0068) --------------------------------------------
   // The bridge never touches Postgres itself; it posts to Cortex routes, which

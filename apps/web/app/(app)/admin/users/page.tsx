@@ -4,6 +4,7 @@ import { RoleMatrix } from '@/components/team/RoleMatrix';
 import { PageHeader } from '@/components/ui/page-header';
 import { Panel, PanelHead } from '@/components/ui/panel';
 import { auth } from '@/lib/auth';
+import { listLinkRequests } from '@/lib/first-run/member-day-read';
 import {
   decideLeave,
   decidePromoteToOwner,
@@ -23,10 +24,11 @@ import { ROLES_INFO, type RoleKey, roleKeyOf } from '@/lib/team/role-matrix';
 import { initials } from '@/lib/team/shape';
 import { readStepUp } from '@/lib/team/step-up';
 import { managerMapOf, readSeats, readWorkspacePlan, wouldCycle } from '@cortex/agent-tools';
-import { ChevronDown, Crown, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { ChevronDown, Crown, MessageCircle, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { headers } from 'next/headers';
 import { absoluteTime } from '../audit/_components/format';
 import { PeopleRoster, type RosterRow } from './_components/PeopleRoster';
+import { WhatsappLinkRequests } from './_components/WhatsappLinkRequests';
 import { countdown } from './_lib/countdown';
 import { AUDIT_ROW_CAP, WINDOW_DAYS, fetchRosterActivity, rosterFor } from './_lib/user-activity';
 import { cancelInvitationAction } from './actions';
@@ -103,6 +105,9 @@ export default async function UsersPage() {
       ? readStepUp(accountId, requestHeaders)
       : Promise.resolve({ requirement: 'password' as const, twoFactorEnabled: false }),
   ]);
+
+  // 0263: quién dejó su número para que lo vinculen. Una lectura más, aislada.
+  const linkRequests = await listLinkRequests(sb).catch(() => []);
 
   const membershipOf = new Map(memberships.map((row) => [row.email.toLowerCase(), row]));
   const ownerCount = memberships.filter(
@@ -277,6 +282,23 @@ export default async function UsersPage() {
           )}
         </Panel>
       </div>
+
+      {linkRequests.length > 0 && user.role === 'org_admin' && (
+        <Panel className="mb-5">
+          <PanelHead
+            title={`Piden usar Cortex por WhatsApp (${linkRequests.length})`}
+            icon={<MessageCircle className="h-4 w-4" />}
+          />
+          <WhatsappLinkRequests
+            requests={linkRequests.map((r) => ({
+              userId: r.userId,
+              name: r.name,
+              phone: r.phone,
+              when: relativeTime(r.requestedAt),
+            }))}
+          />
+        </Panel>
+      )}
 
       <Panel className="mb-5">
         <PanelHead title="Invitar a alguien" icon={<UserPlus className="h-4 w-4" />} />

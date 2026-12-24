@@ -1,12 +1,17 @@
+import { MemberFirstDay } from '@/components/team/MemberFirstDay';
 import { PageHeader } from '@/components/ui/page-header';
 import { Panel } from '@/components/ui/panel';
+import { buildMemberDay, registerExample } from '@/lib/first-run/member-day';
+import { SAW_MY_DAY_COOKIE, readMemberDay } from '@/lib/first-run/member-day-read';
 import { requireSession } from '@/lib/session';
+import { getOrgScopedClient } from '@/lib/supabase/service';
 import { readWelcomeFacts } from '@/lib/team/invitation-landing';
 import {
   invitationRoleBlurb,
   invitationRoleLabel,
   normalizeInvitationRole,
 } from '@/lib/team/invitation-roles';
+import { chatPath } from '@/lib/team/shape';
 import { workspaceHref } from '@/lib/workspace-context';
 import {
   ArrowRight,
@@ -16,6 +21,7 @@ import {
   PartyPopper,
   UserRound,
 } from 'lucide-react';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +56,12 @@ export default async function WelcomePage({
   const role = normalizeInvitationRole(facts?.role ?? user.organization.role);
   const first = (user.name ?? '').trim().split(/\s+/)[0] ?? '';
   const href = (path: string) => workspaceHref(user.organization.id, path);
+  // El primer día (0263): tres pasos según su función. Si algo falla al leerlo,
+  // la bienvenida sale igual, con los pasos de siempre.
+  const firstDay = await readMemberDay(getOrgScopedClient(user.organization.id), user.id, {
+    sawMyDay: (await cookies()).get(SAW_MY_DAY_COOKIE)?.value === '1',
+  }).catch(() => null);
+  const day = firstDay ? buildMemberDay(firstDay.facts) : null;
 
   const steps = [
     {
@@ -114,8 +126,20 @@ export default async function WelcomePage({
         )}
       </Panel>
 
+      {day && firstDay ? (
+        <MemberFirstDay
+          day={day}
+          companyPhone={firstDay.companyPhone}
+          requestedPhone={firstDay.requestedPhone}
+          chatHref={href(chatPath(registerExample(firstDay.facts.jobFunction)))}
+          myDayHref={href('/team/yo')}
+        />
+      ) : null}
+
       <Panel className="p-2">
-        <h2 className="px-4 pb-1 pt-4 text-base font-bold text-ink">Tus primeros pasos</h2>
+        <h2 className="px-4 pb-1 pt-4 text-base font-bold text-ink">
+          {day ? 'Más para cuando quieras' : 'Tus primeros pasos'}
+        </h2>
         <ol className="divide-y divide-border">
           {steps.map((step, index) => (
             <li key={step.title} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4">
@@ -142,7 +166,8 @@ export default async function WelcomePage({
       </Panel>
 
       <p className="mt-5 text-center text-xs text-ink-faint">
-        Esta pantalla no vuelve a salir sola. Todo lo que ves aquí está también en el menú.
+        Esta pantalla no vuelve a salir sola: vuelves a ella desde el aviso de Inicio mientras te
+        falte algo. Todo lo que ves aquí está también en el menú.
       </p>
     </div>
   );
