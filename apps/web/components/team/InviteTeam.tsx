@@ -84,6 +84,7 @@ export function InviteTeam({
   canInvite,
   isOwner = false,
   stepUp,
+  jobFunctions = [],
 }: {
   seatsUsed: number;
   seatsMaximum: number | null;
@@ -94,6 +95,11 @@ export function InviteTeam({
   isOwner?: boolean;
   /** Qué factor pide confirmar que eres tú (sólo cuenta para cofundador). */
   stepUp?: { requirement: StepUpRequirement };
+  /**
+   * Las funciones (0261), del servidor: con esto se elige al invitar a qué se
+   * dedican y su «Mi día» llega armado desde el primer día. Vacío = no se pide.
+   */
+  jobFunctions?: ReadonlyArray<{ id: string; label: string; who: string }>;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -109,6 +115,7 @@ export function InviteTeam({
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState('');
   const [teamId, setTeamId] = useState('');
+  const [jobFunction, setJobFunction] = useState('');
   const [message, setMessage] = useState('');
   const [withPassword, setWithPassword] = useState(false);
   const [teams, setTeams] = useState<TeamOption[] | null>(null);
@@ -208,6 +215,7 @@ export function InviteTeam({
           message: message.trim() || undefined,
           position: position.trim() || undefined,
           teamId: teamId || undefined,
+          jobFunction: jobFunction || undefined,
           password: role === 'owner' && activeFactor === 'password' ? password : undefined,
           code: role === 'owner' && activeFactor === 'totp' ? code : undefined,
           withPassword: role !== 'owner' && withPassword ? true : undefined,
@@ -417,6 +425,30 @@ export function InviteTeam({
         </div>
       )}
 
+      {jobFunctions.length > 0 && (
+        <div>
+          <label htmlFor="invite-job-function" className="field-label mb-1 block">
+            ¿A qué se dedican?
+          </label>
+          <select
+            id="invite-job-function"
+            value={jobFunction}
+            onChange={(e) => setJobFunction(e.target.value)}
+            className="h-[42px] w-full max-w-xs rounded-sm border border-border-strong bg-surface px-3 text-sm text-ink"
+          >
+            <option value="">Lo decido después</option>
+            {jobFunctions.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-micro text-ink-faint">
+            {jobFunctions.find((f) => f.id === jobFunction)?.who ??
+              'Con esto, su resumen de la mañana y su WhatsApp hablan de su trabajo desde el primer día.'}
+          </span>
+        </div>
+      )}
       <div>
         <button
           type="button"

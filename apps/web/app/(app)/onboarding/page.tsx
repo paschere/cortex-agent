@@ -1,13 +1,22 @@
+import { InviteTeam } from '@/components/team/InviteTeam';
 import { CompanyLaunch } from '@/components/ui/company-launch';
 import { readFirstRunFacts } from '@/lib/first-run/read';
-import { buildFlow, resolveStep, shouldShowFirstRun } from '@/lib/first-run/steps';
+import {
+  WORKING_SOLO_COOKIE,
+  buildFlow,
+  resolveStep,
+  shouldShowFirstRun,
+} from '@/lib/first-run/steps';
 import { readSetupDiagnostics } from '@/lib/management/diagnostics';
 import { readLaunchPlan } from '@/lib/management/launch-store';
 import { readMissionProgress } from '@/lib/management/mission-progress-store';
 import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
+import { listPendingInvitations } from '@/lib/team/invitations';
+import { JOB_FUNCTION_OPTIONS } from '@/lib/team/job-function-options';
 import { workspaceHref } from '@/lib/workspace-context';
-import { getSyncState } from '@cortex/agent-tools';
+import { getSyncState, readSeats, readWorkspacePlan } from '@cortex/agent-tools';
+import { cookies } from 'next/headers';
 import { Suspense } from 'react';
 import { AccountingSection } from '../integrations/_components/AccountingSection';
 import { MailboxLearning } from '../settings/_components/MailboxLearning';
@@ -49,9 +58,36 @@ export default async function OnboardingPage({
 
   const wantsFull = guia === 'completa' || !!step;
   if (!wantsFull) {
-    const facts = await readFirstRunFacts(db, user.id);
+    const pending = await listPendingInvitations(db, user.organization.id).catch(() => []);
+    const facts = await readFirstRunFacts(db, user.id, {
+      pendingInvitations: pending.length,
+      workingSolo: (await cookies()).get(WORKING_SOLO_COOKIE)?.value === '1',
+    });
     const flow = buildFlow(facts);
     if (shouldShowFirstRun(flow)) {
+      // El paso «Trae a tu equipo» usa el mismo formulario de Personas, con los
+      // asientos de verdad (la ruta los vuelve a comprobar). Sólo quien administra.
+      const invite =
+        user.role === 'org_admin'
+          ? await (async () => {
+              try {
+                const { plan, contractedSeats } = await readWorkspacePlan(db);
+                const seats = await readSeats(db, user.organization.id, plan, contractedSeats);
+                return (
+                  <InviteTeam
+                    seatsUsed={seats.used}
+                    seatsMaximum={seats.maximum}
+                    perSeatAnswers={plan.perSeat.answers}
+                    priceCopPerSeat={plan.priceCopPerSeat}
+                    canInvite
+                    jobFunctions={JOB_FUNCTION_OPTIONS}
+                  />
+                );
+              } catch {
+                return null;
+              }
+            })()
+          : null;
       const mailbox = facts.googleConnected
         ? await getSyncState(db, user.id).catch(() => null)
         : null;
@@ -80,6 +116,7 @@ export default async function OnboardingPage({
                   : null
             }
             slots={{
+              team: invite,
               modules: (
                 <Suspense fallback={null}>
                   <ModulesQuestion organizationId={user.organization.id} userId={user.id} />

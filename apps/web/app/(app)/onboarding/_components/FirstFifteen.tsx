@@ -5,7 +5,7 @@ import { Panel } from '@/components/ui/panel';
 import { type Finding, chatHref } from '@/lib/first-run/findings';
 import { CONNECT_FROM_COOKIE, ONBOARDING_FROM } from '@/lib/first-run/oauth-return';
 import type { ProgressView } from '@/lib/first-run/progress';
-import { type Flow, type StepId, timePromise } from '@/lib/first-run/steps';
+import { type Flow, type StepId, WORKING_SOLO_COOKIE, timePromise } from '@/lib/first-run/steps';
 import { FIRST_STEPS_SEEN_COOKIE } from '@/lib/self-service/setup';
 import { clsx } from 'clsx';
 import {
@@ -266,6 +266,62 @@ function SourcesStep({
   );
 }
 
+/**
+ * TRAE A TU EQUIPO. El formulario de invitar es el mismo de Personas (con la
+ * función de cada uno); aquí sólo se le pone delante lo que gana quien llega, y
+ * una salida honesta para quien de verdad trabaja solo.
+ */
+function TeamStep({ done, invite }: { done: boolean; invite: ReactNode }) {
+  const router = useRouter();
+  function solo() {
+    try {
+      document.cookie = `${WORKING_SOLO_COOKIE}=1; path=/; max-age=31536000; samesite=lax`;
+    } catch {
+      /* sin cookies el paso sigue abierto: no es grave */
+    }
+    router.refresh();
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <ul className="grid gap-2 text-sm text-ink sm:grid-cols-3">
+        {[
+          [
+            'Cada uno, su día',
+            'A las 7:00 le llega lo suyo: lo atrasado, lo de hoy y lo que espera su visto bueno.',
+          ],
+          [
+            'Desde el WhatsApp',
+            'Escribe «mi día», «pendientes» o «registrar visita…» sin abrir la web.',
+          ],
+          [
+            'Tú ves el conjunto',
+            'Lo que el equipo registra entra a las mismas tablas y vistas que ya armaste.',
+          ],
+        ].map(([title, text]) => (
+          <li key={title} className="rounded-card border border-border bg-surface-2/60 px-3 py-2.5">
+            <div className="text-xs font-bold text-ink">{title}</div>
+            <div className="mt-0.5 text-xs leading-relaxed text-ink-muted">{text}</div>
+          </li>
+        ))}
+      </ul>
+      {invite ?? (
+        <p className="text-sm text-ink-muted">
+          Sólo quien administra la empresa invita. Pídeselo a tu administrador o ve a Personas.
+        </p>
+      )}
+      {!done ? (
+        <button
+          type="button"
+          onClick={solo}
+          className="self-start text-xs font-semibold text-ink-muted hover:text-ink"
+        >
+          Por ahora trabajo solo
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function SummaryStep({ autopilotEnabled }: { autopilotEnabled: boolean }) {
   const router = useRouter();
   const snap = useSnapshot(true, true);
@@ -407,7 +463,7 @@ export function FirstFifteen({
   whatsappConnected: boolean;
   interviewState: 'none' | 'talking' | 'proposed' | 'applied';
   autopilotEnabled: boolean;
-  slots: { modules: ReactNode; mailbox: ReactNode; accounting: ReactNode };
+  slots: { modules: ReactNode; mailbox: ReactNode; accounting: ReactNode; team?: ReactNode };
   notice: { kind: 'ok' | 'error'; text: string } | null;
   fullGuideHref: string;
 }) {
@@ -447,7 +503,7 @@ export function FirstFifteen({
             style={{ width: `${Math.max(flow.percent, 4)}%` }}
           />
         </div>
-        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {flow.steps.map((s) => (
             <li key={s.id}>
               <button
@@ -500,6 +556,12 @@ export function FirstFifteen({
           />
         ) : null}
         {step === 'cuentale' ? <InterviewStep state={interviewState} /> : null}
+        {step === 'equipo' ? (
+          <TeamStep
+            done={flow.steps.find((s) => s.id === 'equipo')?.status === 'done'}
+            invite={slots.team}
+          />
+        ) : null}
         {step === 'resumen' ? <SummaryStep autopilotEnabled={autopilotEnabled} /> : null}
 
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">

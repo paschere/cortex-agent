@@ -23,6 +23,7 @@ import 'server-only';
  * que no cabe, y es justo la que hay que decir.
  */
 
+import { type JobFunction, isJobFunction } from '@cortex/agent-tools/src/briefing/my-day';
 import { z } from 'zod';
 import { pool } from '../auth';
 import { resolveSessionDirectory } from '../session-directory';
@@ -43,6 +44,8 @@ export interface InviteDetails {
   position?: string | null;
   /** Equipo al que se une (team_members). Tiene que ser de esta empresa. */
   teamId?: string | null;
+  /** Su función (0261/0262): decide su «Mi día» y su menú de WhatsApp. */
+  jobFunction?: JobFunction | null;
 }
 
 const MESSAGE_MAX = 600;
@@ -57,6 +60,7 @@ export function cleanDetails(details: InviteDetails | undefined): Required<Invit
     message: text(details?.message, MESSAGE_MAX),
     position: text(details?.position, POSITION_MAX),
     teamId: details?.teamId?.trim() || null,
+    jobFunction: isJobFunction(details?.jobFunction) ? details.jobFunction : null,
   };
 }
 
@@ -110,17 +114,18 @@ async function saveDetails(input: {
   details: Required<InviteDetails>;
 }): Promise<void> {
   const { details } = input;
-  if (!details.message && !details.position && !details.teamId) return;
+  if (!details.message && !details.position && !details.teamId && !details.jobFunction) return;
   // Reenviar sin datos nuevos no borra los que ya había: `coalesce` conserva.
   // El `where` impide que un id de invitación de OTRA empresa se pise desde aquí.
   await pool.query(
     `insert into public.invitation_details
-       (invitation_id, organization_id, personal_message, position_label, team_id, invited_by)
-     values ($1, $2, $3, $4, $5, $6)
+       (invitation_id, organization_id, personal_message, position_label, team_id, invited_by, job_function)
+     values ($1, $2, $3, $4, $5, $6, $7)
      on conflict (invitation_id) do update set
        personal_message = coalesce(excluded.personal_message, invitation_details.personal_message),
        position_label   = coalesce(excluded.position_label, invitation_details.position_label),
-       team_id          = coalesce(excluded.team_id, invitation_details.team_id)
+       team_id          = coalesce(excluded.team_id, invitation_details.team_id),
+       job_function     = coalesce(excluded.job_function, invitation_details.job_function)
      where invitation_details.organization_id = excluded.organization_id`,
     [
       input.invitationId,
@@ -129,6 +134,7 @@ async function saveDetails(input: {
       details.position,
       details.teamId,
       input.invitedBy,
+      details.jobFunction,
     ],
   );
 }
@@ -421,8 +427,10 @@ export async function applyInvitationDetails(input: {
       position: string | null;
       teamId: string | null;
       teamName: string | null;
+      jobFunction: string | null;
     }>(
-      `select d.position_label as position, d.team_id as "teamId", t.name as "teamName"
+      `select d.position_label as position, d.team_id as "teamId", t.name as "teamName",
+              d.job_function as "jobFunction"
          from public.invitation_details d
          left join public.teams t on t.id = d.team_id and t.organization_id = d.organization_id
         where d.invitation_id = $1 and d.organization_id = $2 and d.applied_at is null`,
@@ -448,6 +456,15 @@ export async function applyInvitationDetails(input: {
          values ($1, $2, $3)
          on conflict (team_id, user_id) do nothing`,
         [details.teamId, directory.id, input.organizationId],
+      );
+    }
+    if (isJobFunction(details.jobFunction)) {
+      // No pisa una función que alguien ya puso a mano (p. ej. si la persona ya existía).
+      await pool.query(
+        `insert into public.member_job_functions (organization_id, user_id, job_function, set_by)
+         values ($1, $2, $3, null)
+         on conflict (organization_id, user_id) do nothing`,
+        [input.organizationId, directory.id, details.jobFunction],
       );
     }
     await pool.query(

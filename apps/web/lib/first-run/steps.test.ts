@@ -14,6 +14,7 @@ const none: FirstRunFacts = {
   whatsappConnected: false,
   interviewState: 'none',
   autopilotEnabled: false,
+  teamStarted: false,
 };
 
 describe('buildFlow', () => {
@@ -42,7 +43,7 @@ describe('buildFlow', () => {
       interviewState: 'proposed',
     });
     expect(f.current).toBe('cuentale');
-    expect(f.percent).toBe(50);
+    expect(f.percent).toBe(40);
   });
 
   it('todo hecho: completo, sin recorrido y paso final por defecto', () => {
@@ -53,12 +54,30 @@ describe('buildFlow', () => {
       whatsappConnected: false,
       interviewState: 'applied',
       autopilotEnabled: true,
+      teamStarted: true,
     });
     expect(f.complete).toBe(true);
     expect(f.percent).toBe(100);
     expect(f.current).toBeNull();
     expect(shouldShowFirstRun(f)).toBe(false);
     expect(resolveStep(undefined, f)).toBe('resumen');
+  });
+
+  it('sin equipo el recorrido no termina: el paso 4 lo trae', () => {
+    const f = buildFlow({
+      ...none,
+      modulesAnswered: true,
+      googleConnected: true,
+      interviewState: 'applied',
+      autopilotEnabled: true,
+    });
+    expect(f.current).toBe('equipo');
+    expect(f.minutesLeft).toBe(2);
+    expect(buildFlow({ ...none, teamStarted: true }).steps[3]?.status).toBe('done');
+  });
+
+  it('los pasos siguen prometiendo 15 minutos en total', () => {
+    expect(buildFlow(none).steps.reduce((a, s) => a + s.minutes, 0)).toBe(15);
   });
 
   it('la guía completa fuerza ocultar el recorrido', () => {

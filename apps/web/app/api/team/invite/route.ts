@@ -4,6 +4,7 @@ import { MAX_INVITES_PER_REQUEST, parseEmailList } from '@/lib/team/invitation-i
 import { inviteEmails, teamBelongsToOrganization } from '@/lib/team/invite-flow';
 import { requireInviter } from '@/lib/team/invite-guard';
 import { verifyStepUp } from '@/lib/team/step-up';
+import { JOB_FUNCTIONS } from '@cortex/agent-tools/src/briefing/my-day';
 import { headers } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -60,6 +61,7 @@ const Body = z
     message: z.string().max(600).optional(),
     position: z.string().max(80).optional(),
     teamId: z.string().max(64).nullish(),
+    jobFunction: z.enum(JOB_FUNCTIONS).nullish(),
     // Sólo para `owner`: confirmar que eres tú (ver lib/team/step-up.ts).
     password: z.string().max(512).optional(),
     code: z.string().max(16).optional(),
@@ -109,7 +111,12 @@ export async function POST(req: NextRequest) {
       organizationId: user.organization.id,
       emails,
       role: body.role,
-      details: { message: body.message, position: body.position, teamId: body.teamId },
+      details: {
+        message: body.message,
+        position: body.position,
+        teamId: body.teamId,
+        jobFunction: body.jobFunction ?? null,
+      },
       requestHeaders,
       inviterAccountId: accountId,
       // Nunca para un cofundador: entra con su propia contraseña.

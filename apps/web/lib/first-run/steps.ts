@@ -8,7 +8,7 @@
  * datos, igual que `readOnboarding`.
  */
 
-export const STEP_IDS = ['empresa', 'fuentes', 'cuentale', 'resumen'] as const;
+export const STEP_IDS = ['empresa', 'fuentes', 'cuentale', 'equipo', 'resumen'] as const;
 export type StepId = (typeof STEP_IDS)[number];
 
 export type InterviewState = 'none' | 'talking' | 'proposed' | 'applied';
@@ -21,6 +21,12 @@ export interface FirstRunFacts {
   whatsappConnected: boolean;
   interviewState: InterviewState;
   autopilotEnabled: boolean;
+  /**
+   * Ya hay alguien más (miembro o invitación pendiente), o quien funda dijo
+   * «por ahora trabajo solo». Cortex es para toda la empresa: este paso es el
+   * que la trae.
+   */
+  teamStarted: boolean;
 }
 
 export type StepStatus = 'done' | 'current' | 'todo';
@@ -44,11 +50,14 @@ export interface Flow {
   /** 0–100. */
   percent: number;
   minutesLeft: number;
-  /** Los cuatro hechos: el recorrido ya no hace falta. */
+  /** Todos los pasos hechos: el recorrido ya no hace falta. */
   complete: boolean;
 }
 
 export const TOTAL_MINUTES = 15;
+
+/** Quien funda dijo «por ahora trabajo solo»: el paso del equipo queda hecho en este navegador. */
+export const WORKING_SOLO_COOKIE = 'cortex_working_solo';
 
 const COPY: Record<StepId, { title: string; blurb: string; minutes: number }> = {
   empresa: {
@@ -59,12 +68,18 @@ const COPY: Record<StepId, { title: string; blurb: string; minutes: number }> = 
   fuentes: {
     title: 'Conecta tus fuentes',
     blurb: 'Google (Drive, Gmail, Sheets), tu programa contable y WhatsApp.',
-    minutes: 5,
+    minutes: 4,
   },
   cuentale: {
     title: 'Cuéntale a Cortex',
     blurb: 'Una conversación corta: Cortex propone tablas, vistas y automatizaciones.',
-    minutes: 5,
+    minutes: 4,
+  },
+  equipo: {
+    title: 'Trae a tu equipo',
+    blurb:
+      'Pega los correos y di a qué se dedica cada uno: cada persona arranca con su día armado.',
+    minutes: 2,
   },
   resumen: {
     title: 'Tu primer resumen',
@@ -82,6 +97,8 @@ export function isStepDone(id: StepId, f: FirstRunFacts): boolean {
       return f.googleConnected || f.accountingConnected || f.whatsappConnected;
     case 'cuentale':
       return f.interviewState === 'applied';
+    case 'equipo':
+      return f.teamStarted;
     case 'resumen':
       return f.autopilotEnabled;
   }

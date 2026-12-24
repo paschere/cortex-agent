@@ -467,6 +467,8 @@ export const TOOL_LABELS: Record<string, { label: string; icon: string }> = {
     icon: 'RefreshCw',
   },
   trackers_syncs: { label: 'Ver las tablas que se llenan solas', icon: 'RefreshCw' },
+  trackers_workflow_templates: { label: 'Ver plantillas de procesos', icon: 'Workflow' },
+  views_explain_change: { label: 'Explicar por qué cambió una cifra', icon: 'TrendingUp' },
   trackers_sync_dry_run: { label: 'Ensayar una sincronización (sin escribir)', icon: 'RefreshCw' },
   trackers_sync_run_now: { label: 'Correr una sincronización ahora', icon: 'RefreshCw' },
   trackers_row_lookup_create: { label: 'Consultar una API fila por fila', icon: 'ScanSearch' },

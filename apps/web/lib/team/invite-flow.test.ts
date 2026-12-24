@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
     position: string | null;
     teamId: string | null;
     teamName: string | null;
+    jobFunction?: string | null;
   },
 }));
 
@@ -43,6 +44,10 @@ vi.mock('../auth', () => ({
       }
       if (sql.includes('from public.invitation_details d')) {
         return { rows: state.detailsRow ? [state.detailsRow] : [] };
+      }
+      if (sql.includes('insert into public.member_job_functions')) {
+        state.applied.push(['function', ...params]);
+        return { rows: [] };
       }
       if (
         sql.includes('insert into public.work_people_meta') ||
@@ -167,7 +172,20 @@ describe('inviteEmails', () => {
       inviterAccountId: 'acc-1',
     });
     expect(state.saved).toHaveLength(1);
-    expect(state.saved[0]).toEqual(['inv-a@x.co', 'org-1', 'Hola', 'Analista', 'team-1', 'acc-1']);
+    expect(state.saved[0]).toEqual([
+      'inv-a@x.co',
+      'org-1',
+      'Hola',
+      'Analista',
+      'team-1',
+      'acc-1',
+      null,
+    ]);
+  });
+
+  it('la función viaja con la invitación, y sola ya basta para guardarla', async () => {
+    await inviteEmails({ ...base, emails: ['a@x.co'], details: { jobFunction: 'campo' } });
+    expect(state.saved[0]?.[6]).toBe('campo');
   });
 
   it('sin mensaje, cargo ni equipo no escribe la tabla de detalles', async () => {
@@ -188,7 +206,10 @@ describe('cleanDetails', () => {
       message: null,
       position: 'x'.repeat(80),
       teamId: null,
+      jobFunction: null,
     });
+    // Una función que no existe no se guarda.
+    expect(cleanDetails({ jobFunction: 'jefe' as never }).jobFunction).toBeNull();
   });
 });
 
@@ -202,6 +223,12 @@ describe('applyInvitationDetails', () => {
     expect(state.applied.map((a) => a[0])).toEqual(['meta', 'team', 'applied_at']);
     expect(state.applied[0]).toEqual(['meta', 'org-1', 'dir-1', 'Analista']);
     expect(state.applied[1]).toEqual(['team', 'team-1', 'dir-1', 'org-1']);
+  });
+
+  it('aplica la función al aceptar, sin pisar una que ya tenga', async () => {
+    state.detailsRow = { position: null, teamId: null, teamName: null, jobFunction: 'comercial' };
+    await applyInvitationDetails(input);
+    expect(state.applied[0]).toEqual(['function', 'org-1', 'dir-1', 'comercial']);
   });
 
   it('no hace nada si ya se aplicó o no hay detalles', async () => {

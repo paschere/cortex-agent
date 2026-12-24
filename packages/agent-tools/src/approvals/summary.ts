@@ -343,6 +343,8 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   trackers_sync_from_source: 'Llenar una tabla sola desde una fuente',
   trackers_update_from_source: 'Actualizar una tabla desde una fuente',
   trackers_syncs: 'Ver las tablas que se llenan solas',
+  trackers_workflow_templates: 'Ver plantillas de procesos',
+  views_explain_change: 'Explicar por qué cambió una cifra',
   trackers_sync_dry_run: 'Ensayar una sincronización (sin escribir)',
   trackers_sync_run_now: 'Correr una sincronización ahora',
   trackers_row_lookup_create: 'Consultar una API fila por fila',

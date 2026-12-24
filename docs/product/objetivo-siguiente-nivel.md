@@ -246,4 +246,5 @@ Tres principios guían todo lo de abajo:
 | Flujos | `trackers/flow-templates.ts`, el umbral por monto en `trackers/flow.ts` y `components/trackers/FlowEditor.tsx` |
 | Cascada en el chat | `components/charts/WaterfallChart.tsx`, `components/chat/results/ChangeStory.tsx` |
 | Mi día en la web | `components/team/MyDayCard.tsx` arriba de «Mi semana» (`/team/yo`) |
+| Arranque del fundador | Paso «Trae a tu equipo» en `/onboarding` (`lib/first-run/steps.ts`, `FirstFifteen.tsx`), con el formulario de Personas y la salida «por ahora trabajo solo»; la función viaja con la invitación (migración `0262_invitation_job_function.sql`, `lib/team/invite-flow.ts`) y se aplica al aceptar |
 | Reglas de WhatsApp | «aprobar CÓDIGO sí» para montos grandes en `whatsapp/commands.ts` |

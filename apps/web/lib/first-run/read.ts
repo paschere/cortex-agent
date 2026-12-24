@@ -47,8 +47,12 @@ async function safeRows<T>(q: PromiseLike<{ data: unknown; error: unknown }>): P
   }
 }
 
-export async function readFirstRunFacts(db: Db, userId: string): Promise<FirstRunFacts> {
-  const [states, google, accounting, whatsapp, interview, autopilot] = await Promise.all([
+export async function readFirstRunFacts(
+  db: Db,
+  userId: string,
+  team: { pendingInvitations?: number; workingSolo?: boolean } = {},
+): Promise<FirstRunFacts> {
+  const [states, google, accounting, whatsapp, interview, autopilot, people] = await Promise.all([
     readModuleStates(db).catch(() => null),
     safeCount(
       db.from('integrations').select('id', head).eq('user_id', userId).eq('provider', 'google'),
@@ -63,6 +67,8 @@ export async function readFirstRunFacts(db: Db, userId: string): Promise<FirstRu
         .limit(1),
     ),
     readAutopilotSettings(db).catch(() => null),
+    // Cuántas personas hay en la empresa (public.users es por empresa).
+    safeCount(db.from('users').select('id', head)),
   ]);
   const raw = interview[0]?.status;
   const interviewState: InterviewState =
@@ -81,6 +87,7 @@ export async function readFirstRunFacts(db: Db, userId: string): Promise<FirstRu
     whatsappConnected: whatsapp > 0,
     interviewState,
     autopilotEnabled: autopilot?.enabled === true,
+    teamStarted: people > 1 || (team.pendingInvitations ?? 0) > 0 || team.workingSolo === true,
   };
 }
 

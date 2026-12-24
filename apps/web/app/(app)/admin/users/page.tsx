@@ -17,6 +17,7 @@ import { requireSession } from '@/lib/session';
 import { mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { listPendingInvitations } from '@/lib/team/invitations';
+import { JOB_FUNCTION_OPTIONS } from '@/lib/team/job-function-options';
 import { listCompanyMembers, listTwoFactorStatus } from '@/lib/team/membership-admin';
 import { ROLES_INFO, type RoleKey, roleKeyOf } from '@/lib/team/role-matrix';
 import { initials } from '@/lib/team/shape';
@@ -288,6 +289,7 @@ export default async function UsersPage() {
             canInvite={user.role === 'org_admin'}
             isOwner={actorIsOwner && user.organization.kind !== 'personal'}
             stepUp={{ requirement: stepUp.requirement }}
+            jobFunctions={JOB_FUNCTION_OPTIONS}
           />
         </div>
 

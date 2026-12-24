@@ -402,6 +402,8 @@ export const TOOL_PHRASE: Record<string, string> = {
   'trackers.define': 'Crea una tabla para vigilar ',
   'trackers.rehearse_formula': 'Ensaya con las filas reales la fórmula ',
   'trackers.list': 'Muéstrame las tablas que hemos inventado',
+  'trackers.workflow_templates': 'Muéstrame las plantillas de procesos para ',
+  'views.explain_change': 'Explícame por qué cambió ',
   'trackers.query': 'Muéstrame la tabla de ',
   'trackers.remove': 'Borra de la tabla ',
   'trackers.upsert': 'Anota en la tabla ',
