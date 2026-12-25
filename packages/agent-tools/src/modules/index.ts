@@ -46,3 +46,5 @@ export {
   toolAllowedByModules,
   withoutDisabledModules,
 } from './store';
+
+export * from './starter-kit';
