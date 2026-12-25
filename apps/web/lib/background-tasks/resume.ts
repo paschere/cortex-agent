@@ -1,5 +1,6 @@
 import 'server-only';
 import { enqueueJob } from '@/lib/jobs';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { logger } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -24,13 +25,16 @@ export async function findTaskByApproval(
   // Una parada de la pestaña puede responderse antes de que la tanda que la
   // pidió termine de cerrarse (la persona es rápida): por eso también «working».
   const statuses = approvalId.startsWith('browser:') ? ['needs_you', 'working'] : ['needs_you'];
-  const { data } = await db
-    .from('background_tasks')
-    .select('id')
-    .in('status', statuses)
-    .contains('pending_approvals', [{ id: approvalId }])
-    .limit(1)
-    .maybeSingle();
+  const data = mustRead(
+    await db
+      .from('background_tasks')
+      .select('id')
+      .in('status', statuses)
+      .contains('pending_approvals', [{ id: approvalId }])
+      .limit(1)
+      .maybeSingle(),
+    'la tarea que espera esta respuesta',
+  );
   const id = (data as { id?: string } | null)?.id;
   return id ? loadTask(db, id) : null;
 }

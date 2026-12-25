@@ -12,6 +12,7 @@ import type {
 } from '@/lib/sales/types';
 import { previewView } from '@/lib/sales/view';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   acceptSalesQuote,
@@ -57,7 +58,10 @@ async function session() {
 
 async function cortexContext(userId: UUID, organizationId: string) {
   const db = getOrgScopedClient(organizationId);
-  const { data } = await db.from('agents').select('id').eq('slug', 'cortex').maybeSingle();
+  const data = mustRead<{ id: string } | null>(
+    await db.from('agents').select('id').eq('slug', 'cortex').maybeSingle(),
+    'el agente Cortex de este espacio',
+  );
   if (!data?.id) return null;
   return buildToolContext({ userId, agentId: data.id as UUID, organizationId });
 }

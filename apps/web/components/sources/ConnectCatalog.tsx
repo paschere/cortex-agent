@@ -40,7 +40,7 @@ export function ConnectCatalog({
   return (
     <section aria-labelledby={`${id}-title`} id={id} className="scroll-mt-6">
       <div className="mb-4">
-        <h2 id={`${id}-title`} className="font-display text-[26px] leading-none text-ink">
+        <h2 id={`${id}-title`} className="font-display text-xl leading-none text-ink">
           Conecta algo nuevo
         </h2>
         <p className="mt-2 max-w-2xl text-sm text-ink-muted">
@@ -86,7 +86,7 @@ export function ConnectCatalog({
           ) : (
             <div key={group.id} id={group.id} className="scroll-mt-6">
               <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                <h3 className="font-display text-[17px] text-ink">{group.title}</h3>
+                <h3 className="font-display text-lg text-ink">{group.title}</h3>
                 <p className="text-xs text-ink-muted">{group.hint}</p>
               </div>
               {group.slot && slots?.[group.slot]}

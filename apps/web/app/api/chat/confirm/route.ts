@@ -192,11 +192,20 @@ export async function POST(req: NextRequest) {
   }
   // Merge with other confirmations on this message; never overwrite their result.
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { data: latest } = await db
+    const { data: latest, error: latestError } = await db
       .from('messages')
       .select('tool_results')
       .eq('id', row.id)
       .single();
+    // La herramienta YA corrió: lanzar aquí escondería su resultado. Se anota y
+    // se deja de intentar guardar, igual que antes.
+    if (latestError) {
+      logger.warn(
+        { err: latestError, conversationId, toolId },
+        'chat confirm: could not re-read the message to store the result',
+      );
+      break;
+    }
     if (!latest || !Array.isArray(latest.tool_results)) break;
     const next = latest.tool_results.map((entry: Record<string, unknown>, i: number) =>
       i === index
@@ -256,7 +265,7 @@ async function undoableEventId(
 ): Promise<{ undoEventId?: string }> {
   if (!(REVERSIBLE_TOOLS as readonly string[]).includes(args.toolId)) return {};
   try {
-    const { data } = await db
+    const { data, error } = await db
       .from('audit_events')
       .select('id,tool_id,status,metadata')
       .eq('tool_id', args.toolId)
@@ -265,6 +274,13 @@ async function undoableEventId(
       .eq('status', 'ok')
       .order('created_at', { ascending: false })
       .limit(1);
+    if (error) {
+      logger.warn(
+        { err: error, conversationId: args.conversationId, toolId: args.toolId },
+        'chat confirm: undo lookup failed, no Deshacer',
+      );
+      return {};
+    }
     const row = Array.isArray(data) ? data[0] : null;
     if (row && undoPlanFor(row)) return { undoEventId: row.id as string };
   } catch {

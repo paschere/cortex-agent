@@ -2,6 +2,7 @@
 
 import { buildToolContext } from '@/lib/agent';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   accountingInvoiceDraftApprove,
@@ -34,7 +35,10 @@ async function manager() {
   const db = getOrgScopedClient(user.organization.id);
   if (!(await isCompanyManager(db, user.id)))
     throw new Error('Sólo quien administra la empresa revisa las prefacturas.');
-  const { data } = await db.from('agents').select('id').eq('slug', 'cortex').maybeSingle();
+  const data = mustRead<{ id: string } | null>(
+    await db.from('agents').select('id').eq('slug', 'cortex').maybeSingle(),
+    'el agente Cortex de este espacio',
+  );
   if (!data?.id) throw new Error('Cortex todavía no está configurado en este espacio de trabajo.');
   const ctx = await buildToolContext({
     userId: user.id,
@@ -66,10 +70,15 @@ export async function saveOutboxDraftAction(id: string, edit: unknown): Promise<
   }
 }
 
-export async function approveDraftAction(id: string, sendToDian: boolean): Promise<DraftActionResult> {
+export async function approveDraftAction(
+  id: string,
+  sendToDian: boolean,
+): Promise<DraftActionResult> {
   try {
     const { ctx } = await manager();
-    const out = await runTool(accountingInvoiceDraftApprove, { id, sendToDian }, ctx, { confirmed: true });
+    const out = await runTool(accountingInvoiceDraftApprove, { id, sendToDian }, ctx, {
+      confirmed: true,
+    });
     revalidatePath(PATH);
     return { ok: true, note: out.markdown.replace(/\*\*/g, '') };
   } catch (err) {

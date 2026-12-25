@@ -55,7 +55,6 @@ const BASELINE = new Map<string, number>([
   ['app/api/whatsapp/status/route.ts', 5],
   // 4 → 0 el 2026-10-02: «Datos y conexiones» lee por lib/sources/read.ts, que
   // mira el error de cada lectura y dice cuál falló en vez de pintar «nada».
-  ['lib/guided-setup/store.ts', 5],
   ['inngest/functions/actions-sweep.ts', 4],
   // 4 → 1 el 2026-08-14: las tres lecturas de `users` que resolvían el
   // destinatario de un aviso se mudaron a directory/store.ts y ahora miran su
@@ -79,8 +78,6 @@ const BASELINE = new Map<string, number>([
   ['app/(app)/pipelines/[slug]/page.tsx', 2],
   ['app/(app)/tools/page.tsx', 2],
   ['app/api/chat-app/google/turn.ts', 2],
-  ['app/api/chat/attachments/route.ts', 1],
-  ['app/api/chat/route.ts', 2],
   ['app/api/custom-tools/[id]/route.ts', 2],
   ['app/api/kb/drive/import-files/route.ts', 2],
   ['app/api/kb/graph/route.ts', 2],
@@ -91,9 +88,7 @@ const BASELINE = new Map<string, number>([
   ['app/api/whatsapp/links/route.ts', 2],
   ['lib/browser-delivery.ts', 2],
   ['lib/google-chat.ts', 2],
-  ['lib/guided-setup/apply.ts', 2],
   ['lib/orchestrator/executor.ts', 2],
-  ['app/(app)/admin/usage/page.tsx', 1],
   ['app/(app)/agents/[slug]/page.tsx', 1],
   ['app/(app)/agents/page.tsx', 1],
   ['app/(app)/conversations/[id]/actions.ts', 1],
@@ -101,7 +96,6 @@ const BASELINE = new Map<string, number>([
   ['app/(app)/dev-work/[id]/page.tsx', 1],
   ['app/(app)/dev-work/page.tsx', 1],
   ['app/(app)/kb/_components/Digestion.tsx', 1],
-  ['app/(app)/kb/_components/DriveSyncPanel.tsx', 1],
   ['app/(app)/kb/_components/MeetingImportPanel.tsx', 1],
   ['app/(app)/kb/_lib/brain.ts', 1],
   ['app/(app)/kb/page.tsx', 1],
@@ -111,22 +105,15 @@ const BASELINE = new Map<string, number>([
   ['app/(app)/schedules/[id]/page.tsx', 1],
   ['app/(app)/schedules/page.tsx', 1],
   ['app/(auth)/signup/SignupForm.tsx', 1],
-  ['app/(chat)/chat/[conversationId]/page.tsx', 1],
-  ['app/(chat)/chat/actions.ts', 1],
   ['app/api/admin/_lib/audit-filters.ts', 1],
   ['app/api/admin/audit/export/route.ts', 1],
-  ['app/api/chat/confirm/route.ts', 1],
   ['app/api/chat/conversations/[id]/route.ts', 1],
-  ['app/api/chat/followups/route.ts', 1],
-  ['app/api/chat/turn-metrics/route.ts', 1],
   ['app/api/conversations/[id]/route.ts', 1],
-  ['app/api/conversations/route.ts', 1],
   ['app/api/custom-tools/[id]/test/route.ts', 1],
   ['app/api/errands/[id]/cancel/route.ts', 1],
   ['app/api/integrations/google/callback/route.ts', 1],
   ['app/api/integrations/microsoft/callback/route.ts', 1],
   ['app/api/kb/drive/_lib.ts', 1],
-  ['app/api/kb/drive/status/route.ts', 1],
   ['app/api/orchestrator/[id]/cancel/route.ts', 1],
   ['app/api/pipelines/[slug]/route.ts', 1],
   ['app/api/schedules/[id]/route.ts', 1],
@@ -146,7 +133,6 @@ const BASELINE = new Map<string, number>([
   ['lib/approvals/decide.ts', 1],
   ['lib/chat-attachments.ts', 1],
   ['lib/nav-signals.ts', 1],
-  ['lib/session.ts', 1],
 ]);
 
 const WEB_ROOT = fileURLToPath(new URL('../', import.meta.url));

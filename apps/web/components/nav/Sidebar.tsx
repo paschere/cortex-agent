@@ -129,7 +129,7 @@ function Count({ n, rose, className }: { n: number; rose?: boolean; className?: 
   return (
     <span
       className={clsx(
-        'tabular text-[12px] font-bold leading-none',
+        'tabular text-xs font-bold leading-none',
         rose
           ? 'rounded-pill bg-rose-soft px-2 py-1 text-rose'
           : 'text-rail-ink-faint group-aria-[current=page]/row:text-canvas/80',
@@ -149,8 +149,8 @@ function Tile({ letter, tone, size = 20 }: { letter: string; tone: Tone; size?: 
       className={clsx(
         'grid shrink-0 place-items-center font-bold',
         size === 20
-          ? 'h-5 w-5 rounded-[6px] text-[11px]'
-          : 'h-[22px] w-[22px] rounded-[7px] text-[12px]',
+          ? 'h-5 w-5 rounded-[6px] text-micro'
+          : 'h-[22px] w-[22px] rounded-[7px] text-xs',
         TONE[tone],
       )}
     >
@@ -420,7 +420,7 @@ export function SidebarBody({
           aria-current={active ? 'page' : undefined}
           onClick={onClick}
           className={clsx(
-            'group/row relative flex min-w-0 items-center rounded-pill text-[14px] transition-colors duration-150 motion-reduce:transition-none',
+            'group/row relative flex min-w-0 items-center rounded-pill text-base transition-colors duration-150 motion-reduce:transition-none',
             FOCUS,
             small
               ? clsx('mx-auto h-10 w-10 justify-center', active && 'bg-ink')
@@ -449,7 +449,7 @@ export function SidebarBody({
           {small && count > 0 && (
             <span
               aria-hidden
-              className="tabular absolute right-0.5 top-1 grid h-[14px] min-w-[14px] place-items-center rounded-pill bg-rose px-1 text-[9px] font-bold leading-none text-white"
+              className="tabular absolute right-0.5 top-1 grid h-[14px] min-w-[14px] place-items-center rounded-pill bg-rose px-1 text-micro font-bold leading-none text-white"
             >
               {count > 99 ? '99+' : count}
             </span>
@@ -514,7 +514,7 @@ export function SidebarBody({
         aria-controls={`sidebar-${scope}-group-${id}`}
         onClick={() => toggleGroup(id)}
         className={clsx(
-          'group/sec flex w-full items-center gap-1.5 rounded-[8px] px-3 text-left text-[12px] font-semibold text-rail-ink-faint transition-colors hover:text-rail-ink-muted',
+          'group/sec flex w-full items-center gap-1.5 rounded-[8px] px-3 text-left text-xs font-semibold text-rail-ink-faint transition-colors hover:text-rail-ink-muted',
           touch ? 'h-9' : 'h-7',
           FOCUS,
         )}
@@ -549,7 +549,7 @@ export function SidebarBody({
             FOCUS,
           )}
         >
-          <span className="tabular text-[11px] font-bold text-white">
+          <span className="tabular text-micro font-bold text-white">
             {ready}/{total}
           </span>
         </Link>
@@ -565,15 +565,15 @@ export function SidebarBody({
         )}
       >
         <span className="flex items-center gap-2.5">
-          <span className="title-display min-w-0 flex-1 truncate !text-[17px] !leading-tight text-white md:!text-[17px]">
+          <span className="title-display min-w-0 flex-1 truncate !text-lg !leading-tight text-white">
             Puesta en marcha
           </span>
-          <span className="tabular shrink-0 text-[12px] text-white/60">
+          <span className="tabular shrink-0 text-xs text-white/60">
             {ready} de {total}
           </span>
         </span>
         <Segments ready={ready} total={total} onDark />
-        <span className="text-[13px] font-semibold text-white">
+        <span className="text-sm font-semibold text-white">
           Seguir con la puesta en marcha
           <span
             aria-hidden
@@ -590,7 +590,7 @@ export function SidebarBody({
   const label = user?.name?.trim() || user?.email || 'Tu cuenta';
   const initials = initialsOf(label);
   const menuItem =
-    'flex h-9 cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] text-ink-muted outline-none transition-colors data-[highlighted]:bg-canvas data-[highlighted]:text-ink data-[state=open]:bg-canvas';
+    'flex h-9 cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-base text-ink-muted outline-none transition-colors data-[highlighted]:bg-canvas data-[highlighted]:text-ink data-[state=open]:bg-canvas';
   const menuBox = 'z-[80] w-64 rounded-[16px] bg-surface p-2 shadow-pop';
 
   /** Una entrada del menú de la cuenta, o un submenú si el grupo trae varias. */
@@ -645,7 +645,7 @@ export function SidebarBody({
               aria-hidden
               className={clsx(
                 'grid shrink-0 place-items-center rounded-full bg-highlight font-bold text-ink',
-                small ? 'h-8 w-8 text-[12px]' : 'h-[30px] w-[30px] text-[12px]',
+                small ? 'h-8 w-8 text-xs' : 'h-[30px] w-[30px] text-xs',
               )}
             >
               {initials}
@@ -653,10 +653,10 @@ export function SidebarBody({
             {!small && (
               <>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold text-rail-ink">
+                  <span className="block truncate text-base font-semibold text-rail-ink">
                     {label}
                   </span>
-                  <span className="block truncate text-[12px] text-rail-ink-faint">
+                  <span className="block truncate text-xs text-rail-ink-faint">
                     Ajustes, conexiones, plan…
                   </span>
                 </span>
@@ -681,10 +681,8 @@ export function SidebarBody({
             )}
           >
             <div className="flex flex-col px-2.5 pb-3 pt-2.5">
-              <p className="title-display truncate !text-[18px] !leading-tight text-ink md:!text-[18px]">
-                {label}
-              </p>
-              {user?.name && <p className="truncate text-[13px] text-ink-faint">{user.email}</p>}
+              <p className="title-display truncate !text-lg !leading-tight text-ink">{label}</p>
+              {user?.name && <p className="truncate text-sm text-ink-faint">{user.email}</p>}
             </div>
             {account.map(accountEntry)}
             <div className="my-1 h-px bg-border" />
@@ -774,7 +772,7 @@ export function SidebarBody({
           aria-keyshortcuts="Meta+K Control+K"
           title={small ? 'Buscar o pedir algo (⌘K)' : undefined}
           className={clsx(
-            'flex items-center bg-rail-2 text-[14px] text-rail-ink-faint transition-colors hover:text-rail-ink-muted motion-reduce:transition-none',
+            'flex items-center bg-rail-2 text-base text-rail-ink-faint transition-colors hover:text-rail-ink-muted motion-reduce:transition-none',
             FOCUS,
             small
               ? 'mx-auto h-10 w-10 justify-center rounded-pill'
@@ -785,7 +783,7 @@ export function SidebarBody({
           {!small && (
             <>
               <span className="min-w-0 flex-1 truncate text-left">Buscar o pedir algo</span>
-              <kbd className="rounded-[6px] bg-rail px-1.5 py-0.5 font-sans text-[11px] font-semibold">
+              <kbd className="rounded-[6px] bg-rail px-1.5 py-0.5 font-sans text-micro font-semibold">
                 ⌘K
               </kbd>
             </>

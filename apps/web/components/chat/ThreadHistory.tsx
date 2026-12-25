@@ -318,7 +318,7 @@ function ThreadItem({
         aria-current={active ? 'page' : undefined}
         onClick={onNavigate}
         className={clsx(
-          'flex min-w-0 items-center gap-2 rounded-[14px] py-2.5 pl-3 pr-9 text-[13px] transition-colors duration-150 motion-reduce:transition-none',
+          'flex min-w-0 items-center gap-2 rounded-[14px] py-2.5 pl-3 pr-9 text-sm transition-colors duration-150 motion-reduce:transition-none',
           active
             ? 'bg-canvas font-semibold text-ink'
             : 'text-ink-muted hover:bg-canvas/70 hover:text-ink',

@@ -10,6 +10,7 @@ import { TASK_STATUSES, isActive } from '@/lib/background-tasks/status';
 import { taskViewerFor } from '@/lib/background-tasks/viewer';
 import { enqueueJob } from '@/lib/jobs';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { loadAgent } from '@cortex/agents';
 import { NextResponse } from 'next/server';
@@ -53,12 +54,15 @@ export async function POST(req: Request) {
 
   let conversationId = parsed.data.conversationId;
   if (conversationId) {
-    const { data: owned } = await db
-      .from('conversations')
-      .select('id')
-      .eq('id', conversationId)
-      .eq('user_id', user.id)
-      .maybeSingle();
+    const owned = mustRead(
+      await db
+        .from('conversations')
+        .select('id')
+        .eq('id', conversationId)
+        .eq('user_id', user.id)
+        .maybeSingle(),
+      'la conversación a continuar',
+    );
     if (!owned) {
       return NextResponse.json(
         { error: 'Esta conversación no está disponible para continuarla.' },
@@ -67,13 +71,16 @@ export async function POST(req: Request) {
     }
     // Un turno ya movido a segundo plano no se duplica.
     if (mode === 'continue') {
-      const { data: live } = await db
-        .from('background_tasks')
-        .select(TASK_COLUMNS)
-        .eq('conversation_id', conversationId)
-        .in('status', ['queued', 'working', 'needs_you'])
-        .limit(1)
-        .maybeSingle();
+      const live = mustRead(
+        await db
+          .from('background_tasks')
+          .select(TASK_COLUMNS)
+          .eq('conversation_id', conversationId)
+          .in('status', ['queued', 'working', 'needs_you'])
+          .limit(1)
+          .maybeSingle(),
+        'la tarea en curso de esta conversación',
+      );
       if (live) {
         return NextResponse.json({
           task: taskFromRow(live as Record<string, unknown>),

@@ -146,11 +146,17 @@ export async function loadProducedFiles(
           const paths = rows.map((r) => r.source_ref).filter((p): p is string => Boolean(p));
           const sizes = new Map<string, number>();
           if (paths.length > 0) {
-            const { data: files } = await db
+            const { data: files, error: sizesError } = await db
               .from('app_files')
               .select('path, size_bytes')
               .eq('bucket', DOCUMENT_BUCKET)
               .in('path', paths);
+            // El tamaño es un adorno: sin él, los documentos se listan igual.
+            if (sizesError)
+              logger.warn(
+                { error: sizesError.message },
+                'task files: no se pudieron leer los tamaños',
+              );
             for (const f of (files ?? []) as Array<{ path: string; size_bytes: number }>)
               sizes.set(f.path, Number(f.size_bytes));
           }

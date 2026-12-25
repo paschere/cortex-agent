@@ -6,6 +6,7 @@ import { TASK_COLUMNS, taskFromRow } from '@/lib/background-tasks/repository';
 import { applyTaskScope } from '@/lib/background-tasks/scope';
 import { taskViewerFor } from '@/lib/background-tasks/viewer';
 import { requireSession } from '@/lib/session';
+import { mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { BUILTIN_TEMPLATES } from '@/lib/task-templates/catalog';
 import { type TaskTemplate, templateFromRow } from '@/lib/task-templates/shape';
@@ -23,15 +24,18 @@ export default async function TareasPage() {
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
   const viewer = await taskViewerFor(user);
-  const { data } = await applyTaskScope(
-    db
-      .from('background_tasks')
-      .select(TASK_COLUMNS)
-      .order('created_at', { ascending: false })
-      .limit(100),
-    viewer,
+  const data = mustReadList(
+    await applyTaskScope(
+      db
+        .from('background_tasks')
+        .select(TASK_COLUMNS)
+        .order('created_at', { ascending: false })
+        .limit(100),
+      viewer,
+    ),
+    'las tareas',
   );
-  const tasks = ((data ?? []) as Record<string, unknown>[]).map(taskFromRow);
+  const tasks = (data as Record<string, unknown>[]).map(taskFromRow);
   const owners = viewer.isManager
     ? await fetchUserNames(
         db,

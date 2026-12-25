@@ -1,12 +1,19 @@
 import { buildToolContext } from '@/lib/agent';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { buildSystemPrompt } from '@/lib/system-prompt';
 import { createToolCallRepair } from '@/lib/tool-call-repair';
 import { figuresForTts } from '@/lib/voice-figures';
 import { VOICE_LIVE_FACTS, takeSpokenClauses } from '@/lib/voice-spoken';
 import { TTS_VOICE, VOICE_PLANS } from '@/lib/voice-tts';
-import { isToolAvailable, listTools, readWorkspacePlan, runTool, voiceModel } from '@cortex/agent-tools';
+import {
+  isToolAvailable,
+  listTools,
+  readWorkspacePlan,
+  runTool,
+  voiceModel,
+} from '@cortex/agent-tools';
 import { ConfirmationRequiredError, SecurityBlockedError } from '@cortex/core';
 import { type CoreTool, streamText, tool } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -81,11 +88,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'voice-not-in-plan' }, { status: 402 });
   }
 
-  const { data: agentRow } = await db
-    .from('agents')
-    .select('id, system_prompt')
-    .eq('slug', 'cortex')
-    .maybeSingle();
+  const agentRow = mustRead<Record<string, unknown> | null>(
+    await db.from('agents').select('id, system_prompt').eq('slug', 'cortex').maybeSingle(),
+    'el agente Cortex de este espacio',
+  );
   if (!agentRow?.id) {
     return NextResponse.json({ error: 'No encontré al agente.' }, { status: 500 });
   }

@@ -1,5 +1,6 @@
 import { planScope } from '@/lib/plan-grant-server';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { createPlanGrant, findActivePlanGrant, revokePlanGrant } from '@cortex/agent-tools';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -25,18 +26,22 @@ const Body = z.object({
 async function context(conversationId: string) {
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
-  const { data: conv } = await db
-    .from('conversations')
-    .select('agent_id')
-    .eq('id', conversationId)
-    .eq('user_id', user.id)
-    .single();
+  // maybeSingle, no single: «no es tuya» sigue siendo null (404), y un fallo
+  // real de la consulta ya no se confunde con eso.
+  const conv = mustRead<{ agent_id: string } | null>(
+    await db
+      .from('conversations')
+      .select('agent_id')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!conv) return null;
-  const { data: agent } = await db
-    .from('agents')
-    .select('allowed_tool_ids')
-    .eq('id', conv.agent_id)
-    .single();
+  const agent = mustRead<{ allowed_tool_ids: string[] | null } | null>(
+    await db.from('agents').select('allowed_tool_ids').eq('id', conv.agent_id).maybeSingle(),
+    'el agente de la conversación',
+  );
   if (!agent) return null;
   return {
     user,

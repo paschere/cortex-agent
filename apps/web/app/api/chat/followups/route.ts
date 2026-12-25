@@ -1,5 +1,6 @@
 import { contentWords, keepIfSpecific, parseSuggestions } from '@/lib/followup-filter';
 import { requireSession } from '@/lib/session';
+import { mustRead, mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { suggestionModel } from '@cortex/agent-tools';
 import { logger } from '@cortex/core';
@@ -140,24 +141,30 @@ export async function POST(req: NextRequest) {
 
   const db = getOrgScopedClient(user.organization.id);
 
-  const { data: ownedConversation } = await db
-    .from('conversations')
-    .select('id')
-    .eq('id', parsed.data.conversationId)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const ownedConversation = mustRead(
+    await db
+      .from('conversations')
+      .select('id')
+      .eq('id', parsed.data.conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!ownedConversation) return NextResponse.json({ suggestions: [] }, { status: 404 });
 
   // Tenant scope and conversation ownership are separate: a colleague's chat
   // lives in this tenant too, but its content is not this caller's prompt.
-  const { data: rows } = await db
-    .from('messages')
-    .select('id, role, content, followups')
-    .eq('conversation_id', parsed.data.conversationId)
-    .order('created_at', { ascending: false })
-    .limit(6);
+  const rows = mustReadList(
+    await db
+      .from('messages')
+      .select('id, role, content, followups')
+      .eq('conversation_id', parsed.data.conversationId)
+      .order('created_at', { ascending: false })
+      .limit(6),
+    'los últimos mensajes de la conversación',
+  );
 
-  const newest = [...(rows ?? [])];
+  const newest = [...rows];
 
   // Follow-ups hang off the LAST answer or off nothing. If the newest row is
   // not an assistant one, the turn's row has not landed yet (this fetch races

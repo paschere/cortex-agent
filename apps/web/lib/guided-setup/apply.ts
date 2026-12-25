@@ -17,6 +17,7 @@ import {
   normalizeProposal,
   slugify,
 } from '@/lib/guided-setup-shape';
+import { mustRead, mustReadList } from '@/lib/supabase/read';
 import {
   computeNextRun,
   createCommitment,
@@ -638,7 +639,11 @@ async function undoBuilt(db: SupabaseClient, item: SetupItem): Promise<UndoOutco
       return { ok: true };
     }
     case 'custom_apps': {
-      const { data } = await db.from('custom_apps').select('status').eq('id', id).maybeSingle();
+      // Sin saber si está publicada no se borra: que falle la lectura lanza.
+      const data = mustRead(
+        await db.from('custom_apps').select('status').eq('id', id).maybeSingle(),
+        'si la aplicación ya está publicada',
+      );
       if (data && (data as { status?: string }).status === 'published') {
         return { ok: false, error: 'Esa aplicación ya está publicada. No la borro.' };
       }
@@ -675,9 +680,14 @@ async function clientHasChildren(db: SupabaseClient, clientId: string): Promise<
 
 /** El agente por defecto del espacio, al que se le cuelgan las rutinas. */
 export async function defaultAgentId(db: SupabaseClient): Promise<string | null> {
-  const { data } = await db.from('agents').select('id').eq('slug', 'cortex').maybeSingle();
+  const data = mustRead(
+    await db.from('agents').select('id').eq('slug', 'cortex').maybeSingle(),
+    'el agente por defecto del espacio',
+  );
   if (data) return (data as { id: string }).id;
-  const { data: any_ } = await db.from('agents').select('id').limit(1);
-  const rows = (any_ ?? []) as { id: string }[];
+  const rows = mustReadList(
+    await db.from('agents').select('id').limit(1),
+    'los agentes del espacio',
+  ) as { id: string }[];
   return rows[0]?.id ?? null;
 }

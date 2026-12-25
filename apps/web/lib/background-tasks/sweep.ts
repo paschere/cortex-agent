@@ -177,7 +177,7 @@ async function sweepOne(
     // responde la persona desde la pestaña, o vencen con ella (browser-hands.ts).
     const hands = open.filter((a) => isBrowserHand(a.id));
     const actions = open.filter((a) => !isBrowserHand(a.id));
-    const { data } =
+    const { data, error } =
       actions.length > 0
         ? await db
             .from('mcp_pending_actions')
@@ -186,7 +186,16 @@ async function sweepOne(
               'id',
               actions.map((a) => a.id),
             )
-        : { data: [] };
+        : { data: [], error: null };
+    // Sin leer las acciones no se sabe qué se decidió: se deja la tarea como está
+    // y el próximo barrido vuelve a mirar (tomarlas por borradas las rechazaría todas).
+    if (error) {
+      logger.warn(
+        { error: error.message, taskId: task.id },
+        'tasks sweep: no se leyeron las acciones',
+      );
+      return;
+    }
     const rows = (data ?? []) as Array<{ id: string; decision: string | null; expires_at: string }>;
     const decisions: Record<
       string,

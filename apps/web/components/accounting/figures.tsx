@@ -103,7 +103,7 @@ export function FigureCard({
         className={clsx(
           // Se parte sólo en los espacios, nunca a mitad de cifra.
           'stat-num mt-2 text-balance leading-[1.05]',
-          hero ? 'text-[32px] sm:text-[40px]' : 'text-[20px] sm:text-[22px] 2xl:text-[26px]',
+          hero ? 'text-xl sm:text-display' : 'text-lg sm:text-xl',
           hero && (muted ? 'text-white/40' : 'text-white'),
           !hero && muted && 'text-ink-faint',
           !hero && !muted && tone === 'rose' && 'text-rose',

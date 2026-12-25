@@ -398,14 +398,17 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
   if (!item.targetTable || !item.targetId) {
     return { item, alive: false, used: false, evidence: 'Sin rastro de dónde quedó.' };
   }
+  // Una lectura que falla no es una fila borrada: cada `if (error) throw error`
+  // la manda al catch de abajo («No se pudo revisar ahora»), no a DEAD.
   try {
     switch (item.kind) {
       case 'commitment': {
-        const { data } = await db
+        const { data, error } = await db
           .from('commitments')
           .select('state, met_at')
           .eq('id', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data) return { item, ...DEAD };
         const row = data as Row;
         if (row.state === 'dropped') {
@@ -420,11 +423,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
         };
       }
       case 'routine': {
-        const { data } = await db
+        const { data, error } = await db
           .from('scheduled_jobs')
           .select('status')
           .eq('id', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data) return { item, ...DEAD };
         const { count } = await db
           .from('scheduled_job_runs')
@@ -440,11 +444,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
         };
       }
       case 'flow': {
-        const { data } = await db
+        const { data, error } = await db
           .from('pipelines')
           .select('times_run')
           .eq('id', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data) return { item, ...DEAD };
         const times = Number((data as Row).times_run ?? 0);
         return {
@@ -458,11 +463,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
         };
       }
       case 'client': {
-        const { data } = await db
+        const { data, error } = await db
           .from('clients')
           .select('created_at, updated_at')
           .eq('id', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data) return { item, ...DEAD };
         const row = data as Row;
         const touched =
@@ -477,11 +483,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
         };
       }
       case 'space': {
-        const { data } = await db
+        const { data, error } = await db
           .from('kb_collections')
           .select('id')
           .eq('id', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data) return { item, ...DEAD };
         const { count } = await db
           .from('kb_documents')
@@ -497,11 +504,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
         };
       }
       case 'table': {
-        const { data } = await db
+        const { data, error } = await db
           .from('trackers')
           .select('id')
           .eq('slug', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data) return { item, ...DEAD };
         const { count } = await db
           .from('tracker_rows')
@@ -516,11 +524,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
         };
       }
       case 'view': {
-        const { data } = await db
+        const { data, error } = await db
           .from('custom_views')
           .select('version, archived_at')
           .eq('slug', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data || (data as Row).archived_at) return { item, ...DEAD };
         const edited = Number((data as Row).version ?? 1) > 1;
         return {
@@ -531,11 +540,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
         };
       }
       case 'app': {
-        const { data } = await db
+        const { data, error } = await db
           .from('custom_apps')
           .select('status, archived_at')
           .eq('id', item.targetId)
           .maybeSingle();
+        if (error) throw error;
         if (!data || (data as Row).archived_at) return { item, ...DEAD };
         const published = (data as Row).status === 'published';
         return {
@@ -547,11 +557,12 @@ async function liveness(db: SupabaseClient, item: SetupItem): Promise<Liveness> 
       }
       case 'automation': {
         const [, automationId] = item.targetId.split(':');
-        const { data } = await db
+        const { data, error } = await db
           .from('custom_app_automations')
           .select('enabled')
           .eq('id', automationId ?? '')
           .maybeSingle();
+        if (error) throw error;
         if (!data) return { item, ...DEAD };
         const on = (data as Row).enabled === true;
         return {

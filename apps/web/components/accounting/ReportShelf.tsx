@@ -29,7 +29,7 @@ export function ReportShelf({
           <p className="text-xs font-semibold text-white/60">Contabilidad · {periodLabel}</p>
           <h2
             id="contables-title"
-            className="font-display mt-2 text-[30px] leading-[1.05] text-white sm:text-[34px]"
+            className="font-display mt-2 text-xl leading-[1.05] text-white sm:text-display"
           >
             Paquete contable
           </h2>
@@ -62,7 +62,7 @@ export function ReportShelf({
               )}
             >
               <div>
-                <h3 className="font-display text-[17px] leading-tight text-ink">
+                <h3 className="font-display text-lg leading-tight text-ink">
                   {REPORT_INFO[id].title}
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">

@@ -175,7 +175,7 @@ export function PlanApprovalCard({
       <ol className="divide-y divide-border px-4">
         {model.steps.map((s) => (
           <li key={s.id} className="flex items-start gap-3 py-2.5">
-            <span className="tabular mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface-2 text-[11px] font-semibold text-ink-muted">
+            <span className="tabular mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface-2 text-micro font-semibold text-ink-muted">
               {s.index}
             </span>
             <div className="min-w-0 flex-1">

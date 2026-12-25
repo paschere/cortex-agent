@@ -107,7 +107,7 @@ export function GovernanceConsole({
       <Panel className="p-4">
         <div className="mb-3 flex items-baseline justify-between">
           <div className="field-label">Estado de Cortex en la empresa</div>
-          {updated && <span className="text-[11px] text-ink-faint">Último cambio {updated}</span>}
+          {updated && <span className="text-micro text-ink-faint">Último cambio {updated}</span>}
         </div>
         <div className="grid gap-2 md:grid-cols-3">
           {PAUSE_OPTIONS.map((o) => {
@@ -142,7 +142,7 @@ export function GovernanceConsole({
                   <span className="block text-sm font-semibold text-ink">
                     {o.title}
                     {on && (
-                      <span className="ml-2 text-[11px] font-normal text-ink-muted">· ahora</span>
+                      <span className="ml-2 text-micro font-normal text-ink-muted">· ahora</span>
                     )}
                   </span>
                   <span className="block text-xs text-ink-muted">{o.text}</span>
@@ -151,7 +151,7 @@ export function GovernanceConsole({
             );
           })}
         </div>
-        <p className="mt-2 text-[11px] text-ink-faint">
+        <p className="mt-2 text-micro text-ink-faint">
           Se aplica en menos de un minuto, también a las tareas programadas. Queda registrado en la
           auditoría.
         </p>
@@ -181,7 +181,7 @@ export function GovernanceConsole({
                   <div className="text-sm font-medium text-ink">
                     {g.name}
                     {draft[g.id] && (
-                      <span className="ml-2 text-[11px] text-amber-600">sin guardar</span>
+                      <span className="ml-2 text-micro text-amber-600">sin guardar</span>
                     )}
                   </div>
                   <div className="truncate text-xs text-ink-faint">
@@ -212,7 +212,7 @@ export function GovernanceConsole({
                     </button>
                   ))}
                   {current === 'mixed' && (
-                    <span className="px-2 py-1 text-[11px] text-ink-faint">mixto</span>
+                    <span className="px-2 py-1 text-micro text-ink-faint">mixto</span>
                   )}
                 </div>
               </div>

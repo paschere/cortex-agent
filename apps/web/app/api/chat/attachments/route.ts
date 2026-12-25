@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { enqueueJob } from '@/lib/jobs';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   assertCanWriteToSpace,
@@ -140,12 +141,15 @@ export async function POST(req: NextRequest) {
   if (!conversationId) {
     return NextResponse.json({ error: 'Falta la conversación.' }, { status: 422 });
   }
-  const { data: ownedConversation } = await db
-    .from('conversations')
-    .select('id')
-    .eq('id', conversationId)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const ownedConversation = mustRead(
+    await db
+      .from('conversations')
+      .select('id')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!ownedConversation)
     return NextResponse.json({ error: 'La conversación no existe.' }, { status: 404 });
   if (disposition !== 'memory' && disposition !== 'turn') {
@@ -337,13 +341,16 @@ export async function POST(req: NextRequest) {
   // Already in this space? Reuse it. Indexing it again would cost the workspace
   // a second document against its plan for one file, and would put two copies
   // of the same text into retrieval, where they compete with each other.
-  const { data: existing } = await db
-    .from('kb_documents')
-    .select('id, title, status')
-    .eq('collection_id', spaceId)
-    .eq('sha256', sha256)
-    .limit(1)
-    .maybeSingle();
+  const existing = mustRead<Record<string, unknown> | null>(
+    await db
+      .from('kb_documents')
+      .select('id, title, status')
+      .eq('collection_id', spaceId)
+      .eq('sha256', sha256)
+      .limit(1)
+      .maybeSingle(),
+    'los documentos de ese espacio',
+  );
 
   let documentId: string;
   let alreadyThere = false;
@@ -453,12 +460,15 @@ export async function GET(req: NextRequest) {
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
 
-  const { data: ownedConversation } = await db
-    .from('conversations')
-    .select('id')
-    .eq('id', conversationId)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const ownedConversation = mustRead(
+    await db
+      .from('conversations')
+      .select('id')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!ownedConversation) return NextResponse.json({ attachments: [] });
 
   const { data, error } = await db

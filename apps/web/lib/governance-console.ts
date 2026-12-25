@@ -1,4 +1,5 @@
 import 'server-only';
+import { mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   type FamilyRule,
@@ -106,11 +107,14 @@ async function loadCalls(
 
 export async function loadGovernanceRows(organizationId: string) {
   const db = getOrgScopedClient(organizationId);
-  const { data } = await db
-    .from('security_policies')
-    .select('key, value, updated_at')
-    .in('key', ['pause', 'family_rules']);
-  const rows = (data ?? []) as Array<{ key: string; value: unknown; updated_at: string | null }>;
+  const data = mustReadList(
+    await db
+      .from('security_policies')
+      .select('key, value, updated_at')
+      .in('key', ['pause', 'family_rules']),
+    'las reglas de gobierno de este espacio',
+  );
+  const rows = data as Array<{ key: string; value: unknown; updated_at: string | null }>;
   return {
     governance: governanceFromRows(rows),
     updatedAt:

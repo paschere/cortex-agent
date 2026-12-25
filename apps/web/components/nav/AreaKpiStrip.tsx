@@ -58,7 +58,7 @@ export function AreaKpiStrip({
               className={clsx('absolute inset-y-3 left-0 w-[3px] rounded-r-full', BAR[tone])}
             />
             <span className="truncate text-micro font-semibold text-ink-muted">{k.label}</span>
-            <span className="stat-display text-[26px] text-ink md:text-[28px]">{k.value}</span>
+            <span className="stat-display text-xl text-ink md:text-display">{k.value}</span>
             <span className="flex min-h-[20px] flex-wrap items-center gap-x-2 gap-y-0.5">
               {k.delta ? (
                 <DeltaPill

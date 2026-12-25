@@ -256,11 +256,17 @@ export const gmailSweepDispatchJob: JobHandler = async ({ event, step }) => {
     // en la primera página, y sin repetir a nadie: se excluye a quien YA tiene un
     // barrido activo de su cuenta principal (o sin cuenta) en cualquier página.
     if (afterUserId) return base;
-    const { data: intake } = await db
+    const { data: intake, error: intakeError } = await db
       .from('task_intake_prefs')
       .select('user_id, organization_id')
       .eq('email_enabled', true)
       .limit(MAX_MAILBOXES_PER_RUN);
+    // Las tareas por correo son un extra del barrido: si no se pueden leer, se
+    // anota y se barren igual los buzones del aprendizaje, sin bloquearlos.
+    if (intakeError) {
+      logger.warn({ err: intakeError }, 'gmail-sweep: no se pudieron leer las tareas por correo');
+      return base;
+    }
     const intakeUsers = (intake ?? []) as Array<{ user_id: string; organization_id: string }>;
     const covered = await usersWithPrimarySweep(
       db,

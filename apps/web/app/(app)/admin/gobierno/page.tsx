@@ -60,7 +60,7 @@ export default async function GovernancePage() {
                   {fmt.format(x.value)}
                 </div>
                 <div className="text-xs font-medium text-ink">{x.label}</div>
-                <div className="text-[11px] text-ink-faint">{x.hint}</div>
+                <div className="text-micro text-ink-faint">{x.hint}</div>
               </div>
             ))}
           </div>

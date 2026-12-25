@@ -95,7 +95,7 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
             aria-pressed={active}
             onClick={() => choose(option.value)}
             className={clsx(
-              'flex h-[30px] flex-1 items-center justify-center rounded-[8px] text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none',
+              'flex h-[30px] flex-1 items-center justify-center rounded-[8px] text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none',
               active
                 ? 'bg-surface font-semibold text-ink shadow-card'
                 : 'text-ink-faint hover:text-ink',
