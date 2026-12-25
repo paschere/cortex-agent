@@ -385,6 +385,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   'pipeline.run': 'Ejecuta el flujo ',
   'plugins.list': '¿Qué plugins tenemos prendidos?',
   'plugins.recipe': 'Usa la receta del plugin ',
+  'plugins.draft': 'Escríbeme un plugin que ',
   'pipeline.update': 'Modifícame el flujo ',
 
   'presentations.create_pdf': 'Ármame el PDF de presentación de ',

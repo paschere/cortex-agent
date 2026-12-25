@@ -3,43 +3,19 @@ import { requireSession } from '@/lib/session';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   PLUGIN_CATALOG,
+  PLUGIN_EXAMPLE,
   type PluginManifest,
   listInstalledPlugins,
+  listPluginDrafts,
   pluginManifestSchema,
   usesInternet,
 } from '@cortex/agent-tools';
 import { Puzzle } from 'lucide-react';
 import { PluginsBoard } from './_components/PluginsBoard';
-import type { PluginView } from './_components/shape';
+import type { PluginDraftView, PluginView } from './_components/shape';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Plugins · Cortex' };
-
-/** El punto de partida de quien escribe su propio plugin: corto y válido. */
-const EXAMPLE = {
-  slug: 'mi_plugin',
-  name: 'Precios de la competencia',
-  tagline: 'Compara tus precios con los que se ven publicados en internet.',
-  area: 'Mercado',
-  author: 'Tu empresa',
-  instructions:
-    'Cuando compares precios, di siempre de dónde sale cada precio y su fecha. No inventes precios: si no aparece, dilo.',
-  recipes: [
-    {
-      key: 'comparar',
-      title: 'Comparar un producto',
-      description: 'Busca el producto en internet y lo compara con tu precio.',
-      instruction:
-        'Busca «{{producto}}» en tiendas colombianas con web.search. Haz una tabla de tienda · precio · enlace, y compárala con nuestro precio de {{precio}}. Cierra con si estamos caros, en el rango o baratos.',
-      params: [
-        { key: 'producto', label: 'Producto', placeholder: 'taladro percutor 650W' },
-        { key: 'precio', label: 'Tu precio', placeholder: '$ 289.000' },
-      ],
-      tools: ['web.search', 'web.scrape'],
-    },
-  ],
-  routines: [],
-};
 
 function view(
   m: PluginManifest,
@@ -80,11 +56,28 @@ function view(
  * empresa, con la misma revisión. Cualquiera ve los prendidos y usa sus
  * recetas; sólo un administrador instala, prende o apaga.
  */
-export default async function PluginsPage() {
+export default async function PluginsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ borrador?: string }>;
+}) {
   const user = await requireSession();
-  const installed = await listInstalledPlugins(getOrgScopedClient(user.organization.id)).catch(
-    () => [],
-  );
+  const { borrador } = await searchParams;
+  const db = getOrgScopedClient(user.organization.id);
+  const isAdmin = user.role === 'org_admin';
+  const [installed, rawDrafts] = await Promise.all([
+    listInstalledPlugins(db).catch(() => []),
+    isAdmin ? listPluginDrafts(db).catch(() => []) : Promise.resolve([]),
+  ]);
+  // Lo que se abre en el editor es el manifiesto tal cual: la revisión se
+  // vuelve a correr al tocar «Revisar» y otra vez al instalar.
+  const drafts: PluginDraftView[] = rawDrafts.map((d) => ({
+    id: d.id,
+    name: d.name,
+    request: d.request,
+    createdAt: d.createdAt,
+    json: JSON.stringify(d.manifest, null, 2),
+  }));
   const bySlug = new Map(installed.map((p) => [p.slug, p]));
   const catalog = PLUGIN_CATALOG.map((raw) => pluginManifestSchema.parse(raw));
   const plugins: PluginView[] = [
@@ -110,8 +103,10 @@ export default async function PluginsPage() {
       <PluginsBoard
         plugins={plugins}
         workspaceId={user.organization.id}
-        isAdmin={user.role === 'org_admin'}
-        example={JSON.stringify(EXAMPLE, null, 2)}
+        isAdmin={isAdmin}
+        example={JSON.stringify(PLUGIN_EXAMPLE, null, 2)}
+        drafts={drafts}
+        openDraft={borrador ?? null}
       />
     </div>
   );

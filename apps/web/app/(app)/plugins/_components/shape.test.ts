@@ -30,3 +30,13 @@ describe('prompts de la pantalla de plugins', () => {
     expect(p).toContain('aprobarla');
   });
 });
+
+describe('draftPrompt', () => {
+  it('pide escribir el plugin y guardarlo como borrador con plugins.draft', async () => {
+    const { draftPrompt } = await import('./shape');
+    const text = draftPrompt('  que revise precios cada lunes ');
+    expect(text).toContain('que revise precios cada lunes.');
+    expect(text).toContain('plugins.draft');
+    expect(text).toContain('borrador');
+  });
+});

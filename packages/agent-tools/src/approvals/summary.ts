@@ -458,6 +458,7 @@ export const TOOL_LABEL_TEXT: Record<string, string> = {
   pipeline_run: 'Ejecutar el procedimiento',
   plugins_list: 'Ver los plugins prendidos',
   plugins_recipe: 'Usar una receta de un plugin',
+  plugins_draft: 'Escribir un plugin nuevo',
   pipeline_finish_run: 'Cerrar la ejecución del procedimiento',
   meetings_list_transcripts: 'Ver qué reuniones dejaron transcripción',
   meetings_get_transcript: 'Leer la transcripción de la reunión',

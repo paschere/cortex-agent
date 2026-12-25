@@ -109,3 +109,71 @@ describe('renderRecipe y el prompt', () => {
     expect(renderPluginsBlock([])).toBe('');
   });
 });
+
+describe('plugins.draft: Cortex escribe el plugin', () => {
+  // Un cliente mínimo: guarda lo insertado y contesta la poda sin filas.
+  function fakeDb() {
+    const inserted: Array<Record<string, unknown>> = [];
+    const chain: Record<string, unknown> = {};
+    for (const m of ['select', 'order', 'delete', 'in', 'eq']) chain[m] = () => chain;
+    chain.range = async () => ({ data: [], error: null });
+    const db = {
+      from: () => ({
+        ...chain,
+        insert: (row: Record<string, unknown>) => {
+          inserted.push(row);
+          return {
+            select: () => ({ single: async () => ({ data: { id: 'draft-1' }, error: null }) }),
+          };
+        },
+      }),
+    };
+    return { db, inserted };
+  }
+
+  it('el ejemplo compartido pasa la revisión', async () => {
+    const { PLUGIN_EXAMPLE } = await import('./example');
+    expect(reviewPlugin(PLUGIN_EXAMPLE, ctx).ok).toBe(true);
+  });
+
+  it('guarda como borrador lo que pasa la revisión, con el pedido', async () => {
+    const { pluginsDraft } = await import('./tools');
+    const { db, inserted } = fakeDb();
+    const out = await pluginsDraft.handler({ request: 'algo para resumir temas', manifest: tiny }, {
+      db,
+      userId: 'u-1',
+    } as never);
+    expect(out.saved).toBe(true);
+    expect(out.path).toBe('/plugins?borrador=draft-1');
+    expect(inserted[0]?.slug).toBe('mi_plugin');
+    expect(inserted[0]?.request).toBe('algo para resumir temas');
+    expect((inserted[0]?.manifest as { author: string }).author).toBe('Escrito por Cortex');
+  });
+
+  it('no guarda nada si no pasa, y devuelve las notas para corregir', async () => {
+    const { pluginsDraft } = await import('./tools');
+    const { db, inserted } = fakeDb();
+    const bad = {
+      ...tiny,
+      recipes: [{ ...tiny.recipes[0], tools: ['no.existe'] }],
+    };
+    const out = await pluginsDraft.handler({ request: 'x y z', manifest: bad }, {
+      db,
+      userId: 'u-1',
+    } as never);
+    expect(out.saved).toBe(false);
+    expect(out.notes.some((n) => n.level === 'error')).toBe(true);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it('no deja usar el nombre de un plugin del catálogo', async () => {
+    const { pluginsDraft } = await import('./tools');
+    const { db, inserted } = fakeDb();
+    const out = await pluginsDraft.handler(
+      { request: 'x y z', manifest: { ...tiny, slug: 'seo' } },
+      { db, userId: 'u-1' } as never,
+    );
+    expect(out.saved).toBe(false);
+    expect(inserted).toHaveLength(0);
+  });
+});

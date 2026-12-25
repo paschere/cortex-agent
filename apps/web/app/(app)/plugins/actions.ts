@@ -6,6 +6,7 @@ import {
   MODULE_KEYS,
   type PluginNote,
   catalogPlugin,
+  deletePluginDraft,
   installPlugin,
   listTools,
   reviewPlugin,
@@ -65,7 +66,10 @@ export async function reviewUploadAction(text: string): Promise<PluginActionResu
     : { ok: false, note: 'Todavía no se puede instalar.', notes: review.notes };
 }
 
-export async function installUploadAction(text: string): Promise<PluginActionResult> {
+export async function installUploadAction(
+  text: string,
+  draftId?: string | null,
+): Promise<PluginActionResult> {
   const { user, refused } = await admin();
   if (refused) return { ok: false, note: 'Sólo un administrador sube plugins.' };
   if (!text || text.length > UPLOAD_MAX_CHARS) return { ok: false, note: 'Archivo inválido.' };
@@ -93,6 +97,11 @@ export async function installUploadAction(text: string): Promise<PluginActionRes
     return { ok: false, note: 'No se pudo guardar. Intenta de nuevo.' };
   }
   logger.info(`plugins: uploaded plugin installed (${review.manifest.slug}) by ${user.id}`);
+  // Venía de un borrador de Cortex: ya cumplió. Si no se borra, sólo sobra.
+  if (draftId)
+    await deletePluginDraft(getOrgScopedClient(user.organization.id), String(draftId)).catch(
+      () => undefined,
+    );
   done();
   return {
     ok: true,
@@ -150,4 +159,17 @@ export async function uninstallPluginAction(slug: string): Promise<PluginActionR
   }
   done();
   return { ok: true, note: 'Quitado.' };
+}
+
+/** Descartar un borrador que escribió Cortex. */
+export async function discardDraftAction(id: string): Promise<PluginActionResult> {
+  const { user, refused } = await admin();
+  if (refused) return { ok: false, note: 'Sólo un administrador descarta borradores.' };
+  try {
+    await deletePluginDraft(getOrgScopedClient(user.organization.id), String(id));
+  } catch {
+    return { ok: false, note: 'No se pudo descartar. Intenta de nuevo.' };
+  }
+  done();
+  return { ok: true, note: 'Borrador descartado.' };
 }

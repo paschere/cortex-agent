@@ -12,6 +12,8 @@ import {
   Puzzle,
   Radar,
   Search,
+  Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -19,13 +21,21 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import {
   type PluginActionResult,
+  discardDraftAction,
   installCatalogAction,
   installUploadAction,
   reviewUploadAction,
   togglePluginAction,
   uninstallPluginAction,
 } from '../actions';
-import { type PluginRecipeView, type PluginView, recipePrompt, routinePrompt } from './shape';
+import {
+  type PluginDraftView,
+  type PluginRecipeView,
+  type PluginView,
+  draftPrompt,
+  recipePrompt,
+  routinePrompt,
+} from './shape';
 
 const ICON: Record<string, typeof Puzzle> = {
   seo: Search,
@@ -238,12 +248,19 @@ function Uploader({
   act,
   busy,
   example,
+  drafts,
+  openDraft,
 }: {
   act: (fn: () => Promise<PluginActionResult>) => void;
   busy: boolean;
   example: string;
+  drafts: PluginDraftView[];
+  openDraft: string | null;
 }) {
-  const [text, setText] = useState('');
+  const opened = drafts.find((d) => d.id === openDraft) ?? null;
+  const [text, setText] = useState(opened?.json ?? '');
+  // De qué borrador viene lo que está en el editor (se borra al instalarlo).
+  const [draftId, setDraftId] = useState<string | null>(opened?.id ?? null);
   const [review, setReview] = useState<PluginActionResult | null>(null);
   const [checking, start] = useTransition();
 
@@ -265,6 +282,60 @@ function Uploader({
         sugeridas. No lleva código: corre con los permisos y aprobaciones de quien lo usa. Antes de
         instalarse se revisa.
       </p>
+      {drafts.length ? (
+        <div className="space-y-2">
+          <p className="field-label flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden /> Escritos por Cortex ({drafts.length})
+          </p>
+          <ul className="space-y-1.5">
+            {drafts.map((d) => (
+              <li
+                key={d.id}
+                className={clsx(
+                  'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border px-3 py-2',
+                  draftId === d.id ? 'border-primary bg-primary-soft' : 'border-border',
+                )}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-ink">{d.name}</p>
+                  {d.request ? (
+                    <p className="truncate text-xs text-ink-muted">Pedido: «{d.request}»</p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className={BTN}
+                  onClick={() => {
+                    setText(d.json);
+                    setDraftId(d.id);
+                    setReview(null);
+                  }}
+                >
+                  {draftId === d.id ? 'Abierto abajo' : 'Abrir para revisar'}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Descartar ${d.name}`}
+                  disabled={busy}
+                  className="grid h-8 w-8 place-items-center rounded-pill text-ink-muted hover:bg-rose-soft hover:text-rose"
+                  onClick={() =>
+                    act(async () => {
+                      const r = await discardDraftAction(d.id);
+                      if (r.ok && draftId === d.id) {
+                        setText('');
+                        setDraftId(null);
+                      }
+                      return r;
+                    })
+                  }
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <label className={clsx(BTN, 'cursor-pointer')}>
           Elegir archivo
@@ -283,6 +354,7 @@ function Uploader({
           className="text-xs font-semibold text-primary"
           onClick={() => {
             setText(example);
+            setDraftId(null);
             setReview(null);
           }}
         >
@@ -316,9 +388,12 @@ function Uploader({
           className={BTN_PRIMARY}
           onClick={() =>
             act(async () => {
-              const r = await installUploadAction(text);
+              const r = await installUploadAction(text, draftId);
               setReview(r);
-              if (r.ok) setText('');
+              if (r.ok) {
+                setText('');
+                setDraftId(null);
+              }
               return r;
             })
           }
@@ -355,16 +430,62 @@ function Uploader({
   );
 }
 
+/**
+ * «DESCRÍBELO Y CORTEX LO ESCRIBE». Abre el chat: Cortex pregunta lo que
+ * falte, escribe el manifiesto, lo pasa por la revisión y lo deja como
+ * borrador (`plugins.draft`). Instalarlo sigue siendo de un administrador, aquí.
+ */
+function DescribePlugin({ workspaceId, isAdmin }: { workspaceId: string; isAdmin: boolean }) {
+  const [text, setText] = useState('');
+  const ready = text.trim().length >= 12;
+  return (
+    <Panel className="space-y-3 p-5">
+      <div className="flex items-center gap-2">
+        <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+        <h2 className="text-base font-bold text-ink">Descríbelo y Cortex lo escribe</h2>
+      </div>
+      <p className="text-sm text-ink-muted">
+        Di qué quieres que haga, con tus palabras. Cortex lo arma con sus herramientas, lo revisa y
+        lo deja como borrador
+        {isAdmin
+          ? ' aquí abajo para que lo leas e instales.'
+          : ' para que quien administra lo instale.'}
+      </p>
+      <textarea
+        aria-label="Qué quieres que haga el plugin"
+        rows={3}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Que cada lunes revise los precios de la competencia en mis 10 productos principales y me diga dónde estoy caro."
+        className="w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-primary"
+      />
+      {ready ? (
+        <Link href={chat(workspaceId, draftPrompt(text))} className={BTN_PRIMARY}>
+          <Sparkles className="h-3.5 w-3.5" aria-hidden /> Escribirlo con Cortex
+        </Link>
+      ) : (
+        <span className={clsx(BTN_PRIMARY, 'pointer-events-none opacity-50')}>
+          <Sparkles className="h-3.5 w-3.5" aria-hidden /> Escribirlo con Cortex
+        </span>
+      )}
+    </Panel>
+  );
+}
+
 export function PluginsBoard({
   plugins,
   workspaceId,
   isAdmin,
   example,
+  drafts = [],
+  openDraft = null,
 }: {
   plugins: PluginView[];
   workspaceId: string;
   isAdmin: boolean;
   example: string;
+  drafts?: PluginDraftView[];
+  openDraft?: string | null;
 }) {
   const router = useRouter();
   const [note, setNote] = useState<PluginActionResult | null>(null);
@@ -425,7 +546,10 @@ export function PluginsBoard({
           ) : null}
         </section>
       ) : null}
-      {isAdmin ? <Uploader act={act} busy={busy} example={example} /> : null}
+      <DescribePlugin workspaceId={workspaceId} isAdmin={isAdmin} />
+      {isAdmin ? (
+        <Uploader act={act} busy={busy} example={example} drafts={drafts} openDraft={openDraft} />
+      ) : null}
     </div>
   );
 }

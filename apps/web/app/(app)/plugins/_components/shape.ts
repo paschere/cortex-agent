@@ -59,3 +59,18 @@ export function routinePrompt(
   const needs = recipe?.params.filter((p) => p.required).map((p) => p.label) ?? [];
   return `Programa la rutina «${routine.title}» del plugin ${plugin.name}: ${routine.when} (cron ${routine.cron}, hora de Bogotá). Cada vez, que cargue plugins.recipe con plugin «${plugin.slug}» y receta «${routine.recipe}» y la siga.${needs.length ? ` Antes pregúntame: ${needs.join(', ')}.` : ''} Muéstrame la rutina para aprobarla.`;
 }
+
+/** Un plugin que escribió Cortex y espera a que un administrador lo lea. */
+export interface PluginDraftView {
+  id: string;
+  name: string;
+  request: string | null;
+  createdAt: string;
+  /** El manifiesto, listo para el editor. */
+  json: string;
+}
+
+/** Lo que se le pide al chat para que escriba un plugin (termina en plugins.draft). */
+export function draftPrompt(description: string): string {
+  return `Escríbeme un plugin de Cortex: ${description.trim()}. Si te falta algo esencial, pregúntame antes (máximo dos preguntas). Después guárdalo como borrador con plugins.draft y dime dónde revisarlo.`;
+}
