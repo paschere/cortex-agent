@@ -288,7 +288,7 @@ export function AccountingProviderCard({ card }: { card: AccountingCardData }) {
       <div className="flex items-start gap-3">
         <IconTile icon={Calculator} tone="amber" />
         <div className="min-w-0 flex-1">
-          <div className="font-display text-[17px] leading-tight text-ink">{name}</div>
+          <div className="font-display text-lg leading-tight text-ink">{name}</div>
           {card.accountLabel ? (
             <div className="mt-0.5 truncate text-xs text-ink-muted">
               Cuenta: {card.accountLabel}

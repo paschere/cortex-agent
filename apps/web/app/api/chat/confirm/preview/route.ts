@@ -1,11 +1,12 @@
+import { confirmationResults, pendingConfirmationIndex } from '@/lib/confirmation-claim';
+import { requireSession } from '@/lib/session';
+import { mustRead, mustReadList } from '@/lib/supabase/read';
+import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   countFieldValues,
   fieldUsesSentence,
   findFieldUses,
 } from '@cortex/agent-tools/src/trackers/field-usage';
-import { confirmationResults, pendingConfirmationIndex } from '@/lib/confirmation-claim';
-import { requireSession } from '@/lib/session';
-import { getOrgScopedClient } from '@/lib/supabase/service';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -41,21 +42,29 @@ export async function POST(req: NextRequest) {
   if (!isRow && !isDefine) return empty;
 
   const db = getOrgScopedClient(user.organization.id);
-  const { data: conv } = await db
-    .from('conversations')
-    .select('id')
-    .eq('id', conversationId)
-    .eq('user_id', user.id)
-    .single();
+  // maybeSingle, no single: «no es tuya» sigue siendo null (404), y un fallo
+  // real de la consulta ya no se confunde con eso.
+  const conv = mustRead(
+    await db
+      .from('conversations')
+      .select('id')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!conv) return NextResponse.json({ error: 'Conversación no disponible.' }, { status: 404 });
-  const { data: rows } = await db
-    .from('messages')
-    .select('tool_results,parts')
-    .eq('conversation_id', conversationId)
-    .eq('role', 'assistant')
-    .order('created_at', { ascending: false })
-    .limit(20);
-  const pending = (rows ?? []).some(
+  const rows = mustReadList(
+    await db
+      .from('messages')
+      .select('tool_results,parts')
+      .eq('conversation_id', conversationId)
+      .eq('role', 'assistant')
+      .order('created_at', { ascending: false })
+      .limit(20),
+    'los mensajes de la conversación',
+  );
+  const pending = rows.some(
     (row) =>
       pendingConfirmationIndex(
         confirmationResults(row.tool_results, row.parts),
@@ -68,23 +77,25 @@ export async function POST(req: NextRequest) {
 
   if (isDefine) {
     // La definición actual de la tabla, para enseñar sólo lo que cambia.
-    const { data: current } = await db
-      .from('trackers')
-      .select('name,description,fields')
-      .eq('slug', String(i?.slug))
-      .maybeSingle();
+    const current = mustRead<Record<string, unknown> | null>(
+      await db
+        .from('trackers')
+        .select('name,description,fields')
+        .eq('slug', String(i?.slug))
+        .maybeSingle(),
+      'la definición actual de la tabla',
+    );
     if (!current) return NextResponse.json({ exists: false });
     // Lo que costaría quitar campos: valores guardados y pantallas que se rompen.
     const removeKeys = Array.isArray((input as { removeFields?: unknown })?.removeFields)
-      ? ((input as { removeFields: unknown[] }).removeFields.map(String).slice(0, 20))
+      ? (input as { removeFields: unknown[] }).removeFields.map(String).slice(0, 20)
       : [];
     let removalImpact: { counts: Record<string, number>; uses: string[] } | null = null;
     if (removeKeys.length) {
-      const { data: tid } = await db
-        .from('trackers')
-        .select('id')
-        .eq('slug', String(i?.slug))
-        .maybeSingle();
+      const tid = mustRead<{ id: string } | null>(
+        await db.from('trackers').select('id').eq('slug', String(i?.slug)).maybeSingle(),
+        'la tabla',
+      );
       const counts = tid ? await countFieldValues(db, String(tid.id), removeKeys) : {};
       const uses = (await findFieldUses(db, String(i?.slug), removeKeys)).map((u) =>
         fieldUsesSentence([u]),
@@ -102,18 +113,20 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const { data: tracker } = await db
-    .from('trackers')
-    .select('id,name,fields')
-    .eq('slug', String(i?.tracker))
-    .maybeSingle();
+  const tracker = mustRead<Record<string, unknown> | null>(
+    await db.from('trackers').select('id,name,fields').eq('slug', String(i?.tracker)).maybeSingle(),
+    'la tabla',
+  );
   if (!tracker) return empty;
-  const { data: row } = await db
-    .from('tracker_rows')
-    .select('label,values')
-    .eq('id', String(i?.rowId))
-    .eq('tracker_id', tracker.id)
-    .maybeSingle();
+  const row = mustRead<Record<string, unknown> | null>(
+    await db
+      .from('tracker_rows')
+      .select('label,values')
+      .eq('id', String(i?.rowId))
+      .eq('tracker_id', tracker.id)
+      .maybeSingle(),
+    'la fila que se va a cambiar',
+  );
   if (!row) return empty;
   const fieldLabels: Record<string, string> = {};
   for (const f of Array.isArray(tracker.fields) ? tracker.fields : []) {

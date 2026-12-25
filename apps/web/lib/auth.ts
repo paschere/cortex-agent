@@ -149,27 +149,14 @@ async function syncGoogleIntegration(account: {
     const personal = await ensurePersonalWorkspace(account.userId, baUser.name, baUser.email);
 
     // `public.users` is the tenant-local identity used by integrations. It is
-    // deliberately created only in the personal tenant: Google consent at
+    // deliberately resolved only in the personal tenant: Google consent at
     // sign-in must never grant the same tokens to companies the person happens
-    // to belong to.
-    await pool.query(
-      `insert into public.users (organization_id, email, name, role)
-       values ($1, $2, $3, 'org_admin'::public.user_role)
-       on conflict do nothing`,
-      [personal.id, baUser.email, baUser.name],
-    );
-
-    const { rows } = await pool.query(
-      `select u.id
-         from public.ba_user b
-         join public.ba_organization o
-           on o.personal_owner_user_id = b.id and o.kind = 'personal'
-         join public.users u
-           on u.organization_id = o.id and lower(u.email) = lower(b.email)
-        where b.id = $1`,
-      [account.userId],
-    );
-    const userId = rows[0]?.id as string | undefined;
+    // to belong to. It goes through the SAME statement as every session
+    // (lib/session-directory.ts): the organization is already known here and
+    // the person is its owner, so nothing is guessed (see lib/auth-signup.test.ts).
+    const { resolveSessionDirectory } = await import('./session-directory');
+    const directory = await resolveSessionDirectory(account.userId, personal.id);
+    const userId = directory?.id;
     if (!userId) return;
 
     const scopes = (account.scope ?? '').split(/[\s,]+/).filter(Boolean);

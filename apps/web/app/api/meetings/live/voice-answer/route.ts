@@ -179,11 +179,16 @@ export async function POST(req: NextRequest) {
     }
     const actor = await actorFor(owner);
     if (!actor) return NextResponse.json({ error: 'no-actor' }, { status: 500 });
-    const { data: organization } = await getSupabaseServiceClient()
+    // El nombre sólo adorna el saludo: sin él el bot arranca igual, así que un
+    // fallo se anota y se sigue sin nombre (lo mismo que hacía antes, callado).
+    const { data: organization, error: orgError } = await getSupabaseServiceClient()
       .from('ba_organization')
       .select('name')
       .eq('id', owner)
       .maybeSingle();
+    if (orgError) {
+      logger.warn({ owner, err: orgError.message }, 'voice-answer bootstrap: org name unreadable');
+    }
     return NextResponse.json(
       {
         instructions: buildMeetingLiveBootstrap(organization?.name),
@@ -223,11 +228,19 @@ export async function POST(req: NextRequest) {
   });
 
   // El prompt base del agente, vivo de su fila (como el chat).
-  const { data: agentRow } = await getOrgScopedClient(owner)
+  // En plena reunión el bot no puede quedarse mudo: si la fila no se lee, se
+  // anota y se contesta con el prompt base de respaldo de más abajo.
+  const { data: agentRow, error: agentError } = await getOrgScopedClient(owner)
     .from('agents')
     .select('system_prompt')
     .eq('id', actor.agentId)
     .maybeSingle();
+  if (agentError) {
+    logger.warn(
+      { owner, sessionId: body.sessionId, err: agentError.message },
+      'voice-answer: agent prompt unreadable, using fallback',
+    );
+  }
 
   const brainEvidence = await loadMeetingBrain(question, scopedCtx);
   const live = !quick && wantsLiveLookup(question);

@@ -207,17 +207,17 @@ export function WorkspaceSwitcher({
           >
             <span
               aria-hidden="true"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-ink font-display text-[20px] leading-none text-canvas"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-ink font-display text-lg leading-none text-canvas"
             >
               {workspaceInitial(menu.active.name)}
             </span>
             {!collapsed && (
               <>
                 <span className="min-w-0 flex-1 text-left">
-                  <span className="block truncate text-[14px] font-semibold leading-tight text-rail-ink">
+                  <span className="block truncate text-base font-semibold leading-tight text-rail-ink">
                     {menu.active.name}
                   </span>
-                  <span className="block truncate text-[12px] leading-tight text-rail-ink-faint">
+                  <span className="block truncate text-xs leading-tight text-rail-ink-faint">
                     {switching
                       ? 'Cambiando…'
                       : menu.active.kind === 'personal'
@@ -401,7 +401,7 @@ export function CreateCompanyButton({ collapsed = false }: { collapsed?: boolean
         title={collapsed ? 'Crear empresa' : undefined}
         onClick={() => setCreating(true)}
         className={clsx(
-          'flex h-8 w-full items-center rounded-[10px] text-[13px] font-medium text-rail-ink-faint transition-colors hover:bg-rail-2 hover:text-rail-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+          'flex h-8 w-full items-center rounded-[10px] text-sm font-medium text-rail-ink-faint transition-colors hover:bg-rail-2 hover:text-rail-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
           collapsed ? 'justify-center px-1' : 'gap-2.5 px-2.5',
         )}
       >

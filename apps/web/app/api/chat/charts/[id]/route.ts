@@ -1,4 +1,5 @@
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { getChatChart, renderChatChartHtml } from '@cortex/agent-tools';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -30,12 +31,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
 
-  const { data: owned } = await db
-    .from('chat_charts')
-    .select('id')
-    .eq('id', id)
-    .eq('created_by', user.id)
-    .maybeSingle();
+  const owned = mustRead(
+    await db.from('chat_charts').select('id').eq('id', id).eq('created_by', user.id).maybeSingle(),
+    'este gráfico',
+  );
   if (!owned) return NextResponse.json({ error: 'No existe ese gráfico.' }, { status: 404 });
 
   const stored = await getChatChart(db, id).catch(() => null);

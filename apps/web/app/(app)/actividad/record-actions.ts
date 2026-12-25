@@ -6,6 +6,7 @@ import { applyActivityScope } from '@/lib/activity/scope';
 import { isTimelineEvent } from '@/lib/activity/sentences';
 import type { ActivityEvent } from '@/lib/activity/types';
 import { getOptionalSession } from '@/lib/session';
+import { mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { isCompanyManager } from '@cortex/agent-tools';
 
@@ -34,8 +35,11 @@ export async function loadRecordActivity(
     const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
     let q = db.from('audit_events').select(COLUMNS).gte('created_at', since);
     q = applyActivityScope(q, viewer).in('status', ['ok', 'error']);
-    const { data } = await q.order('created_at', { ascending: false }).limit(800);
-    const events = ((data ?? []) as unknown as ActivityEvent[]).filter(isTimelineEvent);
+    const data = mustReadList(
+      await q.order('created_at', { ascending: false }).limit(800),
+      'la actividad de este registro',
+    );
+    const events = (data as unknown as ActivityEvent[]).filter(isTimelineEvent);
     const names = await fetchUserNames(db, [...new Set(events.map((e) => e.user_id))]);
     return { ok: true, lines: recordActivity(events, { ids, terms }, names) };
   } catch {

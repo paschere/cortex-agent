@@ -155,12 +155,15 @@ export async function saveAnswerAsReportAction(input: {
     const db = getOrgScopedClient(user.organization.id);
 
     if (input.conversationId) {
-      const { data: ownedConversation } = await db
-        .from('conversations')
-        .select('id')
-        .eq('id', input.conversationId)
-        .eq('user_id', user.id)
-        .maybeSingle();
+      const ownedConversation = mustRead(
+        await db
+          .from('conversations')
+          .select('id')
+          .eq('id', input.conversationId)
+          .eq('user_id', user.id)
+          .maybeSingle(),
+        'la conversación',
+      );
       if (!ownedConversation) return { ok: false, error: 'Esa conversación ya no existe.' };
     }
 
@@ -372,11 +375,10 @@ export async function setChatScopeAction(
 
   const db = getOrgScopedClient(user.organization.id);
 
-  const { data: conv } = await db
-    .from('conversations')
-    .select('id, user_id')
-    .eq('id', conversationId)
-    .maybeSingle();
+  const conv = mustRead<{ id: string; user_id: string } | null>(
+    await db.from('conversations').select('id, user_id').eq('id', conversationId).maybeSingle(),
+    'la conversación',
+  );
   if (!conv || (conv.user_id as string) !== user.id) {
     return { ok: false, error: 'Esa conversación ya no existe.' };
   }

@@ -3,6 +3,7 @@ import { canCancelTask } from '@/lib/background-tasks/scope';
 import { canCancel } from '@/lib/background-tasks/status';
 import { taskViewerFor } from '@/lib/background-tasks/viewer';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { NextResponse } from 'next/server';
 
@@ -19,11 +20,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (!/^[0-9a-f-]{36}$/i.test(id))
     return NextResponse.json({ error: 'No encontrada' }, { status: 404 });
   const db = getOrgScopedClient(user.organization.id);
-  const { data } = await db
-    .from('background_tasks')
-    .select(TASK_COLUMNS)
-    .eq('id', id)
-    .maybeSingle();
+  const data = mustRead(
+    await db.from('background_tasks').select(TASK_COLUMNS).eq('id', id).maybeSingle(),
+    'la tarea a cancelar',
+  );
   if (!data) return NextResponse.json({ error: 'No encontrada' }, { status: 404 });
   const task = taskFromRow(data as Record<string, unknown>);
   const viewer = await taskViewerFor(user);

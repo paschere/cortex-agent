@@ -359,11 +359,13 @@ export default async function UsagePage({
     if (comparisonRows.length === 0) return null;
     let feedback: Array<{ conversationId: string; messageId: string; rating: number }> = [];
     try {
-      const { data } = await sb
+      const { data, error } = await sb
         .from('chat_message_feedback')
         .select('conversation_id, message_id, rating')
         .gte('created_at', since)
         .limit(5000);
+      // Tolerante a propósito (ver arriba): se anota y se sigue sin valoraciones.
+      if (error) console.warn('[admin/usage] valoraciones ilegibles:', error.message);
       feedback = (
         (data ?? []) as unknown as Array<{
           conversation_id: string;
@@ -395,7 +397,12 @@ export default async function UsagePage({
   const userIds = Object.keys(byUser);
   let userMap: Record<string, string> = {};
   if (userIds.length > 0) {
-    const { data: users } = await sb.from('users').select('id, email, name').in('id', userIds);
+    const { data: users, error } = await sb
+      .from('users')
+      .select('id, email, name')
+      .in('id', userIds);
+    // Los nombres sólo rotulan: sin ellos la tabla muestra el id corto.
+    if (error) console.warn('[admin/usage] nombres de personas ilegibles:', error.message);
     userMap = Object.fromEntries(
       ((users ?? []) as unknown as UserRow[]).map((u) => [u.id, u.name || u.email]),
     );

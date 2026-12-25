@@ -29,6 +29,8 @@ vi.mock('@cortex/agent-tools', () => ({
   voiceModel: () => 'test-model',
   runTool: mocks.run,
   listTools: () => [{ id: 'kb.search', description: 'Search', inputSchema: z.object({}) }],
+  // Igual que el registro de verdad: sin `available`, la herramienta está.
+  isToolAvailable: (t: { available?: () => boolean }) => !t.available || t.available(),
 }));
 vi.mock('ai', () => ({ tool: (definition: unknown) => definition, streamText: mocks.model }));
 import { NextRequest } from 'next/server';

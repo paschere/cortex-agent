@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SessionUser } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { mustRead, mustReadList } from './supabase/read';
 
 export class CorporateSupervisionError extends Error {
   constructor() {
@@ -148,13 +149,22 @@ export async function readTeamActivity(
   id: string,
 ): Promise<TeamActivityDetail | null> {
   if (type === 'conversation') {
-    const { data } = await db
-      .from('conversations')
-      .select('id,title,surface,user_id,updated_at')
-      .eq('id', id)
-      .maybeSingle();
+    const data = mustRead<{
+      id: string;
+      title: string | null;
+      surface: string;
+      user_id: string;
+      updated_at: string;
+    } | null>(
+      await db
+        .from('conversations')
+        .select('id,title,surface,user_id,updated_at')
+        .eq('id', id)
+        .maybeSingle(),
+      'la conversación',
+    );
     if (!data) return null;
-    const [{ data: author }, { data: messages }] = await Promise.all([
+    const [authorRead, messagesRead] = await Promise.all([
       db.from('users').select('id,name,email').eq('id', data.user_id).maybeSingle(),
       db
         .from('messages')
@@ -163,6 +173,8 @@ export async function readTeamActivity(
         .order('created_at', { ascending: true })
         .limit(300),
     ]);
+    const author = mustRead<DirectoryRow | null>(authorRead, 'quién tuvo la conversación');
+    const messages = mustReadList(messagesRead, 'los mensajes de la conversación');
     return {
       type,
       id: data.id,
@@ -179,15 +191,29 @@ export async function readTeamActivity(
     };
   }
 
-  const { data } = await db
-    .from('reports')
-    .select('id,title,subtitle,kind,period_label,generated_by,generated_at')
-    .eq('id', id)
-    .maybeSingle();
+  const data = mustRead<{
+    id: string;
+    title: string;
+    subtitle: string | null;
+    kind: string;
+    period_label: string;
+    generated_by: string | null;
+    generated_at: string;
+  } | null>(
+    await db
+      .from('reports')
+      .select('id,title,subtitle,kind,period_label,generated_by,generated_at')
+      .eq('id', id)
+      .maybeSingle(),
+    'el informe',
+  );
   if (!data) return null;
-  const { data: author } = data.generated_by
-    ? await db.from('users').select('id,name,email').eq('id', data.generated_by).maybeSingle()
-    : { data: null };
+  const author = data.generated_by
+    ? mustRead<DirectoryRow | null>(
+        await db.from('users').select('id,name,email').eq('id', data.generated_by).maybeSingle(),
+        'quién generó el informe',
+      )
+    : null;
   return {
     type,
     id: data.id,

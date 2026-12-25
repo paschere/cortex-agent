@@ -53,7 +53,7 @@ export function MobileTabBar({
             aria-current={active ? 'page' : undefined}
             onClick={() => recordVisit(tab.href)}
             className={clsx(
-              'group/tab flex min-h-12 flex-col items-center justify-center gap-1 rounded-sm text-[11px] transition-colors motion-reduce:transition-none',
+              'group/tab flex min-h-12 flex-col items-center justify-center gap-1 rounded-sm text-micro transition-colors motion-reduce:transition-none',
               ring,
               active ? 'font-bold text-ink' : 'font-medium text-ink-faint hover:text-ink',
             )}
@@ -82,7 +82,7 @@ export function MobileTabBar({
         onClick={() => mobile.setOpen(true)}
         aria-haspopup="dialog"
         className={clsx(
-          'group/tab flex min-h-12 flex-col items-center justify-center gap-1 rounded-sm text-[11px] font-medium text-ink-faint hover:text-ink',
+          'group/tab flex min-h-12 flex-col items-center justify-center gap-1 rounded-sm text-micro font-medium text-ink-faint hover:text-ink',
           ring,
         )}
       >

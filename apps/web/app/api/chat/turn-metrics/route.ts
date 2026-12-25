@@ -1,5 +1,6 @@
 import { parseBrainSources } from '@/lib/brain-sources-shape';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { loadTurnLatencies } from '@cortex/agent-tools';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -60,12 +61,15 @@ export async function GET(req: NextRequest) {
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
 
-  const { data: ownedConversation } = await db
-    .from('conversations')
-    .select('id')
-    .eq('id', conversationId)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const ownedConversation = mustRead(
+    await db
+      .from('conversations')
+      .select('id')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!ownedConversation) return NextResponse.json({ metrics: null });
 
   // Newest turn of this conversation. The scoped handle means another
@@ -77,7 +81,7 @@ export async function GET(req: NextRequest) {
   // The turn began `totalMs` before that, less a little slack for the write.
   const startedAt = new Date(Date.parse(latest.createdAt) - latest.totalMs - 2_000).toISOString();
 
-  const { data: events } = await db
+  const { data: events, error: eventsError } = await db
     .from('audit_events')
     .select('tool_id, latency_ms, status, created_at, decision')
     .eq('conversation_id', conversationId)
@@ -90,6 +94,11 @@ export async function GET(req: NextRequest) {
     .neq('status', 'attempted')
     .order('created_at', { ascending: true })
     .limit(MAX_TOOL_ROWS);
+  // Igual que las fuentes de abajo: son cifras de la cabecera, no contenido. Si
+  // no se leen se anota y la línea sale sin llamadas, como antes.
+  if (eventsError) {
+    console.warn(`[turn-metrics] llamadas ilegibles en ${conversationId}: ${eventsError.message}`);
+  }
 
   /**
    * QUÉ SE LEYÓ DEL CEREBRO, POR EL MISMO VIAJE.

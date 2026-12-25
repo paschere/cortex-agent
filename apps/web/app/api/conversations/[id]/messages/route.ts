@@ -1,5 +1,6 @@
 import { toChatMessages } from '@/lib/conversation-messages';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { NextResponse } from 'next/server';
 
@@ -17,12 +18,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!/^[0-9a-f-]{36}$/i.test(id))
     return NextResponse.json({ error: 'No encontrada' }, { status: 404 });
   const db = getOrgScopedClient(user.organization.id);
-  const { data: conv } = await db
-    .from('conversations')
-    .select('id')
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const conv = mustRead(
+    await db.from('conversations').select('id').eq('id', id).eq('user_id', user.id).maybeSingle(),
+    'la conversación',
+  );
   if (!conv) return NextResponse.json({ error: 'No encontrada' }, { status: 404 });
   const { data, error } = await db
     .from('messages')

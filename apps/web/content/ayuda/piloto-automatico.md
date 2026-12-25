@@ -3,8 +3,8 @@ title: Piloto automático y permisos «Sin preguntar»
 summary: Cortex revisa la empresa cada mañana, hace lo rutinario que le permites y te deja solo lo que necesita tu decisión.
 category: automatizacion
 module: autopilot
-route: /piloto
-routes: [/admin/mandates]
+route: /piloto/panel
+routes: [/piloto, /admin/mandates]
 keywords: [piloto automático, autopiloto, sin preguntar, mandatos, permisos, cobranza, cartera, conciliación, rutina diaria, delegar]
 updated: 2026-10-03
 order: 1

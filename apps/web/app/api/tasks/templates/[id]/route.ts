@@ -1,5 +1,6 @@
 import { taskViewerFor } from '@/lib/background-tasks/viewer';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { NextResponse } from 'next/server';
 
@@ -19,13 +20,16 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     );
   }
   const db = getOrgScopedClient(user.organization.id);
-  const { data } = await db
-    .from('task_templates')
-    .update({ archived_at: new Date().toISOString() })
-    .eq('id', id)
-    .is('archived_at', null)
-    .select('id')
-    .maybeSingle();
+  const data = mustRead(
+    await db
+      .from('task_templates')
+      .update({ archived_at: new Date().toISOString() })
+      .eq('id', id)
+      .is('archived_at', null)
+      .select('id')
+      .maybeSingle(),
+    'la plantilla a archivar',
+  );
   if (!data) return NextResponse.json({ error: 'No encontrada' }, { status: 404 });
   await db
     .from('audit_events')

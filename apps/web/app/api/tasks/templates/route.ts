@@ -1,5 +1,6 @@
 import { taskViewerFor } from '@/lib/background-tasks/viewer';
 import { requireSession } from '@/lib/session';
+import { mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { templateFromRow, validateTemplateInput } from '@/lib/task-templates/shape';
 import { NextResponse } from 'next/server';
@@ -12,13 +13,16 @@ const MAX_COMPANY_TEMPLATES = 40;
 export async function GET() {
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
-  const { data } = await db
-    .from('task_templates')
-    .select('id, title, summary, prompt, needs, minutes')
-    .is('archived_at', null)
-    .order('created_at', { ascending: false })
-    .limit(MAX_COMPANY_TEMPLATES);
-  const templates = ((data ?? []) as Record<string, unknown>[])
+  const data = mustReadList(
+    await db
+      .from('task_templates')
+      .select('id, title, summary, prompt, needs, minutes')
+      .is('archived_at', null)
+      .order('created_at', { ascending: false })
+      .limit(MAX_COMPANY_TEMPLATES),
+    'las plantillas de la empresa',
+  );
+  const templates = (data as Record<string, unknown>[])
     .map(templateFromRow)
     .filter((x) => x !== null);
   return NextResponse.json({ templates });

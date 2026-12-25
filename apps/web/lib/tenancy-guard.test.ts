@@ -39,6 +39,10 @@ const ALLOWED = new Map<string, string>([
     'Test-only mock of the raw cron dispatcher client; production execution remains covered by the adjacent allowlisted worker and tenant-scoped claim.',
   ],
   [
+    'inngest/functions/app-backups.ts',
+    "Nightly app backups: the raw client only ENUMERATES (id, organization_id) of live apps and (app_id, status) of today's backups to know what is pending; each backup and its pruning then run with getOrgScopedClient(app.organization_id).",
+  ],
+  [
     'lib/supabase/service.ts',
     'Defines both clients. The scoped one is built by wrapping the raw one.',
   ],

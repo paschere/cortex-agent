@@ -1,7 +1,7 @@
 import type { ExercisedMandate } from '@/lib/mandates/delegation';
 import { listMandatesByIds, mandateState } from '@/lib/mandates/store';
 import { requireSession } from '@/lib/session';
-import { mustReadList } from '@/lib/supabase/read';
+import { mustRead, mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { type NextRequest, NextResponse } from 'next/server';
 
@@ -69,12 +69,15 @@ export async function GET(req: NextRequest) {
 
   const db = getOrgScopedClient(user.organization.id);
 
-  const { data: ownedConversation } = await db
-    .from('conversations')
-    .select('id')
-    .eq('id', conversationId)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const ownedConversation = mustRead(
+    await db
+      .from('conversations')
+      .select('id')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!ownedConversation) return NextResponse.json(empty);
 
   // El cliente con ámbito de organización es lo que hace que el id de otra

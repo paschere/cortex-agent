@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getFileDirect } from '@/lib/files-db';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import {
   LIVE_CALLS_BUCKET,
@@ -88,15 +89,14 @@ function tokenOk(req: NextRequest): boolean {
 async function actorUserId(orgId: string, presented?: string): Promise<string | null> {
   if (presented) return presented;
   const db = getOrgScopedClient(orgId);
-  const { data } = await db.from('users').select('id').limit(1).maybeSingle();
+  const data = mustRead<{ id: string } | null>(
+    await db.from('users').select('id').limit(1).maybeSingle(),
+    'una persona del espacio a quien atribuir la reunión',
+  );
   return (data?.id as string | undefined) ?? null;
 }
 
-async function captionSavedTimeline(
-  orgId: string,
-  callId: string,
-  raw: unknown,
-): Promise<void> {
+async function captionSavedTimeline(orgId: string, callId: string, raw: unknown): Promise<void> {
   const timeline = normalizeTimeline(raw);
   const frames = presentingFrames(timeline, 5);
   if (frames.length === 0) return;

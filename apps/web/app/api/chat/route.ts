@@ -853,12 +853,17 @@ async function handleChat(req: NextRequest, guard: TurnGuard) {
   const loadingHistory = (async () => {
     if (!conversationId) return null;
     try {
-      const { data } = await db
+      const { data, error } = await db
         .from('messages')
         .select('id, role, content')
         .eq('conversation_id', conversationId)
         .order('created_at', { ascending: false })
         .limit(20);
+      if (error) {
+        // Mismo respaldo que el catch: el turno sigue con los mensajes del cliente.
+        logger.warn({ conversationId, err: error.message }, 'chat history unreadable');
+        return null;
+      }
       return data;
     } catch {
       // non-fatal, use client messages
@@ -884,11 +889,13 @@ async function handleChat(req: NextRequest, guard: TurnGuard) {
   let resumeDigest: { content: string; digest: string } | null = null;
   if (lastAssistantRow?.id && isInterruptedContent(lastAssistantRow.content)) {
     try {
-      const { data: row } = await db
+      const { data: row, error } = await db
         .from('messages')
         .select('parts')
         .eq('id', lastAssistantRow.id)
         .single();
+      // Sin resumen el turno sigue (igual que el catch); el fallo queda anotado.
+      if (error) logger.warn({ conversationId, err: error.message }, 'resume digest unreadable');
       const digest = digestToolWork((row as { parts?: unknown } | null)?.parts);
       if (digest) resumeDigest = { content: lastAssistantRow.content, digest };
     } catch {
@@ -1738,11 +1745,18 @@ async function handleChat(req: NextRequest, guard: TurnGuard) {
             try {
               // Sólo se titula mientras el título siga siendo el provisional o uno malo:
               // un título renombrado a mano no se toca.
-              const { data: current } = await db
+              const { data: current, error } = await db
                 .from('conversations')
                 .select('title')
                 .eq('id', conversationId)
                 .maybeSingle();
+              // Título en segundo plano: si no se lee, se anota y no se toca (lo
+              // mismo que el catch). Seguir sin leerlo podía pisar un título
+              // puesto a mano.
+              if (error) {
+                logger.warn({ conversationId, err: error.message }, 'chat title read failed');
+                return;
+              }
               if (
                 current &&
                 !looksBadTitle(current.title as string | null) &&

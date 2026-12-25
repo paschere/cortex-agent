@@ -6,6 +6,7 @@ import { TASK_COLUMNS, taskFromRow } from '@/lib/background-tasks/repository';
 import { canSeeTask } from '@/lib/background-tasks/scope';
 import { taskViewerFor } from '@/lib/background-tasks/viewer';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { ListTodo } from 'lucide-react';
 import Link from 'next/link';
@@ -18,11 +19,10 @@ export default async function TareaPage({ params }: { params: Promise<{ id: stri
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const user = await requireSession();
   const db = getOrgScopedClient(user.organization.id);
-  const { data } = await db
-    .from('background_tasks')
-    .select(TASK_COLUMNS)
-    .eq('id', id)
-    .maybeSingle();
+  const data = mustRead(
+    await db.from('background_tasks').select(TASK_COLUMNS).eq('id', id).maybeSingle(),
+    'esta tarea',
+  );
   if (!data) notFound();
   const task = taskFromRow(data as Record<string, unknown>);
   const viewer = await taskViewerFor(user);

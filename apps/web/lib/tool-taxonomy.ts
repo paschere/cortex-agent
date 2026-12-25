@@ -390,6 +390,34 @@ export const FAMILY_META: Record<string, FamilyMeta> = {
     tone: 'emerald',
     icon: 'MessagesSquare',
   },
+  duplicates: {
+    name: 'Duplicados entre fuentes',
+    blurb:
+      'Facturas o movimientos que llegaron por dos caminos (programa contable, extracto, documento leído, hoja) y podrían ser el mismo. Tú decides si es uno o son dos, y Cortex no vuelve a preguntar.',
+    tone: 'emerald',
+    icon: 'Table2',
+  },
+  reviewer: {
+    name: 'Revisor contable',
+    blurb:
+      'Revisiones fijas sobre lo ya sincronizado: saltos en la numeración de facturas, clientes repetidos, pagos sin factura y lo demás que una persona debería mirar. Lo que no es problema se marca y no vuelve.',
+    tone: 'emerald',
+    icon: 'ShieldCheck',
+  },
+  package: {
+    name: 'Paquete contable',
+    blurb:
+      'El paquete del mes para el contador, los socios o el banco: cartera, cuentas por pagar, resultados, lo contratado contra lo facturado y lo que hay que revisar, en PDF y Excel. Mandarlo por correo pide tu confirmación.',
+    tone: 'emerald',
+    icon: 'FileText',
+  },
+  promised: {
+    name: 'Prometido contra facturado',
+    blurb:
+      'Lo que se le prometió a cada cliente (contratos y cotizaciones aceptadas) contra lo que de verdad se le ha facturado, con lo que falta por facturar.',
+    tone: 'emerald',
+    icon: 'Receipt',
+  },
   plugins: {
     name: 'Plugins',
     blurb:
@@ -822,6 +850,10 @@ const FAMILY_GROUP: Record<string, string> = {
   browser: 'vehicles',
   pipeline: 'auto',
   plugins: 'auto',
+  duplicates: 'billing',
+  reviewer: 'billing',
+  package: 'billing',
+  promised: 'billing',
   schedule: 'auto',
   errands: 'auto',
   company: 'company',

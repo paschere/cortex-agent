@@ -41,8 +41,13 @@ const WEB = fileURLToPath(new URL('../', import.meta.url));
 const SCANNED = ['app', 'lib', 'inngest'];
 const SKIP = new Set(['node_modules', '.next', 'dist', '.turbo']);
 
-/** El único que puede, y el porqué está en la cabecera de este archivo. */
-const ALLOWED = new Set(['lib/session.ts', 'lib/auth-signup.test.ts']);
+/**
+ * El único que puede, y el porqué está en la cabecera de este archivo.
+ * `lib/session-directory.ts` ES esa sentencia, sacada de `lib/session.ts` a su
+ * propio módulo: la llaman la sesión, el chat global y el gancho de Google,
+ * siempre con la organización ya resuelta y exigiendo la membresía en el SQL.
+ */
+const ALLOWED = new Set(['lib/session.ts', 'lib/session-directory.ts', 'lib/auth-signup.test.ts']);
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {

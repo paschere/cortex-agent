@@ -1,4 +1,5 @@
 import 'server-only';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient, getSupabaseServiceClient } from '@/lib/supabase/service';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type ReplaySnapshot, SHARE_TOKEN_RE, parseSnapshot, shareState } from './shape';
@@ -32,13 +33,16 @@ export async function openReplay(
   const now = opts.now ?? new Date();
   if (!SHARE_TOKEN_RE.test(token)) return null;
   // Lectura sin alcance, la única: la fila por hash dice a qué empresa pertenece.
-  const { data } = await getSupabaseServiceClient()
-    .from('task_shares')
-    .select(
-      'id, organization_id, task_id, created_by, snapshot, expires_at, revoked_at, view_count, last_viewed_at, background_tasks(conversation_id)',
-    )
-    .eq('token_hash', hashShareToken(token))
-    .maybeSingle();
+  const data = mustRead(
+    await getSupabaseServiceClient()
+      .from('task_shares')
+      .select(
+        'id, organization_id, task_id, created_by, snapshot, expires_at, revoked_at, view_count, last_viewed_at, background_tasks(conversation_id)',
+      )
+      .eq('token_hash', hashShareToken(token))
+      .maybeSingle(),
+    'esta repetición compartida',
+  );
   if (!data) return null;
   const row = data as unknown as Record<string, unknown>;
   if (
@@ -85,12 +89,15 @@ export async function openReplay(
 /** Los bytes de una captura del enlace, o null. */
 export async function readReplayShot(opened: OpenedReplay, key: string): Promise<Buffer | null> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) return null;
-  const { data } = await opened.db
-    .from('task_share_shots')
-    .select('data_b64')
-    .eq('share_id', opened.shareId)
-    .eq('shot_key', key)
-    .maybeSingle();
+  const data = mustRead(
+    await opened.db
+      .from('task_share_shots')
+      .select('data_b64')
+      .eq('share_id', opened.shareId)
+      .eq('shot_key', key)
+      .maybeSingle(),
+    'esta captura de la repetición',
+  );
   const b64 = (data as { data_b64?: string } | null)?.data_b64;
   return b64 ? Buffer.from(b64, 'base64') : null;
 }

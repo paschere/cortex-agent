@@ -144,11 +144,14 @@ async function runLookup(organizationId: string, lookupId: string) {
   if (!lookup?.enabled) return { skipped: 'desactivada' };
   try {
     const outcome = await runRowLookup(db, lookup);
-    const { data: t } = await db
+    const { data: t, error: trackerError } = await db
       .from('trackers')
       .select('slug')
       .eq('id', lookup.tracker_id)
       .maybeSingle();
+    // Sólo arma el enlace del aviso: sin la tabla, el aviso apunta a /trackers.
+    if (trackerError)
+      logger.warn({ err: trackerError, lookupId }, 'row lookup tracker read failed');
     const slug = (t as { slug: string } | null)?.slug;
     for (const notice of outcome.notices)
       await ring(
@@ -214,11 +217,14 @@ export const tableSyncRunJob: JobHandler = async ({ event, step }) => {
       const outcome = await applyTrackerSync(db, sync, found.sheet);
       await markSyncRun(db, sync, { ok: true, outcome });
       if (sync.notify && (outcome.inserted || outcome.updated)) {
-        const { data: t } = await db
+        const { data: t, error: trackerError } = await db
           .from('trackers')
           .select('name, slug')
           .eq('id', sync.tracker_id)
           .maybeSingle();
+        // Sólo da nombre y enlace al aviso: sin la tabla se avisa igual, genérico.
+        if (trackerError)
+          logger.warn({ err: trackerError, syncId }, 'table sync tracker read failed');
         const tracker = t as { name: string; slug: string } | null;
         await ring(
           organizationId,

@@ -4,6 +4,7 @@ import { TASK_COLUMNS } from '@/lib/background-tasks/repository';
 import { type BrainSource, parseBrainSources } from '@/lib/brain-sources-shape';
 import { toChatMessages } from '@/lib/conversation-messages';
 import { requireSession } from '@/lib/session';
+import { mustRead } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { readWaitingNotice } from '@/lib/waiting';
 import { listVisibleSpaces, loadOverrides } from '@cortex/agent-tools';
@@ -31,12 +32,15 @@ export default async function ResumeChatPage({
   // A workspace member may know a colleague's conversation id through founder
   // supervision or an audit trail. Resolve ownership before reading a single
   // message; tenant scope alone still includes every colleague in the company.
-  const { data: conv } = await db
-    .from('conversations')
-    .select('id, title, agents(slug)')
-    .eq('id', conversationId)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const conv = mustRead<Record<string, unknown> | null>(
+    await db
+      .from('conversations')
+      .select('id, title, agents(slug)')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    'la conversación',
+  );
   if (!conv) return <ChatRoot agents={agents} />;
 
   // Load messages from DB — only user/assistant roles for useChat
@@ -165,7 +169,7 @@ export default async function ResumeChatPage({
 
   // La tarea en segundo plano de esta conversación, si sigue viva (0222): al reabrirla desde
   // otro aparato el chat la retoma y se ve avanzar a Cortex.
-  const { data: liveTask } = await db
+  const { data: liveTask, error: liveTaskError } = await db
     .from('background_tasks')
     .select(TASK_COLUMNS)
     .eq('conversation_id', conversationId)
@@ -173,6 +177,11 @@ export default async function ResumeChatPage({
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  // Es el aviso de avance, no la conversación: si no se lee, se anota y el chat
+  // abre sin él (como antes).
+  if (liveTaskError) {
+    console.warn(`[chat] tarea viva ilegible en ${conversationId}: ${liveTaskError.message}`);
+  }
 
   const overrides = await loadOverrides(db, conversationId).catch(() => null);
   const scopedIds = overrides?.spaceIds ?? null;

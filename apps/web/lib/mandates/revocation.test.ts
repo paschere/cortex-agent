@@ -38,6 +38,8 @@ interface Row {
   expires_at: string;
   revoked_at: string | null;
   revoked_by: string | null;
+  /** Mandato atado a una rutina (columna posterior); null = vale fuera de rutinas. */
+  routine_id: string | null;
 }
 
 type Filter = (row: Row) => boolean;
@@ -129,6 +131,7 @@ function liveRow(): Row {
     expires_at: '2026-11-01T20:00:00.000Z',
     revoked_at: null,
     revoked_by: null,
+    routine_id: null,
   };
 }
 

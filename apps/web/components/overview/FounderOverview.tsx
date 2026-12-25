@@ -187,7 +187,7 @@ function Tile({
           className={clsx(
             // Se parte sólo en los espacios («$ 1,9 mil / millones»), nunca a mitad de cifra.
             'stat-num mt-2 text-balance leading-[1.05]',
-            hero ? 'text-[32px] text-white sm:text-[40px]' : 'text-[26px] sm:text-[30px]',
+            hero ? 'text-xl text-white sm:text-display' : 'text-xl sm:text-display',
             !hero && tone === 'rose' && 'text-rose',
             !hero && tone === 'amber' && 'text-amber',
             !hero && tone === 'emerald' && 'text-emerald',
@@ -353,7 +353,7 @@ function CompanyCard({
           <BrandMark name={row.name} brand={business?.brand} />
         )}
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-display text-[17px] text-ink">
+          <h3 className="truncate font-display text-lg text-ink">
             {row.owned ? (
               <Link
                 href={`/overview/companies/${encodeURIComponent(row.id)}`}
@@ -739,7 +739,7 @@ export function FounderOverview({
         className="ink-card rounded-[30px] bg-neutral-950 p-2"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pb-4 pt-4 sm:px-5">
-          <h2 id="donde-actuar" className="font-display text-[26px] leading-none text-white">
+          <h2 id="donde-actuar" className="font-display text-xl leading-none text-white">
             Dónde actuar hoy
           </h2>
           <p className="text-xs text-white/60">
@@ -753,7 +753,7 @@ export function FounderOverview({
 
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
         <div className="min-w-0">
-          <h2 className="font-display text-[26px] leading-none text-ink">Tus empresas</h2>
+          <h2 className="font-display text-xl leading-none text-ink">Tus empresas</h2>
           <p className="mt-2 text-xs text-ink-muted">
             Cada una mantiene sus datos, conexiones y cerebro separados. «Entrar» la abre en esta
             pestaña sin cambiar las demás.

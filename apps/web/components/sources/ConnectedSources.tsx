@@ -154,7 +154,7 @@ function HealthSummary({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 px-4 pb-4 pt-4 sm:px-5">
       <div className="min-w-0">
-        <h2 id="conectado-title" className="font-display text-[26px] leading-none text-white">
+        <h2 id="conectado-title" className="font-display text-xl leading-none text-white">
           Conectado
         </h2>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-white/60">
@@ -295,7 +295,7 @@ export function SourceStatusCard({
       <header className="flex items-start gap-3">
         <IconTile icon={KIND_ICON[source.kind]} tone={KIND_TONE[source.kind]} />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate font-display text-[15px] text-ink" title={source.name}>
+          <h3 className="truncate font-display text-base text-ink" title={source.name}>
             {source.name}
           </h3>
           {source.detail && (

@@ -73,7 +73,7 @@ export function AreaTabs({
 
   const tabClass = (on: boolean) =>
     clsx(
-      'relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[14px] transition-colors motion-reduce:transition-none',
+      'relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-base transition-colors motion-reduce:transition-none',
       RING,
       on
         ? 'font-semibold text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary'
@@ -97,7 +97,7 @@ export function AreaTabs({
       aria-label={`${area.label}: pantallas`}
       className="-mx-4 mb-5 flex items-center border-b border-border px-4 md:-mx-8 md:mb-6 md:px-8 print:hidden"
     >
-      <span className="title-display mr-3 hidden shrink-0 !text-[20px] !leading-none text-ink xl:block xl:!text-[20px]">
+      <span className="title-display mr-3 hidden shrink-0 !text-lg !leading-none text-ink xl:block">
         {area.label}
       </span>
       {/* Teléfono: todas, con deslizamiento. */}
@@ -152,7 +152,7 @@ export function AreaTabs({
                     <Link
                       href={hrefOf(t.href)}
                       onClick={() => recordVisit(t.href)}
-                      className="flex h-9 cursor-pointer items-center rounded-[10px] px-2.5 text-[14px] text-ink-muted outline-none data-[highlighted]:bg-canvas data-[highlighted]:text-ink"
+                      className="flex h-9 cursor-pointer items-center rounded-[10px] px-2.5 text-base text-ink-muted outline-none data-[highlighted]:bg-canvas data-[highlighted]:text-ink"
                     >
                       {t.label}
                       <TabCount n={counts?.[t.href]} tone={TAB_COUNT_TONE[t.href]} />
@@ -190,7 +190,7 @@ function TabCount({ n, tone = 'amber' }: { n?: number; tone?: 'rose' | 'amber' }
   return (
     <span
       className={clsx(
-        'tabular inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-pill px-1.5 text-[11px] font-semibold leading-none',
+        'tabular inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-pill px-1.5 text-micro font-semibold leading-none',
         tone === 'rose' ? 'bg-rose-soft text-rose' : 'bg-amber-soft text-amber',
       )}
     >

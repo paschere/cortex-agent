@@ -293,7 +293,7 @@ function Todo({
           </div>
 
           {t.preview && (
-            <blockquote className="rounded-[14px] bg-surface px-3.5 py-3 text-[15px] leading-relaxed text-ink-muted">
+            <blockquote className="rounded-[14px] bg-surface px-3.5 py-3 text-base leading-relaxed text-ink-muted">
               <span className="sr-only">
                 Correo a {t.preview.to}, asunto {t.preview.subject}.{' '}
               </span>

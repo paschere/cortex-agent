@@ -153,7 +153,7 @@ export function SourceTile({
       <IconTile icon={icon} tone={tone} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-display text-[15px] text-ink">{title}</span>
+          <span className="font-display text-base text-ink">{title}</span>
           {badge}
         </span>
         <span className="text-xs leading-relaxed text-ink-muted">{body}</span>

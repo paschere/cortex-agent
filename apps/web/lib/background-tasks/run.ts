@@ -4,6 +4,7 @@ import { idsOf } from '@/lib/granted-tools';
 import { enqueueJob } from '@/lib/jobs';
 import type { StepLike } from '@/lib/message-parts';
 import { sanitizeHistory } from '@/lib/strip-empty-messages';
+import { mustRead, mustReadList } from '@/lib/supabase/read';
 import { getOrgScopedClient } from '@/lib/supabase/service';
 import { buildSystemPrompt } from '@/lib/system-prompt';
 import { deniedToolPatterns, isToolDenied } from '@/lib/tool-access';
@@ -180,13 +181,16 @@ async function buildMessages(
 ): Promise<{ messages: CoreMessage[]; lastUser: string }> {
   const rows: Array<{ id?: string; role: string; content: string }> = [];
   if (task.conversationId) {
-    const { data } = await db
-      .from('messages')
-      .select('id, role, content')
-      .eq('conversation_id', task.conversationId)
-      .order('created_at', { ascending: false })
-      .limit(HISTORY_ROWS);
-    rows.push(...((data ?? []) as typeof rows).reverse());
+    const data = mustReadList(
+      await db
+        .from('messages')
+        .select('id, role, content')
+        .eq('conversation_id', task.conversationId)
+        .order('created_at', { ascending: false })
+        .limit(HISTORY_ROWS),
+      'la conversación de la tarea',
+    );
+    rows.push(...(data as typeof rows).reverse());
   }
   let messages: CoreMessage[] = rows
     .filter((r) => r.role === 'user' || r.role === 'assistant')
@@ -200,11 +204,10 @@ async function buildMessages(
     let digest = '';
     const lastAssistant = [...rows].reverse().find((r) => r.role === 'assistant');
     if (lastAssistant?.id) {
-      const { data } = await db
-        .from('messages')
-        .select('parts')
-        .eq('id', lastAssistant.id)
-        .single();
+      const data = mustRead(
+        await db.from('messages').select('parts').eq('id', lastAssistant.id).single(),
+        'lo que la tarea ya había hecho',
+      );
       digest = digestToolWork((data as { parts?: unknown } | null)?.parts);
     }
     const note = approvalsNote(task.approvals);
@@ -360,11 +363,14 @@ async function runClaimed(db: SupabaseClient, task: TaskRecord): Promise<Segment
   const heartbeat = setInterval(() => {
     void (async () => {
       try {
-        const { data } = await db
+        const { data, error } = await db
           .from('background_tasks')
           .select('status, cancel_requested_at')
           .eq('id', task.id)
           .maybeSingle();
+        // Sin poder leer si la cancelaron, se late igual: el próximo latido vuelve a mirar.
+        if (error)
+          logger.warn({ error: error.message, taskId: task.id }, 'tasks: latido sin leer la fila');
         const row = data as { status?: string; cancel_requested_at?: string | null } | null;
         if (row?.cancel_requested_at || row?.status === 'cancelled') {
           cancel.abort();

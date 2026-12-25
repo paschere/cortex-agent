@@ -2,6 +2,7 @@ import 'server-only';
 import { fetchUserNames } from '@/app/api/admin/_lib/audit-filters';
 import { TASK_COLUMNS, type TaskRecord, taskFromRow } from '@/lib/background-tasks/repository';
 import { overlayToolResults, parseStoredParts, toolInvocationsOf } from '@/lib/message-parts';
+import { mustRead, mustReadList } from '@/lib/supabase/read';
 import { browserActorKey } from '@cortex/agent-tools/src/browser/profiles';
 import { logger } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -88,13 +89,16 @@ export async function auditShare(
 /** Las invocaciones SÓLO de los turnos de la tarea (ver el aviso de privacidad abajo). */
 async function taskInvocations(db: SupabaseClient, task: TaskRecord): Promise<ReplayInvocation[]> {
   if (!task.conversationId) return [];
-  const { data } = await db
-    .from('messages')
-    .select('role, parts, tool_results, created_at')
-    .eq('conversation_id', task.conversationId)
-    .order('created_at', { ascending: true })
-    .limit(400);
-  const rows = (data ?? []) as Array<{
+  const data = mustReadList(
+    await db
+      .from('messages')
+      .select('role, parts, tool_results, created_at')
+      .eq('conversation_id', task.conversationId)
+      .order('created_at', { ascending: true })
+      .limit(400),
+    'los pasos de la tarea',
+  );
+  const rows = data as Array<{
     role: string;
     parts: unknown;
     tool_results: unknown;
@@ -280,20 +284,26 @@ export async function createShare(
 }
 
 export async function listShares(db: SupabaseClient, taskId: string, now = new Date()) {
-  const { data } = await db
-    .from('task_shares')
-    .select(COLS)
-    .eq('task_id', taskId)
-    .order('created_at', { ascending: false })
-    .limit(30);
-  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  const data = mustReadList(
+    await db
+      .from('task_shares')
+      .select(COLS)
+      .eq('task_id', taskId)
+      .order('created_at', { ascending: false })
+      .limit(30),
+    'los enlaces compartidos de esta tarea',
+  );
+  const rows = data as Array<Record<string, unknown>>;
   const ids = rows.map((r) => r.id as string);
   const counts = new Map<string, number>();
   if (ids.length > 0) {
-    const { data: shots } = await db
+    const { data: shots, error } = await db
       .from('task_share_shots')
       .select('share_id')
       .in('share_id', ids);
+    // Es sólo un contador: sin él, cada enlace muestra cero capturas.
+    if (error)
+      logger.warn({ error: error.message, taskId }, 'task share: no se contaron las capturas');
     for (const s of (shots ?? []) as Array<{ share_id: string }>) {
       counts.set(s.share_id, (counts.get(s.share_id) ?? 0) + 1);
     }
@@ -302,7 +312,10 @@ export async function listShares(db: SupabaseClient, taskId: string, now = new D
 }
 
 export async function loadShare(db: SupabaseClient, shareId: string) {
-  const { data } = await db.from('task_shares').select(COLS).eq('id', shareId).maybeSingle();
+  const data = mustRead(
+    await db.from('task_shares').select(COLS).eq('id', shareId).maybeSingle(),
+    'el enlace compartido',
+  );
   return data ? shareFromRow(data as Record<string, unknown>) : null;
 }
 
@@ -330,11 +343,10 @@ export async function revokeShare(
 }
 
 export async function loadTaskById(db: SupabaseClient, id: string): Promise<TaskRecord | null> {
-  const { data } = await db
-    .from('background_tasks')
-    .select(TASK_COLUMNS)
-    .eq('id', id)
-    .maybeSingle();
+  const data = mustRead(
+    await db.from('background_tasks').select(TASK_COLUMNS).eq('id', id).maybeSingle(),
+    'la tarea',
+  );
   return data ? taskFromRow(data as Record<string, unknown>) : null;
 }
 

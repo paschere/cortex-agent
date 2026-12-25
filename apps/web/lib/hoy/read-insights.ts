@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { mustRead } from '@/lib/supabase/read';
 import { bogotaDay } from '@cortex/agent-tools/src/format/display';
 import type { ForecastResult, LedgerMovement } from '@cortex/agent-tools/src/ledger/types';
 import { readCartera } from '@cortex/agent-tools/src/payments/cartera-read';
@@ -42,7 +43,11 @@ async function safe<T>(work: () => Promise<T>): Promise<T | null> {
 }
 
 async function trackerId(db: SupabaseClient, slug: string): Promise<string | null> {
-  const { data } = await db.from('trackers').select('id').eq('slug', slug).maybeSingle();
+  // Corre dentro de `safe`: si la lectura falla, su bloque queda sin pintar.
+  const data = mustRead(
+    await db.from('trackers').select('id').eq('slug', slug).maybeSingle(),
+    `la tabla «${slug}»`,
+  );
   return (data as { id?: string } | null)?.id ?? null;
 }
 

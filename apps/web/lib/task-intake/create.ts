@@ -6,6 +6,7 @@ import {
   titleFromPrompt,
 } from '@/lib/background-tasks/repository';
 import { enqueueJob } from '@/lib/jobs';
+import { mustRead } from '@/lib/supabase/read';
 import { loadAgent } from '@cortex/agents';
 import { logger } from '@cortex/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -162,11 +163,14 @@ export async function loadIntakePrefs(
   db: SupabaseClient,
   userId: string,
 ): Promise<IntakePrefs & { emailEnabledAt: string | null }> {
-  const { data } = await db
-    .from('task_intake_prefs')
-    .select('email_enabled, email_enabled_at, whatsapp_enabled, whatsapp_keyword')
-    .eq('user_id', userId)
-    .maybeSingle();
+  const data = mustRead(
+    await db
+      .from('task_intake_prefs')
+      .select('email_enabled, email_enabled_at, whatsapp_enabled, whatsapp_keyword')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    'tus preferencias de tareas por correo y WhatsApp',
+  );
   const r = data as Record<string, unknown> | null;
   if (!r) return { ...DEFAULT_INTAKE_PREFS, emailEnabledAt: null };
   return {

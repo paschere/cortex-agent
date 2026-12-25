@@ -120,7 +120,16 @@ export async function noteTask(
     });
     if (pushed.length > 0 || !channels.email) return;
 
-    const { data } = await db.from('users').select('email').eq('id', task.userId).maybeSingle();
+    const { data, error } = await db
+      .from('users')
+      .select('email')
+      .eq('id', task.userId)
+      .maybeSingle();
+    // Sin correo que leer no hay correo que mandar; la tarea ya terminó igual.
+    if (error) {
+      logger.warn({ error: error.message, taskId: task.id }, 'tasks: no se pudo leer el correo');
+      return;
+    }
     const email = (data as { email?: string } | null)?.email;
     if (!email || !email.includes('@')) return;
     const base = (process.env.APP_BASE_URL ?? '').replace(/\/$/, '');

@@ -68,7 +68,7 @@ export function ResearchTable({ result }: ResultViewProps) {
             <span
               key={c.text}
               className={clsx(
-                'rounded-full px-2 py-0.5 text-[11px]',
+                'rounded-full px-2 py-0.5 text-micro',
                 c.tone === 'ok' && 'bg-emerald-50 text-emerald-700',
                 c.tone === 'warn' && 'bg-amber-50 text-amber-700',
                 c.tone === 'bad' && 'bg-rose-50 text-rose-700',
@@ -90,7 +90,7 @@ export function ResearchTable({ result }: ResultViewProps) {
           label="Investigación en paralelo"
         />
       )}
-      <p className="border-t border-border px-4 py-2 text-[11px] leading-relaxed text-ink-muted">
+      <p className="border-t border-border px-4 py-2 text-micro leading-relaxed text-ink-muted">
         {summary}
         {num(usage.totalTokens) > 0 &&
           ` · ${num(usage.subRuns)} sub-ejecuciones, ${num(usage.totalTokens).toLocaleString('es-CO')} tokens`}
