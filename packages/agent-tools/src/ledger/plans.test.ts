@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getTool } from '../index';
 import { createPaymentsWorld } from '../payments/__tests__/fake-db';
 import type { ToolContext } from '../types';
@@ -37,6 +37,20 @@ const ORG = 'org-planes';
 const ADMIN = '11111111-1111-4111-8111-111111111111';
 const MEMBER = '33333333-3333-4333-8333-333333333333';
 const TODAY = '2026-10-02';
+
+/**
+ * El reloj de la prueba ES `TODAY`. Parte del código bajo prueba lee la fecha
+ * real (vencimientos, «la semana que viene», el estado de un compromiso), y con
+ * fechas fijas en los datos la prueba se volvía falsa sola al pasar el
+ * calendario. Sólo se finge `Date`: temporizadores y promesas siguen reales.
+ */
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${TODAY}T17:00:00Z`)); // mediodía en Bogotá
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 type Row = Record<string, unknown>;
 

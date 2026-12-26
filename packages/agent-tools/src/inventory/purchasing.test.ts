@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Tables, createFakeSupabase } from '../tenancy/__tests__/fake-postgrest';
 import { createOrgScopedClient } from '../tenancy/scoped-client';
 import { collectReposicion } from './autopilot-collect';
@@ -37,6 +37,20 @@ const GLOBEX = 'org-globex';
 const ANA = '11111111-1111-4111-8111-111111111111'; // dueña de Acme
 const BETO = '22222222-2222-4222-8222-222222222222'; // Acme, sin permisos
 const TODAY = '2026-10-03';
+
+/**
+ * El reloj de la prueba ES `TODAY`. Parte del código bajo prueba lee la fecha
+ * real (vencimientos, «la semana que viene», el estado de un compromiso), y con
+ * fechas fijas en los datos la prueba se volvía falsa sola al pasar el
+ * calendario. Sólo se finge `Date`: temporizadores y promesas siguen reales.
+ */
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${TODAY}T17:00:00Z`)); // mediodía en Bogotá
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const DEFAULTS: Record<string, Record<string, unknown>> = {
   products: {

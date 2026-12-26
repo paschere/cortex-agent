@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { syncFleetCommitments } from '../fleet';
 import {
   claimNotice,
@@ -35,6 +35,20 @@ const ANA = 'user-ana'; // Postal
 const CARLA = 'user-carla'; // Aduanas
 
 const TODAY = '2026-08-04';
+
+/**
+ * El reloj de la prueba ES `TODAY`. Parte del código bajo prueba lee la fecha
+ * real (vencimientos, «la semana que viene», el estado de un compromiso), y con
+ * fechas fijas en los datos la prueba se volvía falsa sola al pasar el
+ * calendario. Sólo se finge `Date`: temporizadores y promesas siguen reales.
+ */
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${TODAY}T17:00:00Z`)); // mediodía en Bogotá
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 function world() {
   return createCommitmentsWorld(
