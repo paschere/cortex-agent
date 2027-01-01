@@ -8,7 +8,7 @@
   --ficha-2: #f6f6f7;
   --tinta: #0a0a0b;
   --tinta-2: #55555c;
-  --tinta-3: #8b8b93;
+  --tinta-3: #6b6b73;
   --linea: rgb(10 10 11 / 0.08);
   --sobre-tinta: #fafafa;
   --rosa: #c0264f;
@@ -28,7 +28,7 @@
     --ficha-2: #1f1f22;
     --tinta: #fafafa;
     --tinta-2: #b4b4bc;
-    --tinta-3: #7c7c85;
+    --tinta-3: #93939d;
     --linea: rgb(255 255 255 / 0.09);
     --sobre-tinta: #0a0a0b;
     --rosa: #ff8fa8;
@@ -990,22 +990,6 @@ select.celda {
   outline: none;
   font-weight: 600;
 }
-@media (max-width: 860px) {
-  .g-fila {
-    grid-template-columns: 34px minmax(0, 1fr) 70px 62px;
-    padding-block: 6px;
-  }
-  .g-fila .oc,
-  .g-acciones,
-  .g-cab > :nth-child(8) {
-    display: none;
-  }
-  .g-fila > :nth-child(8) {
-    grid-column: 2 / -1;
-    padding-left: 6px;
-  }
-}
-
 .barra-lote {
   position: fixed;
   left: 50%;
@@ -1285,20 +1269,12 @@ select.celda {
   }
 }
 @media (max-width: 860px) {
-  .pegado .filtros,
-  .lote-acciones {
+  .pegado .filtros {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .pegado .filtros .seg {
-    flex: none;
-  }
-  .lote-acciones {
-    width: 100%;
-    margin-left: 0;
-  }
-  .btn-lote {
     flex: none;
   }
 }
@@ -1526,4 +1502,342 @@ button.llegada {
 .guia > .btn {
   width: 100%;
   justify-content: center;
+}
+
+/* Lo que sigue: la tarea del día, con un solo botón */
+.sigue {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--ficha);
+  border-radius: 18px;
+  box-shadow: var(--sombra);
+  padding: 12px 14px 12px 16px;
+  margin-bottom: 8px;
+}
+.sigue-tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.sigue-tx b {
+  font-size: 16px;
+}
+.sigue-tx span {
+  color: var(--tinta-2);
+}
+.sigue .btn {
+  min-height: 44px;
+  padding: 0 22px;
+}
+.llegada-ic.verde {
+  background: var(--verde-suave);
+  color: var(--verde);
+}
+
+.btn.chico {
+  border: 1px solid var(--linea);
+}
+.btn.plano.chico {
+  border-color: transparent;
+}
+.g-cliente {
+  display: none;
+}
+.g-fila.rechazada .chip.rosa,
+.g-fila.rechazada .chip:not(.rosa) {
+  background: var(--ficha);
+}
+.bloque-error {
+  flex-basis: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--rosa-suave);
+  color: var(--rosa);
+  font-size: 13px;
+}
+.bloque-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+.vacio-acciones {
+  justify-content: center;
+  margin-top: 12px;
+}
+.al-dia {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 36px 10px;
+  font-size: 13px;
+}
+.al-dia svg {
+  color: var(--verde);
+}
+.al-dia b {
+  font-size: 18px;
+  color: var(--tinta);
+}
+.pie-aire {
+  flex: 1;
+}
+.lateral-pie .btn {
+  padding: 0 12px;
+  border: 1px solid var(--linea);
+}
+.vacio-acciones .btn {
+  border: 1px solid var(--linea);
+}
+.pie-motivo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  align-items: center;
+}
+.pie-motivo .campo {
+  flex-basis: 100%;
+  min-height: 44px;
+}
+.lote-acciones {
+  order: 1;
+}
+.lote-cerrar {
+  order: 2;
+}
+.pf {
+  padding-bottom: 80px;
+}
+.pf.con-lote {
+  padding-bottom: 150px;
+}
+
+@media (hover: none) {
+  .tecla,
+  .btn-lote kbd {
+    display: none;
+  }
+}
+
+/* Celular: la guía es una ficha de dos renglones */
+@media (max-width: 860px) {
+  .g-fila {
+    grid-template-columns: 26px minmax(0, 1fr) auto auto auto 44px;
+    grid-template-areas:
+      "marca nombre nombre nombre cop acciones"
+      "marca cliente kilos tarifa estado acciones";
+    gap: 0 4px;
+    padding: 8px 4px;
+  }
+  .g-fila + .g-fila {
+    border-top: 1px solid var(--linea);
+    border-radius: 0;
+  }
+  .g-fila .oc,
+  .g-nombre .d {
+    display: none;
+  }
+  .g-fila > .marca {
+    grid-area: marca;
+  }
+  .g-nombre {
+    grid-area: nombre;
+    min-height: 32px;
+    padding-block: 2px;
+  }
+  .g-cliente {
+    grid-area: cliente;
+    display: block;
+    padding-left: 6px;
+    font-size: 12px;
+    color: var(--tinta-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .g-kilos {
+    grid-area: kilos;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    font-size: 12px;
+    color: var(--tinta-2);
+    white-space: nowrap;
+  }
+  .g-kilos::after {
+    content: "kg ×";
+    margin-left: 2px;
+  }
+  .g-kilos .celda {
+    width: auto;
+    min-width: 32px;
+    padding: 0 2px;
+    font-size: 13px;
+  }
+  .g-tarifa {
+    grid-area: tarifa;
+  }
+  .g-tarifa .celda {
+    width: 38px;
+    padding: 0 2px;
+    font-size: 13px;
+  }
+  .g-tarifa select.celda.falta {
+    width: 52px;
+  }
+  .g-cop {
+    grid-area: cop;
+    white-space: nowrap;
+  }
+  .g-estado {
+    grid-area: estado;
+    justify-self: end;
+  }
+  .g-estado .chip {
+    padding-inline: 7px;
+  }
+  .g-acciones {
+    grid-area: acciones;
+    align-self: center;
+  }
+  .g-acciones .btn.chico {
+    width: 44px;
+    min-height: 44px;
+  }
+  .g-acciones .btn.verde + .btn.plano {
+    display: none;
+  }
+  .g-cab {
+    display: flex;
+    min-height: 40px;
+    padding-block: 0;
+  }
+  .g-cab > :not(.marca) {
+    display: none;
+  }
+  .g-cab > .marca {
+    width: 30px;
+  }
+  .g-cab::after {
+    content: "Elegir todas";
+  }
+
+  .barra-lote {
+    padding: 12px;
+    gap: 10px;
+  }
+  .lote-cuenta {
+    flex: 1;
+    min-width: 0;
+    padding-left: 6px;
+  }
+  .lote-cerrar {
+    order: 0;
+    align-self: flex-start;
+  }
+  .lote-acciones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    margin-left: 0;
+  }
+  .lote-acciones .btn-lote {
+    justify-content: center;
+    min-width: 0;
+  }
+  .lote-acciones .btn-lote.claro {
+    order: -1;
+    grid-column: 1 / -1;
+  }
+  .lote-acciones label.btn-lote {
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .lote-acciones select {
+    min-width: 0;
+  }
+  .pf.con-lote {
+    padding-bottom: 290px;
+  }
+  .barra-lote ~ .brindis {
+    bottom: 280px;
+  }
+}
+
+@media (max-width: 720px) {
+  .lateral-cab {
+    padding-left: 16px;
+  }
+  .lateral-cab h2.titulo {
+    font-size: 19px !important;
+  }
+  .lateral-cab .acciones > span {
+    white-space: nowrap;
+    margin-right: 0 !important;
+  }
+  .cab {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .cab h1 {
+    font-size: 26px;
+  }
+  .cab > div:first-child {
+    width: 100%;
+  }
+  .cab .acciones {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .cab .acciones .btn {
+    min-height: 44px;
+    justify-content: center;
+  }
+  .cab .acciones .btn:not(.icono):not([title="Cómo funciona"]) {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .cab .acciones .btn.icono,
+  .cab .acciones .btn[title="Cómo funciona"] {
+    flex: none;
+    width: 44px;
+    padding: 0;
+  }
+  .ayuda-txt,
+  .pegar-excel span {
+    display: none;
+  }
+  .btn.pegar-excel {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .buscon {
+    padding-left: 16px;
+  }
+  .buscon input {
+    font-size: 17px;
+  }
+  .lateral-pie .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .lateral-pie .btn.pie-principal {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .pie-aire {
+    display: none;
+  }
 }

@@ -510,14 +510,26 @@ export default function Prealertas() {
                 </span>
                 <Chip tono={color}>{va}</Chip>
                 <span className="dc-bot">
-                  {p.documento[0] ? <a className="oc-btn chico suave" href={p.documento[0].url} target="_blank" rel="noreferrer">Documento</a> : null}
-                  {puede && p.estado !== 'Duplicada' && !p.vueloId ? (
-                    <Boton chico tono="suave" disabled={op.ocupado} onClick={() => void op.correr(() => cortex.tables.update('prealertas', p.id, { estado: 'Duplicada' }), 'Marcada como duplicada.').then((ok) => (ok ? refresh() : undefined))} icono={<Copy size={14} />}>
-                      Es duplicada
-                    </Boton>
+                  {/* Una sola acción a la vista; lo demás, en «Más». */}
+                  {p.vueloId ? (
+                    <Boton chico onClick={() => irA('vuelo', { vuelo: p.vueloId, tab: ES.problema(p) ? 'diferencias' : 'prealertas' })} icono={<Plane size={14} />}>Abrir vuelo</Boton>
+                  ) : puede && p.estado !== 'Duplicada' ? (
+                    <Boton chico onClick={() => setEnlazar(p)} icono={<Link2 size={14} />}>Elegir el vuelo</Boton>
                   ) : null}
-                  {p.vueloId ? <Boton chico onClick={() => irA('vuelo', { vuelo: p.vueloId, tab: ES.problema(p) ? 'diferencias' : 'prealertas' })} icono={<Plane size={14} />}>Abrir vuelo</Boton> : null}
-                  {puede && p.estado !== 'Duplicada' ? <Boton chico tono={p.vueloId ? 'suave' : undefined} onClick={() => setEnlazar(p)} icono={<Link2 size={14} />}>{p.vueloId ? 'Cambiar' : 'Elegir el vuelo'}</Boton> : null}
+                  {p.documento[0] || (puede && p.estado !== 'Duplicada') ? (
+                    <details className="dc-mas-menu">
+                      <summary aria-label="Más acciones">Más</summary>
+                      <span className="dc-mas-lista">
+                        {p.documento[0] ? <a className="oc-btn chico suave" href={p.documento[0].url} target="_blank" rel="noreferrer">Ver documento</a> : null}
+                        {puede && p.estado !== 'Duplicada' && p.vueloId ? <Boton chico tono="suave" onClick={() => setEnlazar(p)} icono={<Link2 size={14} />}>Cambiar el vuelo</Boton> : null}
+                        {puede && p.estado !== 'Duplicada' && !p.vueloId ? (
+                          <Boton chico tono="suave" disabled={op.ocupado} onClick={() => void op.correr(() => cortex.tables.update('prealertas', p.id, { estado: 'Duplicada' }), 'Marcada como duplicada.').then((ok) => (ok ? refresh() : undefined))} icono={<Copy size={14} />}>
+                            Es duplicada
+                          </Boton>
+                        ) : null}
+                      </span>
+                    </details>
+                  ) : null}
                 </span>
               </li>
             );

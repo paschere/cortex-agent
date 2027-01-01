@@ -150,7 +150,7 @@ export default function Turnos() {
               </div>
             ) : null}
             <ul className="cm-ficha tu-lista">
-              {porAprobar.map((t) => {
+              {(aprueba && limpios.length > 1 ? porAprobar.filter((t) => dudas(t, ahora).length || !finDe(t)) : porAprobar).map((t) => {
                 const h = horas.get(t.id) ?? vacias();
                 const d = dudas(t, ahora);
                 return (
@@ -171,6 +171,28 @@ export default function Turnos() {
                 );
               })}
             </ul>
+            {aprueba && limpios.length > 1 ? (
+              // Los turnos sin nada raro van juntos y compactos: el «Aprobar los N» de arriba los cubre.
+              <details className="tu-limpios">
+                <summary>
+                  <span className="cm-tx"><b>{limpios.length} sin novedad</b><span>Toca uno para revisarlo o corregirlo</span></span>
+                </summary>
+                <ul className="cm-ficha tu-lista tu-compacta">
+                  {limpios.map((t) => {
+                    const h = horas.get(t.id) ?? vacias();
+                    return (
+                      <li key={t.id}>
+                        <button type="button" className="tu-fila" onClick={() => setEditar(t)}>
+                          <b>{t.persona}</b>
+                          <span>{fechaCorta(t.fecha)} · {hora(inicioDe(t))} a {hora(finDe(t))} · {horasTxt(totalMin(h))}{extrasMin(h) ? ` · ${horasTxt(extrasMin(h))} extra` : ''}</span>
+                        </button>
+                        <Boton chico disabled={op.ocupado} onClick={() => void aprobar([t])} icono={<Check size={15} />}>Aprobar</Boton>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            ) : null}
           </>
         ) : (
           <>

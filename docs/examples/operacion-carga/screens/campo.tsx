@@ -122,7 +122,7 @@ export default function EnCampo() {
         <>
           <Titulo>Mis tareas</Titulo>
           <div style={{ display: 'grid', gap: 14 }}>
-            {misTareas.map((t) => <TareaActiva key={t.id} t={t} esq={esq} onCambio={refresh} />)}
+            {misTareas.map((t) => <TareaActiva key={t.id} t={t} esq={esq} onCambio={refresh} segunda={enCurso.length > 0} />)}
           </div>
         </>
       ) : null}
@@ -212,7 +212,13 @@ export default function EnCampo() {
 type Hoja_ = 'proceso' | 'equipo' | 'fin';
 
 /** Una tarea mía: Iniciar → En proceso → Usé un equipo → Terminar, con botones grandes. */
-function TareaActiva({ t, esq, onCambio }: { t: Tarea; esq: Esquema; onCambio: () => Promise<void> }) {
+/**
+ * `segunda`: el operario ya tiene un vuelo en curso. La tarea se ve compacta (qué, dónde y
+ * desde cuándo) y se abre al tocarla, para que en la pantalla haya UN solo botón principal:
+ * el del vuelo. Lo urgente llega abierto, pero su botón no compite en negro.
+ */
+function TareaActiva({ t, esq, onCambio, segunda = false }: { t: Tarea; esq: Esquema; onCambio: () => Promise<void>; segunda?: boolean }) {
+  const [abierta, setAbierta] = useState(!segunda || t.prioridad === 'Urgente');
   const ahora = useAhora();
   const op = useOperacion();
   const [hoja, setHoja] = useState<Hoja_ | null>(null);
@@ -249,6 +255,22 @@ function TareaActiva({ t, esq, onCambio }: { t: Tarea; esq: Esquema; onCambio: (
     );
   }
 
+  if (!abierta) {
+    return (
+      <button type="button" className={`oc-card oc-tarea oc-tarea-compacta ${t.prioridad === 'Urgente' ? 'alerta' : ''}`} onClick={() => setAbierta(true)} aria-expanded={false}>
+        <span className="oc-tarea-c-tx">
+          <span className="oc-sub">{t.tipo}</span>
+          <b>{t.titulo}</b>
+          {t.desde || t.hasta ? <span className="oc-sub"><MapPin size={14} style={{ verticalAlign: -2 }} /> {t.desde || '—'} → {t.hasta || '—'}</span> : null}
+        </span>
+        <span className="oc-tarea-c-der">
+          {enCurso ? <span className="oc-mono">{cronometro(seg)}</span> : <Chip tono={TONO_TAREA[t.estado] ?? 'neutral'}>{t.estado}</Chip>}
+          <span className="oc-sub">Abrir</span>
+        </span>
+      </button>
+    );
+  }
+
   return (
     <div className={`oc-card oc-tarea ${t.prioridad === 'Urgente' ? 'alerta' : ''}`}>
       <div className="oc-item-top">
@@ -278,7 +300,7 @@ function TareaActiva({ t, esq, onCambio }: { t: Tarea; esq: Esquema; onCambio: (
 
       <div className="oc-pasos" style={{ marginTop: 14 }}>
         {!enCurso ? (
-          <Boton grande tono="senal" disabled={op.ocupado} onClick={() => void iniciar()} icono={<Play size={26} />}>{op.ocupado ? 'Iniciando…' : 'Iniciar'}</Boton>
+          <Boton grande tono={segunda ? undefined : 'senal'} disabled={op.ocupado} onClick={() => void iniciar()} icono={<Play size={26} />}>{op.ocupado ? 'Iniciando…' : 'Iniciar'}</Boton>
         ) : (
           <>
             <Boton grande onClick={() => setHoja('proceso')} icono={<Pencil size={24} />}>En proceso: nota, foto o voz</Boton>
@@ -305,6 +327,10 @@ function TareaActiva({ t, esq, onCambio }: { t: Tarea; esq: Esquema; onCambio: (
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {segunda ? (
+        <button type="button" className="oc-tarea-cerrar" onClick={() => setAbierta(false)}>Ver más pequeño</button>
       ) : null}
 
       {hoja === 'proceso' ? <ProcesoTarea t={t} esq={esq} onCerrar={() => setHoja(null)} onListo={async () => { setHoja(null); await refrescar(); }} /> : null}

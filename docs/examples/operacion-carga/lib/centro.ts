@@ -347,6 +347,8 @@ export interface OperarioAhora {
   desde: number | null;
   vueloId: string;
   ocupado: boolean;
+  /** Coordenadas de la última ubicación, solo para el título emergente. */
+  lugarCoords?: string;
   /** Última ubicación. */
   lugar: string;
   lugarAt: number | null;
@@ -406,7 +408,9 @@ export function armarOperarios(personas: PersonaTurno[], vuelos: Vuelo[], atenci
       desde,
       vueloId,
       ocupado: !!(at || ta),
-      lugar: loc ? (place || `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`) : '',
+      // Nada de coordenadas a la vista: el nombre del lugar, o «Ubicación compartida» (las coordenadas quedan al pasar el dedo/ratón).
+      lugar: loc ? place || 'Ubicación compartida' : '',
+      lugarCoords: loc ? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}` : '',
       lugarAt,
     });
   }
