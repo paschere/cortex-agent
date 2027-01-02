@@ -172,3 +172,8 @@ table.pc-t{border-collapse:collapse;width:100%;min-width:860px;font-size:14px}
 .pc-filtros button[aria-pressed=true] b{color:#e6f0ff}
 .pc-busca:focus-within{border-color:var(--acento2);box-shadow:0 0 0 3px var(--cs-rgba-59-108-240-25)}
 .pc-listo-ico{background:var(--ok-fondo);color:var(--ok)}
+/* Celular: las pestañas caben enteras (ícono arriba, texto abajo), ninguna queda cortada. */
+@media (max-width:480px){
+  .pc-tabs{overflow:visible}
+  .pc-tabs button{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;padding:8px 4px;font-size:13px;white-space:normal;line-height:1.15;text-align:center}
+}

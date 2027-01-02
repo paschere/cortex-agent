@@ -321,7 +321,7 @@ export default function Centro() {
                   <span>{o.haciendo}{min !== null ? <em> · desde hace {Math.max(0, Math.round(min))} min</em> : null}</span>
                   {o.detalle ? <small>{o.detalle}</small> : null}
                   {o.lugar ? (
-                    <small className={vieja ? 'vieja' : ''}>
+                    <small className={vieja ? 'vieja' : ''} title={o.lugarCoords || undefined}>
                       <MapPin size={12} /> {o.lugar}
                       {o.lugarAt !== null ? ` · ${haceTxt((ahora - o.lugarAt) / 1000)}` : ''}
                     </small>

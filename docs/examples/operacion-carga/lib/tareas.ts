@@ -22,7 +22,7 @@ import { agregarPendiente } from './SinSenal';
 export const TIPOS_TAREA = ['Recoger', 'Entregar', 'Traslado', 'Apoyo a vuelo', 'Revisión', 'Otro'] as const;
 export const PLANTILLAS = ['Recoger', 'Entregar', 'Traslado', 'Apoyo a vuelo'] as const;
 export const ESTADOS_TAREA = ['Asignada', 'En curso', 'Terminada', 'Cancelada'] as const;
-export const TONO_TAREA: Record<string, Tono> = { Asignada: 'warn', 'En curso': 'info', Terminada: 'good', Cancelada: 'quiet' };
+export const TONO_TAREA: Record<string, Tono> = { Asignada: 'neutral', 'En curso': 'info', Terminada: 'good', Cancelada: 'quiet' };
 
 /** Tablas y campos que el plan agrega (para avisar cuando todavía no se aplican). */
 export const REQUERIDO_TAREAS: Record<string, string[]> = {

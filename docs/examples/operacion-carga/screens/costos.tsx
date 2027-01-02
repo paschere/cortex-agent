@@ -62,6 +62,14 @@ export default function Costos() {
   );
 }
 
+/** «LA 8044 · 7 nov» en vez del id interno de la atención. */
+function nombreAtencion(atenciones: Atencion[], id: string): string {
+  if (!id) return 'Sin atención';
+  const a = atenciones.find((x) => x.id === id);
+  if (!a) return 'Atención sin vuelo';
+  return [a.vuelo || 'Sin vuelo', a.fecha ? fechaCorta(a.fecha) : ''].filter(Boolean).join(' · ');
+}
+
 /* ───────────── Por pagar ───────────── */
 
 function PorPagar({ d }: { d: Datos }) {
@@ -88,7 +96,10 @@ function PorPagar({ d }: { d: Datos }) {
   }, [conEstado]);
   const porAt = useMemo(() => {
     const m = new Map<string, number>();
-    for (const e of conEstado.filter((x) => x.estadoCosto !== 'Anulado')) m.set(e.atencion || 'Sin atención', (m.get(e.atencion || 'Sin atención') ?? 0) + e.porPagar);
+    for (const e of conEstado.filter((x) => x.estadoCosto !== 'Anulado')) {
+      const k = nombreAtencion(d.atenciones, e.atencion);
+      m.set(k, (m.get(k) ?? 0) + e.porPagar);
+    }
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([etiqueta, valor]) => ({ etiqueta, valor }));
   }, [conEstado]);
 
@@ -135,7 +146,7 @@ function PorPagar({ d }: { d: Datos }) {
           <Tabla columnas={[{ t: 'Atención' }, { t: 'Equipo' }, { t: 'Proveedor' }, { t: 'Cant.', n: true }, { t: 'Tarifa', n: true }, { t: 'Por pagar', n: true }, { t: 'Estado' }]}>
             {lista.slice(0, 200).map((e) => (
               <tr key={e.id} className={e.estadoCosto === 'Anulado' ? 'sin' : ''}>
-                <td>{e.atencion}</td>
+                <td>{nombreAtencion(d.atenciones, e.atencion)}</td>
                 <td>{e.equipo}</td>
                 <td>{e.proveedor}</td>
                 <td className="n">{num(e.cantidad)}</td>
@@ -292,7 +303,7 @@ function Exportar({ d }: { d: Datos }) {
     {
       id: 'equipos', titulo: 'Equipos por pagar', detalle: 'Equipo, proveedor, cantidad, tarifa, por pagar y estado', n: d.equipos.length,
       armar: () => [['Atención', 'Equipo', 'Proveedor', 'Cantidad', 'Moneda', 'Tarifa', 'Por pagar (COP)', 'Estado del costo'],
-        d.equipos.map((e) => [e.atencion, e.equipo, e.proveedor, e.cantidad, e.moneda, e.tarifa, e.porPagar, e.estadoCosto])],
+        d.equipos.map((e) => [nombreAtencion(d.atenciones, e.atencion), e.equipo, e.proveedor, e.cantidad, e.moneda, e.tarifa, e.porPagar, e.estadoCosto])],
     },
     {
       id: 'gastos', titulo: 'Gastos de eventos', detalle: 'Tanqueos, arreglos y otros eventos con costo', n: d.eventos.filter((e) => e.costo > 0).length,

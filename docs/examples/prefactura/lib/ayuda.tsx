@@ -68,7 +68,7 @@ export function useAyuda() {
         aria-label="Cómo funciona esta pantalla"
         title="Cómo funciona"
       >
-        <CircleHelp size={16} /> {vista ? null : 'Cómo funciona'}
+        <CircleHelp size={16} /> {vista ? null : <span className="ayuda-txt">Cómo funciona</span>}
       </button>
     ),
     hoja: abierta ? (

@@ -114,12 +114,13 @@ const conTotales = (x: Guia, p: Partial<Guia>): Partial<Guia> => {
 const TOPE = 25;
 
 function Plata({ texto }: { texto: string }) {
-  const m = /^(\$|USD)\s(.+)$/.exec(texto);
+  const m = /^(−?)(\$|USD)\s(.+)$/.exec(texto);
   if (!m) return <>{texto}</>;
   return (
     <>
-      <span className="peso">{m[1]}</span>
-      {m[2]}
+      {m[1]}
+      <span className="peso">{m[2]}</span>
+      {m[3]}
     </>
   );
 }
@@ -135,10 +136,16 @@ const TONO: Record<string, Tono | undefined> = {
   'Enviado a Siigo': 'azul',
   'Error al enviar a Siigo': 'rosa',
 };
+/** Sólo lo que se lee en pantalla: lo guardado sigue siendo Pendiente, OK, Rechazado… */
+const PALABRA: Record<string, string> = {
+  Pendiente: 'Por aprobar',
+  OK: 'Aprobada',
+  Rechazado: 'Rechazada',
+};
 const estadoDe = (x: Guia): { texto: string; tono?: Tono } => {
   const f = faltas(x);
   if (x.estado === 'Pendiente' && f.length) return { texto: `Falta ${f[0]}`, tono: 'rosa' };
-  return { texto: x.estado === 'OK' ? 'Aprobada' : x.estado, tono: TONO[x.estado] };
+  return { texto: PALABRA[x.estado] ?? x.estado, tono: TONO[x.estado] };
 };
 
 interface Accion {
@@ -175,6 +182,23 @@ function useBrindis() {
       </output>
     ) : null,
   };
+}
+
+/** En pantallas táctiles no se enfoca solo: el teclado del celular taparía media pantalla. */
+const esTactil = () => window.matchMedia?.('(hover: none)').matches ?? false;
+
+function useAngosto() {
+  const [angosto, setAngosto] = useState(
+    () => window.matchMedia?.('(max-width: 720px)').matches ?? false,
+  );
+  useEffect(() => {
+    const m = window.matchMedia?.('(max-width: 720px)');
+    if (!m) return;
+    const oir = () => setAngosto(m.matches);
+    m.addEventListener('change', oir);
+    return () => m.removeEventListener('change', oir);
+  }, []);
+  return angosto;
 }
 
 // ---------------------------------------------------------------------------
@@ -725,26 +749,58 @@ export default function Prefactura() {
   const enPanel = panel?.tipo === 'guia' && panel.guia ? panel.guia.id : null;
   const iPanel = enPanel ? orden.findIndex((x) => x.id === enPanel) : -1;
   const abrir = (x: Guia) => setPanel({ tipo: 'guia', guia: x, manifiestoId: x.manifiestoId });
-  const sigPendiente =
-    iPanel >= 0 ? orden.slice(iPanel + 1).find((x) => x.estado === 'Pendiente') : undefined;
+  // La siguiente que espera aprobación: primero hacia abajo y, si no hay, desde arriba.
+  const sigPorAprobar =
+    iPanel >= 0
+      ? [...orden.slice(iPanel + 1), ...orden.slice(0, iPanel)].find((x) => pasa(x, 'aprobar'))
+      : undefined;
+  const angosto = useAngosto();
+  const aprobador = puede('aprobar');
+  /** La tarjeta de «lo que sigue»: lista la vista y abre la primera. */
+  const atender = (f: 'aprobar' | 'incompletas') => {
+    setBuscar('');
+    setFiltro(f);
+    const primera = grupos.flatMap((g) => g.guias).find((x) => pasa(x, f));
+    if (primera) abrir(primera);
+  };
+  const sigue =
+    !datos || !rol
+      ? null
+      : aprobador
+        ? cuenta.aprobar
+          ? ('aprobar' as const)
+          : null
+        : cuenta.incompletas
+          ? ('incompletas' as const)
+          : null;
+  const resumen = [
+    sigue === 'aprobar'
+      ? ''
+      : cuenta.aprobar
+        ? `${entero(cuenta.aprobar)} guías por aprobar (${cop(cuenta.copAprobar)})`
+        : 'Nada por aprobar',
+    cuenta.incompletas && sigue !== 'incompletas'
+      ? `${entero(cuenta.incompletas)} incompletas`
+      : '',
+    cuenta.rechazadas ? `${entero(cuenta.rechazadas)} rechazadas` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const nGuias = visibles.reduce((t, v) => t + v.guias.length, 0);
+  let desde = '';
+  for (let i = (datos?.guias.length ?? 0) - 1; i >= 0 && !desde; i--)
+    desde = datos?.guias[i]?.fechaTraslado ?? '';
   const rechazarLote = () => {
     if (motivoLote?.trim()) void rechazarVarias(motivoLote.trim());
     setMotivoLote(null);
   };
 
   return (
-    <div className="pf" ref={raiz} style={{ paddingBottom: sel.length ? 150 : 80 }}>
+    <div className={`pf ${sel.length ? 'con-lote' : ''}`} ref={raiz}>
       <header className="cab entra">
         <div>
           <h1 className="titulo">Prefacturación</h1>
-          <p className="tenue num">
-            {cuenta.aprobar
-              ? `${entero(cuenta.aprobar)} guías por aprobar (${cop(cuenta.copAprobar)})`
-              : 'Nada por aprobar'}
-            {cuenta.incompletas ? ` · ${entero(cuenta.incompletas)} incompletas` : ''}
-            {cuenta.rechazadas ? ` · ${entero(cuenta.rechazadas)} rechazadas` : ''}
-          </p>
+          {resumen && <p className="tenue num">{resumen}</p>}
         </div>
         <div className="acciones">
           <button
@@ -768,7 +824,7 @@ export default function Prefactura() {
           </button>
           <button
             type="button"
-            className="btn tinta"
+            className={`btn ${aprobador ? '' : 'tinta'}`}
             onClick={() => setPanel({ tipo: 'manifiesto', grupo: null })}
             disabled={!datos}
           >
@@ -780,13 +836,43 @@ export default function Prefactura() {
 
       {ayuda.hoja}
 
+      {sigue && (
+        <section className="sigue entra" aria-label="Lo que sigue">
+          <span className={`llegada-ic ${sigue === 'aprobar' ? 'verde' : 'ambar'}`}>
+            {sigue === 'aprobar' ? <Check size={18} /> : <Pencil size={16} />}
+          </span>
+          <div className="sigue-tx num">
+            {sigue === 'aprobar' ? (
+              <>
+                <b>
+                  {entero(cuenta.aprobar)}{' '}
+                  {cuenta.aprobar === 1 ? 'guía lista' : 'guías listas'} para aprobar
+                </b>
+                <span>{cop(cuenta.copAprobar)}</span>
+              </>
+            ) : (
+              <>
+                <b>
+                  {entero(cuenta.incompletas)}{' '}
+                  {cuenta.incompletas === 1 ? 'incompleta' : 'incompletas'}
+                </b>
+                <span>Les falta un dato para poder aprobarse</span>
+              </>
+            )}
+          </div>
+          <button type="button" className="btn tinta" onClick={() => atender(sigue)}>
+            {sigue === 'aprobar' ? 'Revisar' : 'Completar'}
+          </button>
+        </section>
+      )}
+
       <div className="pegado" ref={pegado}>
         <label className="buscon entra">
           <Search size={20} aria-hidden />
           <input
             ref={caja}
             // biome-ignore lint/a11y/noAutofocus: la pantalla abre lista para buscar
-            autoFocus
+            autoFocus={!esTactil()}
             value={buscar}
             onChange={(e) => setBuscar(e.target.value)}
             onKeyDown={(e) => {
@@ -799,7 +885,11 @@ export default function Prefactura() {
               e.currentTarget.blur();
               irA(primera.id);
             }}
-            placeholder="Busca una guía, manifiesto, FVA, factura o cliente"
+            placeholder={
+              angosto
+                ? 'Buscar guía o cliente'
+                : 'Busca una guía, manifiesto, FVA, factura o cliente'
+            }
             aria-label="Buscar"
           />
           {activo && (
@@ -899,7 +989,17 @@ export default function Prefactura() {
               pegar={() => setPegar(v.g)}
             />
           ))}
-          {!visibles.length && (
+          {!visibles.length && filtro === 'aprobar' && !q && (
+            <div className="vacio al-dia">
+              <Check size={22} />
+              <b>Todo al día</b>
+              <span>No hay guías esperando aprobación.</span>
+              <button type="button" className="btn chico" onClick={() => setFiltro('todo')}>
+                Ver todo
+              </button>
+            </div>
+          )}
+          {!visibles.length && !(filtro === 'aprobar' && !q) && (
             <div className="vacio">
               {activo
                 ? 'Nada coincide. Prueba con menos letras o quita el filtro.'
@@ -941,9 +1041,7 @@ export default function Prefactura() {
           )}
           <span>
             Cargadas las {entero(datos.guias.length)} guías más recientes
-            {datos.guias.length
-              ? ` (desde el ${dia(datos.guias[datos.guias.length - 1]?.fechaTraslado ?? '')})`
-              : ''}
+            {desde ? ` (desde el ${dia(desde)})` : ''}
             .
           </span>
           {datos.hayMas && (
@@ -992,7 +1090,7 @@ export default function Prefactura() {
             </>
           ) : (
             <>
-              <div>
+              <div className="lote-cuenta">
                 <b>
                   {sel.length} {sel.length === 1 ? 'guía elegida' : 'guías elegidas'}
                 </b>
@@ -1010,6 +1108,14 @@ export default function Prefactura() {
                   )}
                 </div>
               </div>
+              <button
+                type="button"
+                className="btn-lote lote-cerrar"
+                onClick={() => setElegidas(new Set())}
+                aria-label="Soltar la selección"
+              >
+                <X size={15} />
+              </button>
               <div className="lote-acciones">
                 <label className="btn-lote">
                   Tarifa
@@ -1081,14 +1187,6 @@ export default function Prefactura() {
                     <Check size={15} /> Aprobar {listasSel.length} <kbd>A</kbd>
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn-lote"
-                  onClick={() => setElegidas(new Set())}
-                  aria-label="Soltar la selección"
-                >
-                  <X size={15} />
-                </button>
               </div>
             </>
           )}
@@ -1111,8 +1209,9 @@ export default function Prefactura() {
                 }
               : undefined
           }
-          tras={() => (sigPendiente ? abrir(sigPendiente) : setPanel(null))}
-          haySiguiente={!!sigPendiente}
+          tras={() => (sigPorAprobar ? abrir(sigPorAprobar) : setPanel(null))}
+          haySiguiente={!!sigPorAprobar}
+          antesDeAprobar={(x) => confirmarFactura([x])}
           grupos={grupos}
           clientes={datos.clientes}
           tarifas={datos.tarifas}
@@ -1180,6 +1279,13 @@ interface BloqueProps {
   pegar: () => void;
 }
 
+const ETAPA: Record<Grupo['etapa'], { texto: string; tono?: Tono }> = {
+  registro: { texto: 'Por completar' },
+  aprobar: { texto: 'Por aprobar', tono: 'ambar' },
+  aprobado: { texto: 'Aprobado', tono: 'verde' },
+  facturado: { texto: 'Facturado', tono: 'azul' },
+};
+
 function Bloque({
   v,
   abierto,
@@ -1212,6 +1318,11 @@ function Bloque({
   const todasElegidas = ids.length > 0 && ids.every((id) => elegidas.has(id));
   const listas = g.guias.filter((x) => x.estado === 'Pendiente' && !faltas(x).length);
   const facturado = g.etapa === 'facturado';
+  const conError = !!m.error || m.estado.startsWith('Error');
+  const etapa: { texto: string; tono?: Tono } = conError
+    ? { texto: 'Error en Siigo', tono: 'rosa' }
+    : ETAPA[g.etapa];
+  const sinGuias = !g.guias.length;
 
   return (
     <section className="bloque" aria-label={`Manifiesto ${m.numero || m.nombre}`}>
@@ -1223,11 +1334,14 @@ function Bloque({
           </span>
           <span className="tenue num" style={{ fontSize: 12 }}>
             {m.vuelo ? `${m.vuelo} · ` : ''}
-            {dia(g.fecha)} · {entero(g.guias.length)} {g.guias.length === 1 ? 'guía' : 'guías'} ·{' '}
-            {kg(g.kilos)} kg
+            {dia(g.fecha)}
+            {sinGuias
+              ? ''
+              : ` · ${entero(g.guias.length)} ${g.guias.length === 1 ? 'guía' : 'guías'} · ${kg(g.kilos)} kg`}
           </span>
         </button>
         <div className="chips" style={{ marginTop: 0 }}>
+          <Chip tono={etapa.tono}>{etapa.texto}</Chip>
           {g.incompletas > 0 && (
             <Chip tono="rosa">
               {g.incompletas} {g.incompletas === 1 ? 'incompleta' : 'incompletas'}
@@ -1249,13 +1363,18 @@ function Bloque({
               <Chip tono="azul">{m.factura}</Chip>
             ))}
           {m.cruce === 'Diferencia' && <Chip tono="rosa">Diferencia {cop(m.difCop)}</Chip>}
-          {m.error && <Chip tono="rosa">Error en Siigo</Chip>}
         </div>
         <div className="bloque-total num">
-          <b>
-            <Plata texto={cop(g.cop)} />
-          </b>
-          <span className="tenue">{usd(g.usd)}</span>
+          {sinGuias && !g.cop ? (
+            <span className="tenue">Sin guías</span>
+          ) : (
+            <>
+              <b>
+                <Plata texto={cop(g.cop)} />
+              </b>
+              <span className="tenue">{usd(g.usd)}</span>
+            </>
+          )}
         </div>
         <div className="acciones">
           {puede('aprobar') && listas.length > 0 && (
@@ -1275,12 +1394,12 @@ function Bloque({
               </button>
               <button
                 type="button"
-                className="btn chico icono"
+                className="btn chico pegar-excel"
                 onClick={pegar}
                 aria-label="Pegar guías desde Excel"
                 title="Pegar desde Excel"
               >
-                <ClipboardPaste size={14} />
+                <ClipboardPaste size={14} /> <span>Pegar Excel</span>
               </button>
             </>
           )}
@@ -1294,6 +1413,11 @@ function Bloque({
             <Pencil size={14} />
           </button>
         </div>
+        {conError && m.error && (
+          <p className="bloque-error">
+            <AlertTriangle size={14} /> {m.error}
+          </p>
+        )}
       </div>
 
       {abierto && (
@@ -1346,7 +1470,21 @@ function Bloque({
               Ver las otras {guias.length - tope} guías
             </button>
           )}
-          {!guias.length && <div className="vacio">Este manifiesto no tiene guías todavía.</div>}
+          {!guias.length && (
+            <div className="vacio">
+              Este manifiesto no tiene guías todavía.
+              {sinGuias && !facturado && (
+                <div className="acciones vacio-acciones">
+                  <button type="button" className="btn tinta" onClick={pegar}>
+                    <ClipboardPaste size={15} /> Pegar desde Excel
+                  </button>
+                  <button type="button" className="btn" onClick={nuevaGuia}>
+                    <Plus size={15} /> Agregar guía
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {!completo && g.guias.length > guias.length && (
             <div className="vacio" style={{ padding: 8 }}>
               Se muestran {guias.length} de {g.guias.length} guías de este manifiesto.
@@ -1475,7 +1613,7 @@ function Fila({
       <button type="button" className="g-nombre" onClick={abrir} title="Abrir la guía">
         <span className="g num">
           <Resalta texto={x.guia} fichas={fichas} />{' '}
-          {x.parcial !== 'No' && <Chip tono="rosa">{x.parcial}</Chip>}{' '}
+          {x.parcial !== 'No' && <Chip>{x.parcial}</Chip>}{' '}
           {x.alerta && <Chip tono="rosa">Repetida</Chip>}
         </span>
         <span className="d">
@@ -1491,7 +1629,8 @@ function Fila({
           />
         </span>
       </button>
-      <span className="der oc">
+      <span className="g-cliente">{x.cliente?.label ?? 'Sin cliente'}</span>
+      <span className="der oc g-piezas">
         <Celda
           valor={dec(x.piezas)}
           vacio="—"
@@ -1501,7 +1640,7 @@ function Fila({
           guardar={(v) => cifra('piezas', v)}
         />
       </span>
-      <span className="der">
+      <span className="der g-kilos">
         <Celda
           valor={dec(x.kilos)}
           vacio="Falta"
@@ -1511,7 +1650,7 @@ function Fila({
           guardar={(v) => cifra('kilos', v)}
         />
       </span>
-      <span className="der">
+      <span className="der g-tarifa">
         <select
           className={`celda num ${x.tarifa ? '' : 'falta'}`}
           disabled={bloqueada}
@@ -1537,10 +1676,10 @@ function Fila({
         </select>
       </span>
       <span className="der num oc">{x.totalUsd === null ? '—' : usd(x.totalUsd)}</span>
-      <span className="der num oc">
+      <span className="der num g-cop">
         <b>{cop(x.totalCop)}</b>
       </span>
-      <span>
+      <span className="g-estado">
         <Chip tono={e.tono}>{e.texto}</Chip>
       </span>
       <span className="g-acciones">
@@ -1690,6 +1829,8 @@ interface PanelGuiaProps {
   /** Después de aprobar o rechazar: a la siguiente pendiente, o cerrar. */
   tras: () => void;
   haySiguiente: boolean;
+  /** El mismo aviso de la lista cuando la aprobación crea la factura. */
+  antesDeAprobar: (x: Guia) => Promise<boolean>;
 }
 
 function PanelGuia({
@@ -1707,6 +1848,7 @@ function PanelGuia({
   nav,
   tras,
   haySiguiente,
+  antesDeAprobar,
 }: PanelGuiaProps) {
   const txt = (n: number | null) => (n === null ? '' : String(n).replace('.', ','));
   const grupoDe = (id: string) => grupos.find((g) => g.m.id === id);
@@ -1727,6 +1869,7 @@ function PanelGuia({
   const [v, setV] = useState(inicial);
   const [tocado, setTocado] = useState(false);
   const [motivo, setMotivo] = useState(guia?.motivo ?? '');
+  const [rechazando, setRechazando] = useState(false);
   const primero = useRef<HTMLInputElement>(null);
   const pon = (k: keyof typeof v) => (e: { target: { value: string } }) =>
     setV((a) => ({ ...a, [k]: e.target.value }));
@@ -1864,6 +2007,18 @@ function PanelGuia({
     if (await correr(fn, listo)) luego();
   };
 
+  const aprobar = () =>
+    void salir(async () => {
+      if (!guia || !(await antesDeAprobar(guia))) return;
+      await hacer(
+        () => cortex.tables.action(T_GUIAS, guia.id, 'aprobar'),
+        `Guía ${guia.guia} aprobada.`,
+        tras,
+      );
+    });
+  const porDecidir =
+    guia?.estado === 'Pendiente' && (puede('aprobar') || puede('rechazar')) ? guia : null;
+
   const m = g?.m;
   return (
     <Lateral
@@ -1909,19 +2064,50 @@ function PanelGuia({
       pie={
         bloqueada ? (
           <span className="tenue">Esta guía ya se envió a Siigo: no se edita desde aquí.</span>
+        ) : rechazando && porDecidir ? (
+          <div className="pie-motivo">
+            <input
+              className="campo"
+              // biome-ignore lint/a11y/noAutofocus: se abre para escribir el motivo
+              autoFocus
+              placeholder="¿Por qué se rechaza?"
+              aria-label="Motivo del rechazo"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setRechazando(false);
+                else if (e.key === 'Enter' && motivo.trim() && !ocupado) void salir(rechazar);
+                else return;
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+            />
+            <span style={{ flex: 1 }} />
+            <button type="button" className="btn" onClick={() => setRechazando(false)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn rosa"
+              disabled={ocupado || !motivo.trim()}
+              onClick={() => void salir(rechazar)}
+            >
+              <X size={15} /> {haySiguiente ? 'Rechazar y seguir' : 'Rechazar'}
+            </button>
+          </div>
         ) : (
           <>
             {guia && borrarFila && (guia.estado === 'Pendiente' || guia.estado === 'Rechazado') && (
               <button
                 type="button"
-                className="btn rosa"
+                className="btn rosa pie-borrar"
                 disabled={ocupado}
                 onClick={() => void borrar()}
               >
                 <Trash2 size={15} /> Borrar
               </button>
             )}
-            <span style={{ flex: 1 }} />
+            <span className="pie-aire" />
             {!guia && (
               <button
                 type="button"
@@ -1934,13 +2120,38 @@ function PanelGuia({
             )}
             <button
               type="button"
-              className="btn tinta"
+              className={`btn ${!guia || sucio ? 'tinta pie-principal' : ''}`}
               disabled={ocupado}
               onClick={() => void guardar(false)}
             >
               {guia ? 'Guardar cambios' : 'Crear guía'}
-              {guia && <kbd className="tecla">⌘↵</kbd>}
+              {guia && sucio && <kbd className="tecla">⌘↵</kbd>}
             </button>
+            {porDecidir && puede('rechazar') && (
+              <button
+                type="button"
+                className="btn rosa"
+                disabled={ocupado}
+                onClick={() => setRechazando(true)}
+              >
+                <X size={15} /> Rechazar
+              </button>
+            )}
+            {porDecidir && puede('aprobar') && (
+              <button
+                type="button"
+                className={`btn ${sucio ? 'verde' : 'tinta pie-principal'}`}
+                disabled={ocupado || faltas(porDecidir).length > 0}
+                title={
+                  faltas(porDecidir).length
+                    ? `Para aprobar falta: ${faltas(porDecidir).join(', ')}`
+                    : undefined
+                }
+                onClick={aprobar}
+              >
+                <Check size={15} /> {haySiguiente ? 'Aprobar y seguir' : 'Aprobar'}
+              </button>
+            )}
           </>
         )
       }
@@ -2007,7 +2218,7 @@ function PanelGuia({
                 className={`campo ${tocado && err.cliente ? 'falta' : ''}`}
                 list="pf-clientes"
                 // biome-ignore lint/a11y/noAutofocus: una guía nueva empieza por el cliente
-                autoFocus={!guia}
+                autoFocus={!guia && !esTactil()}
                 value={v.cliente}
                 onChange={pon('cliente')}
                 onBlur={completarCliente}
@@ -2185,13 +2396,7 @@ function PanelGuia({
                 type="button"
                 className="btn verde"
                 disabled={ocupado || faltas(guia).length > 0}
-                onClick={() =>
-                  void hacer(
-                    () => cortex.tables.action(T_GUIAS, guia.id, 'aprobar'),
-                    `Guía ${guia.guia} aprobada.`,
-                    tras,
-                  )
-                }
+                onClick={aprobar}
               >
                 <Check size={15} /> {haySiguiente ? 'Aprobar y seguir' : 'Aprobar'}
               </button>
@@ -2343,7 +2548,7 @@ function PanelManifiesto({ grupo, ocupado, correr, cerrar, decir, creado }: Pane
             <input
               className="campo num"
               // biome-ignore lint/a11y/noAutofocus: el panel se abre para escribir
-              autoFocus={!m}
+              autoFocus={!m && !esTactil()}
               value={v.n_manifiesto}
               onChange={pon('n_manifiesto')}
               onKeyDown={(e) => (e.key === 'Enter' ? void guardar() : undefined)}

@@ -7,7 +7,9 @@ export const entero = (n: number | null | undefined): string =>
   n === null || n === undefined ? '—' : N0.format(n);
 /** Pesos completos, sin abreviar: «$ 4.812.300». */
 export const cop = (n: number | null | undefined): string =>
-  n === null || n === undefined ? '—' : `$ ${N0.format(Math.round(n))}`;
+  n === null || n === undefined
+    ? '—'
+    : `${Math.round(n) < 0 ? '−' : ''}$ ${N0.format(Math.abs(Math.round(n)))}`;
 export const usd = (n: number | null | undefined): string =>
   n === null || n === undefined ? '—' : `USD ${N2.format(n)}`;
 export const kg = (n: number | null | undefined): string =>

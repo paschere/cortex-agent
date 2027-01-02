@@ -186,7 +186,7 @@ export default function Indicadores() {
       >
         <Frase icono={<TrendingUp size={20} />} tono={calc.fuera !== null && calc.fuera > 10 ? 'warn' : 'neutral'}>
           {nombrePeriodo}: <b>{calc.vs.length} vuelos</b> y <b>{kg(calc.kilos)}</b> recibidos
-          {calc.atencion !== null ? <>; la atención tarda <b>{minTxt(calc.atencion)}</b> en promedio{previo && variacion(calc.atencion, previo.atencion) ? ` (${variacion(calc.atencion, previo.atencion)} frente a ${previo.nombre})` : ''}</> : null}
+          {calc.atencion !== null ? <>; la atención tarda <b>{minTxt(calc.atencion)}</b> en promedio{previo && variacion(calc.atencion, previo.atencion) ? ` (${variacion(calc.atencion, previo.atencion)} frente ${`a ${previo.nombre}`.replace(/^a el /, 'al ')})` : ''}</> : null}
           {calc.fuera !== null ? <>, y <b>{pct(calc.fuera)}</b> de las atenciones salió fuera de margen</> : null}
           {calc.costo ? <>. Los equipos costaron <b>{cop(calc.costo)}</b></> : null}.
         </Frase>

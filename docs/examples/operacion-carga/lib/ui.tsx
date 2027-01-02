@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Children, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, ChangeEvent } from 'react';
 import { cortex, useUser } from '@cortex/app-sdk';
 import { AlertCircle, AlertOctagon, Plane, AlertTriangle, ArrowDownRight, ArrowUpRight, Camera, CheckCircle2, CircleDot, Clock3, FileText, Minus, Paperclip, RefreshCw, Search, X } from 'lucide-react';
@@ -655,8 +655,20 @@ export function Tabla({
   children: ReactNode;
   pie?: ReactNode;
 }) {
+  // En el celular cada fila se vuelve una tarjeta: cada celda lleva el nombre de su columna.
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    for (const tr of el.querySelectorAll('tbody tr, tfoot tr'))
+      Array.from(tr.children).forEach((td, i) => {
+        const t = columnas[i]?.t;
+        if (t && !(td as HTMLElement).dataset.label) (td as HTMLElement).dataset.label = t;
+      });
+  });
   return (
-    <div className="oc-tabla-w">
+    // Tarjetas sólo en tablas cortas: en una de cientos de filas se vuelve un muro; ahí se desliza de lado.
+    <div className={`oc-tabla-w ${Children.count(children) <= 20 ? 'tarjetas' : ''}`} ref={ref}>
       <table className="oc-tabla">
         <thead>
           <tr>

@@ -403,3 +403,75 @@
 .pc-ayuda{margin-left:auto}
 /* En el celular la ayuda es sólo el signo, arriba a la derecha: no le quita sitio a la pantalla. */
 @media (max-width:760px){.oc .ay-btn{width:44px;min-height:44px;padding:0;justify-content:center;border-radius:99px}.ay-btn .ay-tx{display:none}.oc-head{position:relative}.oc-head:has(.ay-btn) .oc-head-t{padding-right:56px}.oc-head .ay-btn{position:absolute;top:0;right:0}.oc-head:has(.ay-btn) .oc-head-t,.oc-head:has(.ay-btn) .oc-acciones{flex:1 0 100%}.oc-head:has(.ay-btn) .oc-acciones{justify-content:flex-start}.oc .torre-head{position:relative;padding-right:56px}.torre-head .ay-btn{position:absolute;top:0;right:0}.oc.campo .oc-head .ay-btn{width:44px;height:44px;min-height:44px;border-radius:99px}.oc.campo .oc-head{min-height:48px}}
+
+/* ── Pulido dic-30: dedos, segmentos y tablas en el celular ── */
+/* Todo lo que se toca mide al menos 44px (48 en el trabajo de campo, con guantes). */
+.oc .oc-seg button,.oc .cm-filtros button,.oc .cn-filtros button,.oc .cn-acc .oc-btn{min-height:44px}
+.oc.campo .oc-seg button,.oc.campo .oc-btn{min-height:48px}
+/* Los segmentos no se parten en dos renglones: se deslizan de lado. */
+.oc .oc-seg{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.oc .oc-seg::-webkit-scrollbar{display:none}
+.oc .oc-seg button{flex:none;white-space:nowrap}
+.oc .cn-filtros{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.oc .cn-filtros button{flex:none}
+@media (max-width:480px){
+  /* Pares de campos uno debajo del otro: los textos de ayuda dejan de cortarse. */
+  .oc .oc-fila2{grid-template-columns:1fr}
+  .oc .oc-fila2 .oc-seg{display:flex;width:100%}
+  .oc .oc-fila2 .oc-seg button{flex:1}
+}
+/* Tablas en el celular: cada fila es una tarjeta «etiqueta · valor», nada se corta de lado. */
+@media (max-width:640px){
+  .oc .oc-tabla-w.tarjetas{overflow:visible;max-height:none;border:0;box-shadow:none;background:none;border-radius:0}
+  .oc .oc-tabla-w.tarjetas thead{display:none}
+  .oc .oc-tabla-w.tarjetas table,.oc .oc-tabla-w.tarjetas tbody,.oc .oc-tabla-w.tarjetas tfoot{display:block;width:100%}
+  .oc .oc-tabla-w.tarjetas tr{display:block;padding:12px 14px;margin:0 0 10px;border-radius:16px;background:var(--cf-fff);box-shadow:var(--sombra)}
+  .oc .oc-tabla-w.tarjetas td{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border:0;text-align:right}
+  .oc .oc-tabla-w.tarjetas td::before{content:attr(data-label);color:var(--suave);font-weight:500;text-align:left}
+  .oc .oc-tabla-w.tarjetas td:first-child{font-weight:700;font-size:16px}
+  .oc .oc-tabla-w.tarjetas td:first-child::before{content:none}
+  .oc .oc-tabla-w.tarjetas tfoot tr{background:var(--cf-f3f3f4);box-shadow:none}
+}
+:root[data-theme=dark] .oc .oc-tabla-w.tarjetas tr{background:#18181b}
+:root[data-theme=dark] .oc .oc-tabla-w.tarjetas tfoot tr{background:#1f1f22}
+/* Tarjetas que se tocan para abrir su detalle. */
+.oc .oc-item-toca{cursor:pointer;transition:transform .12s}
+.oc .oc-item-toca:active{transform:scale(.99)}
+/* Eventos: en el celular «Registrar evento» queda abajo, al alcance del pulgar; en escritorio, arriba. */
+.oc .ev-fija .oc-btn{width:100%}
+@media (min-width:761px){.oc .ev-fija{display:none}}
+/* Mi trabajo: una tarea compacta mientras hay un vuelo en curso. */
+.oc .oc-tarea-compacta{display:flex;width:100%;align-items:center;gap:12px;text-align:left;font:inherit;color:inherit;border:0;cursor:pointer;min-height:72px}
+.oc .oc-tarea-c-tx{display:grid;gap:2px;flex:1;min-width:0}
+.oc .oc-tarea-c-tx b{font-size:19px;line-height:1.25}
+.oc .oc-tarea-c-der{display:grid;justify-items:end;gap:4px;flex:none}
+.oc .oc-tarea-c-der .oc-mono{font-size:20px;font-weight:700}
+.oc .oc-tarea-cerrar{display:block;margin:12px auto 0;min-height:44px;padding:0 16px;border:0;background:none;font:600 15px Inter,sans-serif;color:var(--suave);cursor:pointer}
+/* Turnos: los que no tienen nada raro, plegados y compactos. */
+.oc .tu-limpios{margin-top:14px;border-radius:18px;background:var(--cf-fff);box-shadow:var(--sombra)}
+.oc .tu-limpios summary{display:flex;align-items:center;min-height:60px;padding:10px 16px;cursor:pointer;list-style:none}
+.oc .tu-limpios summary::-webkit-details-marker{display:none}
+.oc .tu-limpios summary::after{content:'›';margin-left:auto;font-size:22px;color:var(--suave);transition:transform .15s}
+.oc .tu-limpios[open] summary::after{transform:rotate(90deg)}
+.oc .tu-compacta{margin:0;box-shadow:none}
+.oc .tu-compacta li{display:flex;align-items:center;gap:10px;min-height:56px}
+.oc .tu-fila{flex:1;min-width:0;display:grid;gap:2px;text-align:left;border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:6px 0}
+.oc .tu-fila span{color:var(--suave);font-size:14px}
+@media (max-width:760px){.oc .tu-todos{position:sticky;bottom:0;z-index:15}}
+:root[data-theme=dark] .oc .tu-limpios{background:#18181b}
+/* Prealertas en el celular: «Subir fotos o PDF» a lo ancho y las otras tres entradas en una sola fila. */
+@media (max-width:760px){
+  .oc .dc-entrada .oc-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .oc .dc-entrada .oc-btns>:first-child{grid-column:1/-1}
+  .oc .dc-entrada .oc-btns>*:not(:first-child) .oc-btn,.oc .dc-entrada .oc-btns>.oc-btn:not(:first-child){flex-direction:column;gap:4px;min-height:64px;padding:8px 4px;font-size:13px;white-space:normal;line-height:1.15;text-align:center}
+  .oc .dc-entrada .cm-tx>span{display:none}
+}
+/* «Más» de cada prealerta: las acciones poco usadas, a un toque. */
+.oc .dc-mas-menu{position:relative}
+.oc .dc-mas-menu summary{list-style:none;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;background:var(--cf-f3f3f4);font:600 14px Inter,sans-serif;cursor:pointer}
+.oc .dc-mas-menu summary::-webkit-details-marker{display:none}
+.oc .dc-mas-menu summary::after{content:'⋯';margin-left:6px}
+.oc .dc-mas-lista{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;gap:6px;min-width:190px;padding:8px;border-radius:14px;background:var(--cf-fff);box-shadow:0 12px 32px rgba(10,10,11,.16)}
+.oc .dc-mas-lista .oc-btn{width:100%;justify-content:flex-start}
+:root[data-theme=dark] .oc .dc-mas-menu summary{background:#1f1f22}
+:root[data-theme=dark] .oc .dc-mas-lista{background:#18181b}

@@ -32,7 +32,9 @@ export default function Eventos() {
     const qn = q.trim().toLowerCase();
     return (data ?? [])
       .filter((e) => (filtro === 'abiertos' ? e.estado !== 'Resuelto' : filtro === 'criticos' ? e.critico : true))
-      .filter((e) => !qn || `${e.tipo} ${e.descripcion} ${e.vuelo} ${e.operario} ${e.equipo} ${e.proveedor}`.toLowerCase().includes(qn));
+      .filter((e) => !qn || `${e.tipo} ${e.descripcion} ${e.vuelo} ${e.operario} ${e.equipo} ${e.proveedor}`.toLowerCase().includes(qn))
+      // Lo crítico y sin resolver, primero.
+      .sort((a, b) => Number(b.critico && b.estado !== 'Resuelto') - Number(a.critico && a.estado !== 'Resuelto'));
   }, [data, filtro, q]);
 
   const marcar = async (e: Evento, clave: 'ev_revisado' | 'ev_resuelto', texto: string) => {
@@ -73,7 +75,14 @@ export default function Eventos() {
       >
         <ul className="oc-lista" style={{ marginTop: op.error ? 14 : 0 }}>
           {lista.map((e) => (
-            <li key={e.id} className={`oc-item ${e.critico ? 'bad' : ''}`}>
+            <li
+              key={e.id}
+              className={`oc-item oc-item-toca ${e.critico ? 'bad' : ''}`}
+              onClick={(ev) => {
+                // Tocar la tarjeta abre el detalle; los botones de adentro hacen lo suyo.
+                if (!(ev.target as HTMLElement).closest('button, a, input')) setAbierto(e);
+              }}
+            >
               <div className="oc-item-top">
                 <strong>{e.tipo}</strong>
                 <span className="oc-chips">
@@ -82,7 +91,7 @@ export default function Eventos() {
                   <Chip tono={tono(TONO_EVENTO, e.estado)} vivo={ES_VIVO.has(e.estado)}>{e.estado}</Chip>
                 </span>
               </div>
-              <p>{e.descripcion}</p>
+              {e.descripcion && e.descripcion.trim().toLowerCase() !== e.tipo.trim().toLowerCase() ? <p>{e.descripcion}</p> : null}
               <div className="oc-meta">
                 <span>{fechaCorta(e.fecha)} {hhmm(e.hora)}</span>
                 {e.operario ? <span>{e.operario}</span> : null}
@@ -105,6 +114,14 @@ export default function Eventos() {
           ))}
         </ul>
       </Estado>
+
+      {puedeCrear ? (
+        <div className="oc-accion-fija ev-fija">
+          <Boton tono="primario" grande onClick={() => setNuevo(true)} icono={<Plus size={20} />}>
+            Registrar evento
+          </Boton>
+        </div>
+      ) : null}
 
       {nuevo ? (
         <NuevoEvento
